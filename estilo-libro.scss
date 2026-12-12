@@ -22,10 +22,12 @@ $font-family-base: "Alegreya", "Iowan Old Style", Georgia, serif;
 $headings-font-family: "Alegreya Sans", "Source Sans 3", system-ui, sans-serif;
 $font-family-monospace: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 
-// Tamaño en pantalla. Alegreya tiene una altura de x pequeña, así que 18 px
-// se leen como unos 16 px de una tipografía de texto habitual.
-$font-size-root: 18px;
-$line-height-base: 1.62;
+// Tamaño en pantalla. Alegreya tiene una altura de x pequeña, así que 17 px
+// se leen como unos 15-16 px de una tipografía de texto habitual. Interlineado
+// más compacto (12 dic. 2026, a pedido del autor).
+$font-size-root: 17px;
+$line-height-base: 1.45;
+$paragraph-margin-bottom: 0.85rem;
 $headings-font-weight: 600;
 $headings-line-height: 1.25;
 
@@ -94,7 +96,7 @@ body {
 
 h2 {
   font-size: 1.55rem;
-  margin-top: 3rem;
+  margin-top: 2.4rem;
   padding-bottom: 0.45rem;
   border-bottom: 3px double rgba($azul-grabado, 0.35);
 }
@@ -143,6 +145,11 @@ math[display="block"] {
   margin: 0.9rem 0;
 }
 
+// Fórmulas en bloque de MathJax: menos aire arriba y abajo.
+mjx-container[display="true"] {
+  margin: 0.6em 0 !important;
+}
+
 // Cajas (callouts) ----------------------------------------------------------
 
 div.callout.callout {
@@ -153,7 +160,7 @@ div.callout.callout {
   border-left-style: solid;
   border-radius: 0 $border-radius $border-radius 0;
   box-shadow: none;
-  margin: 1.6rem 0;
+  margin: 1.25rem 0;
   background-color: rgba($azul-grabado, 0.035);
 
   .callout-header {
@@ -227,7 +234,7 @@ pre.sourceCode {
 
 pre code {
   font-size: 0.72rem;   // ~82 caracteres por línea en la columna de texto
-  line-height: 1.6;
+  line-height: 1.45;
 }
 
 // Tablas: cifras alineadas para comparar resultados -------------------------
