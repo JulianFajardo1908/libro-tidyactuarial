@@ -2,6 +2,7 @@ name: Compilar y publicar libro Quarto
 
 on:
   workflow_dispatch:
+  pull_request:
   push:
     branches: [main]
     paths:
@@ -15,7 +16,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: publicacion-libro
+  group: publicacion-libro-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -35,10 +36,17 @@ jobs:
       - name: Instalar Quarto
         uses: quarto-dev/quarto-actions/setup@v2
 
+      # Binarios de Posit Package Manager y librerías del sistema que piden
+      # (libcurl, libuv, fontconfig...). Instalar desde la fuente de CRAN falla.
       - name: Instalar paquetes de R
-        shell: bash
-        run: |
-          Rscript -e 'install.packages(c("tidyactuarial", "tidyverse", "knitr", "lubridate"), repos = "https://cloud.r-project.org")'
+        uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          packages: |
+            any::tidyactuarial
+            any::tidyverse
+            any::knitr
+            any::rmarkdown
+            any::lubridate
 
       - name: Verificar version de tidyactuarial
         shell: bash
@@ -66,7 +74,9 @@ jobs:
           path: _book/
           retention-days: 14
 
+      # En un pull request solo se compila y verifica; se publica al cambiar main.
       - name: Publicar en la rama gh-pages
+        if: github.event_name != 'pull_request'
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
