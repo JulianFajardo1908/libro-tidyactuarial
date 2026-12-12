@@ -10,6 +10,12 @@ source("R/configuracion-libro.R")
 ```
 
 
+::: {.hidden}
+$$
+\def\angl#1{\enclose{actuarial}{#1}}
+$$
+:::
+
 ## Propósito del capítulo
 
 Antes de valorar anualidades, préstamos, bonos o, más adelante, pagos sujetos a contingencias de vida, hay que entender bien cómo se acumula y cómo se descuenta un pago cierto. De eso se encarga la teoría del interés: nos da el lenguaje financiero básico de todo lo que sigue.
@@ -18,7 +24,7 @@ Esta base también sirve para prepararse para el examen FM de la Society of Actu
 
 Primero va la matemática y después el código. R y `tidyactuarial` entran cuando el cálculo lo justifica: para verificar equivalencias, comparar escenarios y auditar resultados.
 
-En los ejemplos aplicados nos acompañará **Paola**, una actuaria en formación que vive en Bogotá, trabaja como analista de inversiones en una aseguradora y se prepara para presentar el examen FM. Sus decisiones —dónde colocar los excedentes de tesorería de la compañía, qué CDT escoger, cómo leer el extracto de su cooperativa o qué oferta aceptar con su primer bono— son el tipo de preguntas que este capítulo enseña a responder.
+En los ejemplos aplicados nos acompañará **Paola**, una contadora de formación que vive en Bogotá, trabaja en el área actuarial de una aseguradora, cursa un posgrado en actuaría y se prepara para los exámenes de la SOA, empezando por el FM. Por su formación, las preguntas le llegan por dos lados: el del cálculo financiero y el de los estados financieros. Sus decisiones (dónde colocar los excedentes de tesorería de la compañía, qué CDT escoger, cómo leer el extracto de su cooperativa o qué hacer con una bonificación) son el tipo de preguntas que este capítulo enseña a responder.
 
 ## Perspectiva histórica
 
@@ -42,7 +48,7 @@ Con los años, estas ideas dejaron de ser simples procedimientos comerciales y s
 
 [^lewin]: C. G. Lewin, “An Early Book on Compound Interest”, disponible en <https://www.actuaries.org.uk/system/files/documents/pdf/0121-0132.pdf>.
 
-[^soa-fm]: Society of Actuaries, programa oficial del examen FM: <https://www.soa.org/globalassets/assets/files/edu/2026/spring/syllabi/2026-08-exam-fm-syllabus.pdf>.
+[^soa-fm]: Society of Actuaries, «Financial Mathematics Exam—December 2026», temario del examen FM, <https://www.soa.org/globalassets/assets/files/edu/2026/fall/syllabi/2026-12-exam-fm-syllabus.pdf>, consultado en noviembre de 2026.
 
 ## Notación y convenciones
 
@@ -57,12 +63,12 @@ Usaremos esta notación en el capítulo y reaparecerá a lo largo del libro.
 | $d$ | Tasa efectiva de descuento | $d_m$ | Descuento efectivo del subperiodo $1/m$ |
 | $v$ | Factor de descuento | $v(s,t)$ | Factor de descuento de $t$ a $s$ |
 | $\delta$ | Fuerza de interés | $i^{(m)}$ | Tasa nominal de interés convertible $m$ veces |
-| $d^{(m)}$ | Tasa nominal de descuento | $PV$, $FV$ | Valor presente y valor futuro |
+| $d^{(m)}$ | Tasa nominal de descuento | $VP$, $VF$ | Valor presente y valor futuro |
 | $t$ | Tiempo, en años salvo indicación | $m$ | Conversiones por año |
 
 La coherencia entre tasa y tiempo es una regla que nos acompañará todo el libro: si la tasa es anual, el tiempo va en años; si la tasa es mensual, el tiempo va en meses, o se convierte explícitamente.
 
-**Una tasa no es solo un número.** Trae consigo una convención —efectiva, nominal, de descuento o fuerza de interés—, además de una periodicidad y una unidad de tiempo. Pasar por alto cualquiera de estos elementos es una de las fuentes de error más comunes en teoría del interés.
+Ojo: una tasa siempre viene acompañada de una convención (efectiva, nominal, de descuento o fuerza de interés), de una periodicidad y de una unidad de tiempo. Decir que una tasa es del $12\%$ sin más es como anunciar un precio sin decir en qué moneda está. Pasar por alto cualquiera de estos elementos es una de las fuentes de error más comunes en teoría del interés.
 
 ## Pagos ciertos y valor del dinero en el tiempo
 
@@ -252,7 +258,7 @@ Aquí, para $s<t$ puede pasar que $a(t)<a(s)$ y, por tanto, que el factor financ
 
 ### Factor de acumulación entre dos tiempos
 
-La normalización $a(0)=1$ nos permite leer $a(t)$ como el valor en $t$ de una unidad invertida en $0$. Pero muchas operaciones no empiezan en el origen. Si un capital ya está valorado en el tiempo $s$ y queremos llevarlo a un tiempo posterior $t$, con $0\le s\le t$, necesitamos el **factor de acumulación entre $s$ y $t$**.
+Gracias a la normalización $a(0)=1$, $a(t)$ es el valor en $t$ de una unidad invertida en $0$. Sin embargo, muchas operaciones no empiezan en el origen. Si un capital ya está valorado en el tiempo $s$ y queremos llevarlo a un tiempo posterior $t$, con $0\le s\le t$, necesitamos el **factor de acumulación entre $s$ y $t$**.
 
 Sea $A(s)$ el monto disponible en el tiempo $s$ y $A(t)$ su equivalente en el tiempo $t$. Como los dos provienen de la misma ley de acumulación,
 
@@ -279,7 +285,7 @@ El **factor de acumulación entre los tiempos $s$ y $t$** se define por
 
 $$
 a(s,t)
-=
+:=
 \frac{a(t)}{a(s)},
 $$
 
@@ -299,12 +305,12 @@ La tasa efectiva del intervalo $[s,t]$, que definimos a partir del capital expue
 $$
 \begin{aligned}
 i_{[s,t]}
-&=
-\frac{A(t)-A(s)}{A(s)}\\
-&=
-\frac{A(t)}{A(s)}-1\\
-&=
-a(s,t)-1.
+&= \frac{A(t)-A(s)}{A(s)}
+&& \text{definición de tasa efectiva}\\
+&= \frac{A(t)}{A(s)}-1
+&& \text{separando la fracción}\\
+&= a(s,t)-1
+&& \text{usando } A(t)/A(s)=a(s,t).
 \end{aligned}
 $$
 
@@ -376,7 +382,7 @@ $$
 a(t)=1+it,
 $$
 
-y, por tanto,
+y, por lo tanto,
 
 $$
 a(s,t)
@@ -440,10 +446,12 @@ $$
 y la función de acumulación bajo interés simple es
 
 $$
-a(t)=1+it,
+a(t):=1+it,
 \qquad t\ge 0.
 $$
 :::
+
+Veamos el interés simple en una operación concreta de la tesorería de la aseguradora.
 
 ::: {.callout-tip title="Ejemplo. Una inversión de corto plazo" icon=false}
 La aseguradora donde trabaja Paola tiene COP 120 000 000 de excedentes de tesorería que no necesitará durante 270 días. Paola los coloca en una operación a una tasa de interés simple anual del $10.50\%$, con un año comercial de 360 días.
@@ -568,7 +576,7 @@ En la práctica, el tiempo $t$ de la fórmula de interés simple no es sin más 
 | Actual/360 | $\dfrac{\text{días reales}}{360}$ |
 | 30/360, según la variante contractual | $\dfrac{360(Y_2-Y_1)+30(M_2-M_1)+(D_2-D_1)}{360}$, con los ajustes de días que correspondan |
 
-La convención Actual/360 se usa en diversos instrumentos del mercado monetario; las convenciones de la familia 30/360, en muchos bonos corporativos; y Actual/365 es común en mercados del Reino Unido y en algunos cálculos actuariales. En 30/360 existen variantes contractuales —por ejemplo, 30/360 US y 30E/360— que difieren en las reglas utilizadas para ajustar los días inicial y final; por ello, la fórmula debe interpretarse junto con la convención específica del instrumento.
+La convención Actual/360 se usa en diversos instrumentos del mercado monetario; las convenciones de la familia 30/360, en muchos bonos corporativos; y Actual/365 es común en mercados del Reino Unido y en algunos cálculos actuariales. En 30/360 existen variantes contractuales, por ejemplo 30/360 US y 30E/360, que difieren en las reglas utilizadas para ajustar los días inicial y final; por ello, la fórmula debe interpretarse junto con la convención específica del instrumento.
 
 ::: {.callout-note title="En Colombia: DTF e IBR" icon=false}
 Las dos tasas de referencia más conocidas del mercado colombiano usan convenciones distintas. La **DTF**, que el Banco de la República calcula cada semana como el promedio ponderado de las tasas de captación de los CDT a 90 días, se publica como tasa efectiva anual con base 365.[^dtf] El **IBR**, la tasa de referencia de corto plazo del mercado interbancario, se cotiza en términos nominales con base 360 y se liquida con los días calendario reales del periodo, es decir, en Actual/360.[^ibr]
@@ -599,6 +607,8 @@ donde $t$ es el tiempo transcurrido desde el último cupón y $T$ es la duració
 
 Volveremos sobre esto en el capítulo de bonos. Se usa interés simple para esta fracción de periodo por una razón contractual: el mercado de renta fija adoptó la convención por simplicidad operativa, y quien valora portafolios de bonos tiene que respetarla.
 :::
+
+Veamos ahora el problema al revés: conocemos el capital y el monto recibido, y la incógnita es la tasa.
 
 ::: {.callout-tip title="Ejemplo. Tasa simple implícita en una inversión de corto plazo" icon=false}
 Paola deposita COP 75 000 000 de sus ahorros en una operación de corto plazo. Después de 210 días recibe COP 79 265 625. La operación utiliza interés simple y la convención Actual/360.
@@ -659,13 +669,13 @@ i
 \end{aligned}
 $$
 
-La tasa simple anual implícita es, por tanto,
+La tasa simple anual implícita es, entonces,
 
 $$
 \boxed{i=9.75\%}.
 $$
 
-Ahora supóngase que la inversión hubiera permanecido durante 270 días bajo la misma tasa. El nuevo plazo sería
+Ahora bien, suponga que la inversión hubiera permanecido durante 270 días bajo la misma tasa. El nuevo plazo sería
 
 $$
 t
@@ -850,6 +860,8 @@ Por esta propiedad el interés compuesto será la convención principal del libr
 Salvo que se diga lo contrario, las tasas de interés son efectivas bajo interés compuesto. Cuando usemos interés simple, tasa nominal, tasa de descuento o fuerza de interés, lo indicaremos expresamente.
 :::
 
+Veamos un caso en el que la tasa no se conoce y hay que deducirla de dos saldos del extracto.
+
 ::: {.callout-tip title="Ejemplo. Tasa efectiva a partir de saldos observados" icon=false}
 Hace unos años Paola abrió una cuenta en una cooperativa de ahorro que reconoce una tasa efectiva anual constante, y desde la apertura no ha hecho depósitos ni retiros. En el extracto del segundo año el saldo era de COP 4 800 000 y en el del quinto año, de COP 5 399 347.20.
 
@@ -910,7 +922,7 @@ El valor futuro de la inversión es
 
 $$
 \begin{aligned}
-FV
+VF
 &=1000(1+0.06)^4\\
 &\approx 1262.48.
 \end{aligned}
@@ -920,7 +932,7 @@ Para hacer el camino inverso usamos el factor recíproco. El valor presente del 
 
 $$
 \begin{aligned}
-PV
+VP
 &=1500(1+0.06)^{-4}\\
 &=\frac{1500}{(1.06)^4}\\
 &\approx 1188.14.
@@ -932,7 +944,7 @@ La acumulación lleva el dinero a una fecha posterior con $(1+i)^t$; el descuent
 
 ### Implementación con `tidyactuarial`
 
-Las funciones `future_value()` y `present_value()` trasladan un pago cierto hacia adelante o hacia atrás en el tiempo. Ambas admiten las cuatro especificaciones de tasa de `tidyactuarial` —efectiva, nominal de interés, nominal de descuento y fuerza de interés—; internamente, la tasa que usted suministra se convierte a su equivalente efectivo anual antes de valorar.
+Las funciones `future_value()` y `present_value()` trasladan un pago cierto hacia adelante o hacia atrás en el tiempo. Ambas admiten las cuatro especificaciones de tasa de `tidyactuarial` (efectiva, nominal de interés, nominal de descuento y fuerza de interés). Internamente, la tasa que usted suministra se convierte a su equivalente efectivo anual antes de valorar.
 
 ::: {.callout-note title="Funciones tidyactuarial: future_value() y present_value()" icon=false}
 Las dos funciones comparten la misma estructura de argumentos:
@@ -966,14 +978,12 @@ Su diferencia fundamental está en la dirección del traslado financiero:
 
 Los parámetros restantes tienen el mismo significado en ambas funciones:
 
-| Argumento | Condición | Significado |
-|---|---|---|
-| `C` | Obligatorio | Cantidad monetaria que se desea trasladar. Su ubicación temporal depende de la función utilizada. |
-| `i` | Obligatorio | Valor de la tasa suministrada. |
-| `t` | Obligatorio | Distancia temporal, expresada en años, entre la fecha inicial y la fecha final. |
-| `i_type` | Opcional | Tipo de tasa: `"effective"`, `"nominal_interest"`, `"nominal_discount"` o `"force"`. Por defecto, `"effective"`. |
-| `m` | Opcional | Frecuencia de conversión de las tasas nominales. Por defecto, `1`; se ignora para tasas efectivas y fuerzas de interés. |
-| `tidy` | Opcional | Controla si la salida es un vector numérico o una tibble con información intermedia del cálculo. |
+1. `C` (obligatorio): cantidad monetaria que se desea trasladar. Su ubicación temporal depende de la función utilizada.
+2. `i` (obligatorio): valor de la tasa suministrada.
+3. `t` (obligatorio): distancia temporal, expresada en años, entre la fecha inicial y la fecha final.
+4. `i_type` (opcional): tipo de tasa: `"effective"`, `"nominal_interest"`, `"nominal_discount"` o `"force"`. Por defecto, `"effective"`.
+5. `m` (opcional): frecuencia de conversión de las tasas nominales. Por defecto, `1`; se ignora para tasas efectivas y fuerzas de interés.
+6. `tidy` (opcional): controla si la salida es un vector numérico o una tibble con información intermedia del cálculo.
 
 **Vectorización.** `C`, `i`, `i_type`, `m` y `t` pueden tener longitud $1$ o una longitud común. Los argumentos escalares se reciclan sobre los demás escenarios y los valores faltantes se propagan.
 
@@ -1035,7 +1045,7 @@ Si $a(s,t)$ es el factor de acumulación entre los tiempos $s$ y $t$, el **facto
 
 $$
 v(s,t)
-=
+:=
 \frac{1}{a(s,t)}
 =
 \frac{a(s)}{a(t)}.
@@ -1072,7 +1082,7 @@ $$
 a(s,t)=(1+i)^{t-s},
 $$
 
-y, en consecuencia,
+y, por lo tanto,
 
 $$
 v(s,t)=(1+i)^{-(t-s)}.
@@ -1096,30 +1106,28 @@ $$
 v(0,t)=v^t=(1+i)^{-t}.
 $$
 
-Sea $FV$ un pago cierto que ocurre al tiempo $t$. Su valor presente bajo interés compuesto es
+Sea $VF$ un pago cierto que ocurre al tiempo $t$. Su valor presente bajo interés compuesto es
 
 $$
-PV=FVv^t=FV(1+i)^{-t}.
+VP=VF\,v^t=VF(1+i)^{-t}.
 $$
 
-De forma equivalente, si se invierte $PV$ hoy, su valor futuro al tiempo $t$ será
+De forma equivalente, si se invierte $VP$ hoy, su valor futuro al tiempo $t$ será
 
 $$
-FV=PV(1+i)^t.
+VF=VP(1+i)^t.
 $$
 
 Este principio nos acompañará todo el libro: en los capítulos siguientes no descontaremos solo pagos únicos, sino flujos de caja completos y beneficios contingentes.
 
 ::: {.callout-note title="Interpretación de mercado" icon=false}
-El factor de descuento $v^t$ se puede leer como el precio hoy de un instrumento financiero que paga exactamente 1 unidad monetaria en el tiempo $t$ y nada antes. A ese instrumento se le llama **bono cupón cero** (*zero-coupon bond*). Si la tasa efectiva anual es $i$, entonces
+El factor de descuento $v^t$ es también un precio: el precio hoy de un instrumento financiero que paga exactamente 1 unidad monetaria en el tiempo $t$ y nada antes. A ese instrumento se le llama **bono cupón cero** (*zero-coupon bond*). Si la tasa efectiva anual es $i$, el precio hoy del bono cupón cero con vencimiento en $t$ es
 
 $$
-P(0,t)=v^t=(1+i)^{-t}
+v^t=(1+i)^{-t}.
 $$
 
-representa el precio hoy del bono cupón cero con vencimiento en $t$.
-
-Cuando las tasas dependen del plazo, la colección de precios $P(0,t)$ determina la **curva de descuento**. De ella salen las tasas spot y, con ellas, la estructura temporal de tasas de interés, que estudiaremos en capítulos posteriores.
+Cuando las tasas dependen del plazo, cada vencimiento tiene su propio precio, que en el capítulo 8 escribiremos $v(t)$. La colección de esos precios es la **curva de descuento**, y de ella salen las tasas spot y la estructura temporal de tasas de interés.
 
 En contingencias de vida, el factor de descuento financiero $v^t$ se combinará con una probabilidad de supervivencia ${}_tp_x$ para obtener cantidades de la forma
 
@@ -1176,18 +1184,16 @@ Su diferencia fundamental está en la dirección del traslado financiero:
 
 Los parámetros tienen el mismo significado en ambas funciones:
 
-| Argumento | Condición | Significado |
-|---|---|---|
-| `s` | Opcional | Tiempo inicial del intervalo. Por defecto, `0`. Debe cumplirse $0\le s\le t$. |
-| `t` | Obligatorio | Tiempo final del intervalo, expresado en años. |
-| `i` | Condicional | Tasa convencional utilizada para especificar la ley financiera. |
-| `i_type` | Opcional | Tipo de tasa: `"effective"`, `"nominal_interest"`, `"nominal_discount"` o `"force"`. Solo se utiliza cuando se suministra `i`. |
-| `m` | Opcional | Frecuencia de conversión para tasas nominales. Solo se utiliza cuando se suministra `i`. |
-| `a` | Condicional | Función de acumulación $a(t)$ definida por el usuario. Debe producir valores positivos y finitos. |
-| `delta` | Condicional | Función de fuerza de interés $\delta(t)$. |
-| `subdivisions` | Opcional | Número máximo de subintervalos utilizados por `stats::integrate()` cuando se suministra `delta`. |
-| `rel.tol` | Opcional | Tolerancia relativa utilizada por `stats::integrate()` cuando se suministra `delta`. |
-| `tidy` | Opcional | Controla si la salida es un vector numérico o una tibble con información intermedia del cálculo. |
+1. `s` (opcional): tiempo inicial del intervalo. Por defecto, `0`. Debe cumplirse $0\le s\le t$.
+2. `t` (obligatorio): tiempo final del intervalo, expresado en años.
+3. `i` (condicional): tasa convencional utilizada para especificar la ley financiera.
+4. `i_type` (opcional): tipo de tasa: `"effective"`, `"nominal_interest"`, `"nominal_discount"` o `"force"`. Solo se utiliza cuando se suministra `i`.
+5. `m` (opcional): frecuencia de conversión para tasas nominales. Solo se utiliza cuando se suministra `i`.
+6. `a` (condicional): función de acumulación $a(t)$ definida por el usuario. Debe producir valores positivos y finitos.
+7. `delta` (condicional): función de fuerza de interés $\delta(t)$.
+8. `subdivisions` (opcional): número máximo de subintervalos utilizados por `stats::integrate()` cuando se suministra `delta`.
+9. `rel.tol` (opcional): tolerancia relativa utilizada por `stats::integrate()` cuando se suministra `delta`.
+10. `tidy` (opcional): controla si la salida es un vector numérico o una tibble con información intermedia del cálculo.
 
 Debe suministrarse **exactamente uno** de los argumentos `i`, `a` o `delta`. Estas tres opciones representan formas alternativas de especificar una misma ley financiera:
 
@@ -1249,7 +1255,7 @@ $$
 a(s,t)v(s,t)=1.
 $$
 
-**Vectorización.** Los argumentos que describen los escenarios financieros —`s`, `t` y, cuando se utiliza una tasa convencional, `i`, `i_type` y `m`— pueden tener longitud $1$ o una longitud común. Los escalares se reciclan sobre los demás escenarios. Los argumentos `subdivisions`, `rel.tol` y `tidy` actúan como controles de cálculo.
+**Vectorización.** Los argumentos que describen los escenarios financieros (`s`, `t` y, cuando se utiliza una tasa convencional, `i`, `i_type` y `m`) pueden tener longitud $1$ o una longitud común. Los escalares se reciclan sobre los demás escenarios. Los argumentos `subdivisions`, `rel.tol` y `tidy` actúan como controles de cálculo.
 
 **Salida.** Con `tidy = FALSE`, las funciones devuelven un vector numérico; con `tidy = TRUE`, devuelven una tibble que conserva las entradas e incluye cantidades intermedias relevantes para la valoración.
 
@@ -1382,7 +1388,9 @@ Veamos la ley completa en una gráfica. La franja sombreada es el intervalo $[1,
 
 ```{r}
 #| label: fig-ley-acumulacion-capitulo-01
-#| fig-cap: "Ley de acumulación $a(t)=\\exp(0.025t+0.0015t^2)$ y los puntos que definen $a(1,4)$."
+#| fig-cap: >-
+#|   Ley de acumulación $a(t)=\exp(0.025t+0.0015t^2)$ y los puntos
+#|   que definen $a(1,4)$.
 
 # Malla de tiempos y valor acumulado de una unidad invertida en t = 0
 curva_acumulacion <- tibble::tibble(
@@ -1402,11 +1410,11 @@ ggplot2::ggplot(curva_acumulacion, ggplot2::aes(x = t, y = a_t)) +
     "rect",
     xmin = 1, xmax = 4,               # intervalo que estamos trasladando
     ymin = -Inf, ymax = Inf,
-    fill = "#1F4E79", alpha = 0.08
+    fill = colores_libro[["azul"]], alpha = 0.08
   ) +
-  ggplot2::geom_line(linewidth = 0.9, colour = "#1F4E79") +
+  ggplot2::geom_line(linewidth = 0.9, colour = colores_libro[["azul"]]) +
   ggplot2::geom_point(
-    data = extremos_intervalo, size = 2.6, colour = "#B8860B"
+    data = extremos_intervalo, size = 2.6, colour = colores_libro[["oro"]]
   ) +
   ggplot2::geom_text(
     data = extremos_intervalo,
@@ -1439,13 +1447,13 @@ La tasa efectiva de interés compara el interés del periodo con el valor inicia
 Si $A(0)$ es el valor al inicio de un periodo y $A(1)$ su valor al final, la **tasa efectiva de descuento** del periodo es
 
 $$
-d=\frac{A(1)-A(0)}{A(1)}.
+d:=\frac{A(1)-A(0)}{A(1)}.
 $$
 
 La definición usa el valor final $A(1)$ como base de comparación.
 :::
 
-Con interés compuesto, $A(1)=A(0)(1+i)$. Por tanto,
+Con interés compuesto, $A(1)=A(0)(1+i)$. Entonces,
 
 $$
 d
@@ -1580,7 +1588,7 @@ Por eso no se puede comparar directamente la tasa anual de descuento bancario $d
 :::
 
 ::: {.callout-note title="En Colombia: los TES de corto plazo" icon=false}
-El análogo colombiano de las letras del Tesoro son los **TES de corto plazo (TCO)** que subasta el Ministerio de Hacienda y Crédito Público. Son títulos en pesos emitidos a descuento, conformados únicamente por el principal —que se paga al final del plazo— y con vencimientos entre 30 días y un año.[^tco]
+El análogo colombiano de las letras del Tesoro son los **TES de corto plazo (TCO)** que subasta el Ministerio de Hacienda y Crédito Público. Son títulos en pesos emitidos a descuento, conformados únicamente por el principal, que se paga al final del plazo, y con vencimientos entre 30 días y un año.[^tco]
 
 La lógica es la del ejemplo: se paga hoy menos que el valor nominal y se recibe el valor nominal al vencimiento. Eso sí, la convención con la que se anuncia la tasa no tiene por qué ser el descuento bancario, así que antes de comparar hay que leer en qué términos está expresada.
 :::
@@ -1655,6 +1663,8 @@ $$
 Una tasa nominal anual convertible $m$ veces no se usa directamente como tasa efectiva anual. Antes de acumular o descontar hay que identificar la frecuencia de conversión y recuperar la tasa efectiva del periodo de trabajo.
 :::
 
+Veamos qué tasa efectiva se esconde detrás de una APR.
+
 ::: {.callout-tip title="Ejemplo. Una APR con capitalización mensual" icon=false}
 Paola recibe la oferta de una tarjeta de crédito internacional que anuncia una **APR** (*annual percentage rate*) del $24\%$. El contrato la define como una tasa nominal anual convertible mensualmente.
 
@@ -1688,7 +1698,7 @@ La interpretación de una APR depende de la regulación y de las condiciones con
 ::: {.callout-note title="En Colombia: E.A., N.M.V. y la tasa de usura" icon=false}
 En el mercado colombiano la tasa efectiva anual (E.A.) es la referencia común para comparar productos. Las tasas nominales se identifican con siglas que dicen la frecuencia y si los intereses se liquidan al final o al inicio del periodo: N.M.V. (nominal mes vencido, nuestra $i^{(12)}$), N.T.V. (trimestre vencido, $i^{(4)}$), N.S.V. (semestre vencido, $i^{(2)}$) y sus versiones anticipadas, que veremos enseguida.
 
-La Superintendencia Financiera certifica el **interés bancario corriente** como tasa efectiva anual, y la **tasa de usura** —el máximo legal para los intereses remuneratorios o de mora— es $1.5$ veces ese interés bancario corriente.[^usura] El Banco de la República ilustra el cálculo con un interés bancario corriente de $19.16\%$ E.A., que lleva a una tasa de usura de $28.74\%$ E.A. Con ese límite, un crédito anunciado al $2.2\%$ mes vencido equivale a
+La Superintendencia Financiera certifica el **interés bancario corriente** como tasa efectiva anual, y la **tasa de usura** (el máximo legal para los intereses remuneratorios o de mora) es $1.5$ veces ese interés bancario corriente.[^usura] El Banco de la República ilustra el cálculo con un interés bancario corriente de $19.16\%$ E.A., que lleva a una tasa de usura de $28.74\%$ E.A. Con ese límite, un crédito anunciado al $2.2\%$ mes vencido equivale a
 
 $$
 (1.022)^{12}-1\approx 0.2984,
@@ -1739,7 +1749,7 @@ d^{(m)}
 m\left[1-(1+i)^{-1/m}\right].
 $$
 
-La diferencia entre $i^{(m)}$ y $d^{(m)}$ no es solo de notación: la primera se construye con tasas efectivas de interés por subperiodo y la segunda con tasas efectivas de descuento. Aun así, las dos están ligadas: para un mismo subperiodo, los factores de acumulación y descuento son inversos. Por ello,
+Fíjese en que $i^{(m)}$ y $d^{(m)}$ se construyen de manera distinta: la primera con tasas efectivas de interés por subperiodo y la segunda con tasas efectivas de descuento. Sin embargo, las dos están ligadas: para un mismo subperiodo, los factores de acumulación y descuento son inversos. Por ello,
 
 $$
 \left(1+\frac{i^{(m)}}{m}\right)
@@ -1757,7 +1767,7 @@ $$
 i=\left(1-\frac{0.12}{4}\right)^{-4}-1=(0.97)^{-4}-1\approx 0.1296,
 $$
 
-mientras que un $12\%$ N.T.V. equivale a $(1.03)^4-1\approx 0.1255$. Con el mismo porcentaje anunciado, la tasa anticipada cuesta más —o rinde más, según el lado de la operación— porque el interés se paga antes.
+mientras que un $12\%$ N.T.V. equivale a $(1.03)^4-1\approx 0.1255$. Con el mismo porcentaje anunciado, la tasa anticipada cuesta más (o rinde más, según el lado de la operación) porque el interés se paga antes.
 :::
 
 ### Tasas reales e inflación
@@ -1823,7 +1833,7 @@ La **fuerza de interés constante** equivalente a una tasa efectiva anual $i$ se
 
 $$
 \delta
-=
+:=
 \lim_{m\to\infty}i^{(m)},
 $$
 
@@ -1906,7 +1916,7 @@ i=e^\delta-1.
 }
 $$
 
-Ojo con un punto conceptual: dentro del límite hay que mantener la sucesión $i^{(m)}$ hasta evaluar su comportamiento. No es válido sustituir cada $i^{(m)}$ por su límite $\delta$ antes de tomar el límite.
+Se debe tener presente un punto conceptual: dentro del límite hay que mantener la sucesión $i^{(m)}$ hasta evaluar su comportamiento. No es válido sustituir cada $i^{(m)}$ por su límite $\delta$ antes de tomar el límite.
 
 ### Interpretación mediante capitalización continua
 
@@ -1942,7 +1952,7 @@ a(t)=e^{\delta t}.
 }
 $$
 
-Ojo: $e^{\delta t}$ no es una ley financiera distinta del interés compuesto efectivo. Si $\delta=\ln(1+i)$, entonces
+Note muy bien que $e^{\delta t}$ no es una ley financiera distinta del interés compuesto efectivo. Si $\delta=\ln(1+i)$, entonces
 
 $$
 e^{\delta t}
@@ -2080,7 +2090,7 @@ $$
 \end{aligned}
 $$
 
-En resumen,
+Reunamos los resultados:
 
 $$
 \begin{aligned}
@@ -2127,11 +2137,11 @@ interest_equivalents(
 )
 ```
 
-| Argumento | Condición | Significado |
-|---|---|---|
-| `i` | Obligatorio | Valor numérico escalar de la tasa suministrada. |
-| `i_type` | Opcional | Convención de la tasa de entrada: `"effective"`, `"nominal_interest"`, `"nominal_discount"` o `"force"`. Por defecto, `"effective"`. |
-| `m` | Opcional | Frecuencia de conversión utilizada para las tasas nominales. Por defecto, `1`. |
+La función `interest_equivalents()` funciona mediante los siguientes argumentos:
+
+1. `i` (obligatorio): valor numérico escalar de la tasa suministrada.
+2. `i_type` (opcional): convención de la tasa de entrada: `"effective"`, `"nominal_interest"`, `"nominal_discount"` o `"force"`. Por defecto, `"effective"`.
+3. `m` (opcional): frecuencia de conversión utilizada para las tasas nominales. Por defecto, `1`.
 
 La función transforma primero la tasa de entrada a su tasa efectiva anual equivalente y, a partir de ella, construye las demás representaciones.
 
@@ -2251,7 +2261,7 @@ Suponga que la función de acumulación $a$ es diferenciable en $t$ y que $a(t)>
 
 $$
 \delta(t)
-=
+:=
 \frac{a'(t)}{a(t)}.
 $$
 
@@ -2323,13 +2333,13 @@ $$
 \ln a(t)=\delta t,
 $$
 
-y, por tanto,
+y, por lo tanto,
 
 $$
 a(t)=e^{\delta t}.
 $$
 
-Esta segunda deducción nos dice que la capitalización continua no es solo el límite de una frecuencia de conversión creciente: también es la solución natural de un modelo dinámico en el que el crecimiento instantáneo del capital es proporcional al monto acumulado.
+Esta segunda deducción muestra la capitalización continua desde otro ángulo. Además de ser el límite de una frecuencia de conversión creciente, es la solución natural de un modelo dinámico en el que el crecimiento instantáneo del capital es proporcional al monto acumulado.
 
 ::: {.callout-tip title="Ejemplo. Retornos logarítmicos de un activo" icon=false}
 El retorno logarítmico de un activo cuyo precio pasa de $S_0$ a $S_t$ se define como
@@ -2805,6 +2815,8 @@ En este libro se distinguirá:
 - **DWR (SOA FM):** aproximación de interés simple al rendimiento ponderado por dinero.
 :::
 
+Veamos los dos criterios en una misma cuenta, para comparar lo que mide cada uno.
+
 ::: {.callout-tip title="Ejemplo. Una cuenta con un aporte intermedio" icon=false}
 La cuenta de inversión de Paola inicia con USD 1000. Al final del primer año, antes de efectuar un nuevo aporte, su saldo es USD 1200. En ese momento Paola deposita USD 500 y el saldo pasa a USD 1700. Al final del segundo año la cuenta vale USD 1760.
 
@@ -3013,7 +3025,7 @@ Toda valoración financiera o actuarial parte de una pregunta: ¿cómo evolucion
 
 ## Ejemplo integrador: comparación de alternativas de inversión
 
-Paola aprobó el examen FM y la aseguradora le reconoció un bono de USD 25 000. No lo necesitará durante seis años: quiere reservarlo para financiar una maestría en Ciencia Actuarial. Compara cuatro alternativas de inversión, y cada institución anuncia su rentabilidad con una convención distinta:
+La aseguradora le reconoció a Paola una bonificación de USD 25 000. No la necesitará durante seis años: quiere reservarla para financiar una maestría en Ciencia Actuarial. Compara cuatro alternativas de inversión, y cada institución anuncia su rentabilidad con una convención distinta:
 
 - **Banco Horizonte:** tasa efectiva anual del $6.20\%$ (6.20 % E.A.).
 - **Banco Capital:** tasa nominal anual de interés del $6.05\%$, convertible mensualmente (6.05 % N.M.V.).
@@ -3075,7 +3087,7 @@ $$
 Con todas las alternativas expresadas como tasas efectivas anuales, el valor futuro es
 
 $$
-FV=25\,000(1+i)^6.
+VF=25\,000(1+i)^6.
 $$
 
 Los resultados son:
@@ -3119,12 +3131,12 @@ standardize_interest(
 )
 ```
 
-| Argumento | Condición | Significado |
-|---|---|---|
-| `i` | Obligatorio | Valor o vector numérico de tasas de entrada. |
-| `i_type` | Opcional | Convención de la tasa: `"effective"`, `"nominal_interest"`, `"nominal_discount"` o `"force"`. Por defecto, `"effective"`. |
-| `m` | Opcional | Frecuencia de conversión para tasas nominales. Por defecto, `1`; se ignora para tasas efectivas y fuerzas de interés. |
-| `...` | Opcional | Compatibilidad transitoria con nombres anteriores de argumentos. No se utilizará en los ejemplos del libro. |
+La función `standardize_interest()` funciona mediante los siguientes argumentos:
+
+1. `i` (obligatorio): valor o vector numérico de tasas de entrada.
+2. `i_type` (opcional): convención de la tasa: `"effective"`, `"nominal_interest"`, `"nominal_discount"` o `"force"`. Por defecto, `"effective"`.
+3. `m` (opcional): frecuencia de conversión para tasas nominales. Por defecto, `1`; se ignora para tasas efectivas y fuerzas de interés.
+4. `...` (opcional): compatibilidad transitoria con nombres anteriores de argumentos. No se utilizará en los ejemplos del libro.
 
 La función aplica, según la convención de entrada,
 
@@ -3164,7 +3176,7 @@ Aquí podemos estandarizar las cuatro cotizaciones al mismo tiempo.
 ```{r}
 #| label: integrador-standardize-interest-capitulo-01
 
-capital_inicial <- 25000   # bono de Paola (USD)
+capital_inicial <- 25000   # bonificación de Paola (USD)
 plazo_integrador <- 6      # horizonte, en años
 
 # Las cuatro cotizaciones tal como las anuncia cada institución
@@ -3222,7 +3234,7 @@ auditoria_integrador <- dplyr::bind_rows(
     dplyr::transmute(
       magnitud = paste(
         alternativa,
-        "— tasa efectiva anual"
+        "(tasa efectiva anual)"
       ),
       analitico = c(
         0.0620,
@@ -3236,7 +3248,7 @@ auditoria_integrador <- dplyr::bind_rows(
     dplyr::transmute(
       magnitud = paste(
         alternativa,
-        "— valor futuro"
+        "(valor futuro)"
       ),
       analitico = capital_inicial * c(
         (1 + 0.0620)^plazo_integrador,
@@ -3347,7 +3359,7 @@ Estos son los errores que más se repiten en este capítulo; léalos con calma, 
 10. **Confiar en una salida computacional sin identificar el modelo financiero.**  
     Una función puede ejecutar bien el cálculo y, aun así, haberse usado con una convención equivocada. Antes de interpretar el resultado, identifique la fecha, la tasa, su convención, su periodicidad y la magnitud que está calculando.
 
-Antes de calcular, identifique cuatro elementos: **la fecha de cada valor, la convención de tasa, la unidad de tiempo y la magnitud solicitada —tasa, factor o cantidad monetaria—**. Este control corto evita buena parte de los errores anteriores.
+Antes de calcular, identifique cuatro elementos: **la fecha de cada valor, la convención de tasa, la unidad de tiempo y la magnitud solicitada (tasa, factor o cantidad monetaria)**. Este control corto evita buena parte de los errores anteriores.
 
 ## Caso integrador de cierre: un capital que atraviesa tres regímenes
 
@@ -3374,7 +3386,9 @@ Antes de calcular, ubiquemos el problema en el tiempo. El capital es uno solo; l
 
 ```{r}
 #| label: fig-linea-tiempo-cierre-capitulo-01
-#| fig-cap: "Línea de tiempo del caso: un mismo capital atraviesa tres regímenes consecutivos."
+#| fig-cap: >-
+#|   Línea de tiempo del caso: un mismo capital atraviesa tres
+#|   regímenes consecutivos.
 #| fig-width: 7
 #| fig-height: 2.3
 #| code-fold: true
@@ -3402,23 +3416,23 @@ ggplot2::ggplot(tramos_cierre) +
   ggplot2::geom_point(
     data = fechas_cierre,
     ggplot2::aes(x = t, y = 0),
-    size = 3.2, colour = "#1C2430"
+    size = 3.2, colour = colores_libro[["gris"]]
   ) +
   ggplot2::geom_text(                                  # tasa de cada tramo
     ggplot2::aes(x = (inicio + fin) / 2, y = 0.38, label = tasa),
     parse = TRUE, size = 4.2
   ) +
-  ggplot2::geom_text(                                  # duración de cada tramo
+  ggplot2::geom_text(                                 # duración de cada tramo
     ggplot2::aes(x = (inicio + fin) / 2, y = -0.32, label = duracion),
-    size = 3.4, colour = "#4A5563"
+    size = 3.4, colour = colores_libro[["gris"]]
   ) +
   ggplot2::geom_text(                                  # capital en cada fecha
     data = fechas_cierre,
     ggplot2::aes(x = t, y = -0.78, label = capital),
     parse = TRUE, size = 3.9
   ) +
-  ggplot2::scale_colour_manual(
-    values = c("#1F4E79", "#2E6B4F", "#B8860B"),
+  escala_color_libro(
+    values = colores_libro[c("azul", "verde", "oro")],
     guide = "none"
   ) +
   ggplot2::scale_x_continuous(
@@ -3538,7 +3552,7 @@ a_1a_2a_3\\
 \end{aligned}
 $$
 
-Leído en palabras: **cada peso invertido al inicio se convierte en aproximadamente $1.669455$ pesos al final de los $7.5$ años.**
+Es decir, **cada peso invertido al inicio se convierte en aproximadamente $1.669455$ pesos al final de los $7.5$ años.**
 
 Con $C_0=850\,000\,000$,
 
@@ -3578,7 +3592,7 @@ $$
 
 es decir, $i_{\mathrm{eq}}\approx 7.0722\%$.
 
-Ojo con lo que significa este número. No reemplaza los tres regímenes: año a año, la inversión no rinde $7.0722\%$. En la primera etapa la tasa efectiva anual es $i_1=(1.006)^{12}-1\approx 7.4424\%$; en la segunda, $i_2=e^{0.068}-1\approx 7.0365\%$; y en la tercera, $i_3=(0.984)^{-4}-1\approx 6.6644\%$. La tasa $i_{\mathrm{eq}}$ es una **tasa efectiva anual equivalente para el horizonte completo de $7.5$ años**: resume en un solo número el efecto conjunto de las tres etapas, igual que $i_{\mathrm{eq},[s,t]}$ en la sección del factor de acumulación entre dos tiempos. De hecho, $1+i_{\mathrm{eq}}$ es un promedio geométrico de los factores anuales de cada etapa, ponderado por su duración:
+Fíjese en lo que significa este número. No reemplaza los tres regímenes: año a año, la inversión no rinde $7.0722\%$. En la primera etapa la tasa efectiva anual es $i_1=(1.006)^{12}-1\approx 7.4424\%$; en la segunda, $i_2=e^{0.068}-1\approx 7.0365\%$; y en la tercera, $i_3=(0.984)^{-4}-1\approx 6.6644\%$. La tasa $i_{\mathrm{eq}}$ es una **tasa efectiva anual equivalente para el horizonte completo de $7.5$ años**: resume en un solo número el efecto conjunto de las tres etapas, igual que $i_{\mathrm{eq},[s,t]}$ en la sección del factor de acumulación entre dos tiempos. De hecho, $1+i_{\mathrm{eq}}$ es un promedio geométrico de los factores anuales de cada etapa, ponderado por su duración:
 
 $$
 1+i_{\mathrm{eq}}
@@ -3610,7 +3624,7 @@ La alternativa reconoce un $7\%$ efectivo anual durante todo el horizonte:
 
 $$
 \begin{aligned}
-FV_{\mathrm{alt}}
+VF_{\mathrm{alt}}
 &=
 850\,000\,000(1.07)^{7.5}\\
 &\approx
@@ -3657,7 +3671,7 @@ regimenes <- regimenes |>
       t = fin,              # final del tramo
       i = tasa,             # tasa tal como aparece en el contrato
       i_type = tipo_tasa,   # convención de esa tasa
-      m = frecuencia        # frecuencia de conversión (no cuenta en la fuerza)
+      m = frecuencia       # frecuencia de conversión (no cuenta en la fuerza)
     )
   )
 
@@ -3815,7 +3829,7 @@ tabla_comparacion(
 )
 ```
 
-Los tres caminos —factores, composición directa y tasa equivalente— llegan al mismo capital final, y el descuento en orden inverso recupera el capital requerido.
+Los tres caminos (factores, composición directa y tasa equivalente) llegan al mismo capital final, y el descuento en orden inverso recupera el capital requerido.
 
 ### Cierre
 
@@ -3843,7 +3857,7 @@ $$
 
 En este caso hubo un solo capital y un solo recorrido. En el próximo capítulo aparecerán varios flujos en fechas distintas, y la pregunta será cómo llevarlos todos a una misma fecha focal; la herramienta seguirá siendo la misma, el factor de acumulación de cada tramo.
 
-## Ejercicios propuestos
+## Ejercicios del capítulo
 
 Los ejercicios no buscan que repita de memoria las fórmulas del capítulo. En cada caso, antes de calcular, identifique la convención de tasa, la unidad de tiempo, la fecha en la que se valora el dinero y la magnitud que realmente se pide.
 
@@ -3926,7 +3940,7 @@ $$
 
 ### Ejercicios con R: `tidyactuarial` y el tidyverse
 
-Estos ejercicios se resuelven en R. La idea es usar `tidyactuarial` para el cálculo financiero y el tidyverse —`dplyr`, `tidyr`, `purrr` y `ggplot2`— para organizar, comparar y graficar los resultados. Antes de escribir código, plantee la solución analítica: el código debe confirmarla, no reemplazarla.
+Estos ejercicios se resuelven en R. La idea es usar `tidyactuarial` para el cálculo financiero y el tidyverse (`dplyr`, `tidyr`, `purrr` y `ggplot2`) para organizar, comparar y graficar los resultados. Antes de escribir código, plantee la solución analítica: el código debe confirmarla, no reemplazarla.
 
 ```r
 library(tidyactuarial)
@@ -3989,7 +4003,7 @@ Tome una tasa del $10\%$ E.A.
 
 #### La meta de Paola para la cuota inicial
 
-Paola empieza a ahorrar para la cuota inicial de un apartamento —volveremos a su plan en el capítulo siguiente— y se pone una primera meta de COP 60 000 000. Todavía no ha decidido el plazo ni el producto.
+Paola empieza a ahorrar para la cuota inicial de un apartamento (volveremos a su plan en el capítulo siguiente) y se pone una primera meta de COP 60 000 000. Todavía no ha decidido el plazo ni el producto.
 
 1. Con `expand_grid()` construya todos los escenarios con plazos $t=1,2,\dots,8$ años y tasas del $7\%$, $9\%$ y $11\%$ E.A.
 2. Con una sola llamada vectorizada a `present_value()`, calcule cuánto debería depositar hoy en cada escenario.
@@ -4069,7 +4083,7 @@ Esto pesa mucho en la práctica. Una tasa efectiva anual, una nominal convertibl
 
 También vimos que los aportes y retiros obligan a precisar qué entendemos por rendimiento. El TWR mide el desempeño de la inversión eliminando el efecto de los flujos externos; el MWRR incorpora su monto y su momento; y el DWR del Exam FM es una aproximación con interés simple. Es un buen ejemplo de una regla que repetiremos a lo largo del libro: **antes de calcular, hay que identificar exactamente qué magnitud financiera se está midiendo**.
 
-Las herramientas de `tidyactuarial` que usamos —`future_value()`, `present_value()`, `standardize_interest()`, `interest_equivalents()`, `accumulation_factor()` y `discount_factor()`— sirven para verificar y sistematizar: reproducen computacionalmente lo que desarrollamos de forma analítica. El orden no cambia: primero se identifica la ley financiera y se plantea el problema; después se usa el software para calcular, comparar o auditar el resultado.
+Las herramientas de `tidyactuarial` que usamos (`future_value()`, `present_value()`, `standardize_interest()`, `interest_equivalents()`, `accumulation_factor()` y `discount_factor()`) sirven para verificar y sistematizar: reproducen computacionalmente lo que desarrollamos de forma analítica. El orden no cambia: primero se identifica la ley financiera y se plantea el problema; después se usa el software para calcular, comparar o auditar el resultado.
 
 ### La tasa de descuento en la práctica actuarial
 

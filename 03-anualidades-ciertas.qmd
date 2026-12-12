@@ -1,0 +1,3669 @@
+---
+title: "Anualidades ciertas de nivel"
+---
+
+```{r}
+#| label: setup-capitulo-03
+#| include: false
+
+source("R/configuracion-libro.R")
+```
+
+::: {.hidden}
+$$
+\def\angl#1{\enclose{actuarial}{#1}}
+$$
+:::
+
+## Propósito del capítulo
+
+En el capítulo anterior estudiamos las ecuaciones de valor para corrientes generales de pagos: cada flujo se ubica en el tiempo y se traslada a una fecha focal con la ley financiera correspondiente. Muchas operaciones financieras tienen, además, una estructura adicional: los pagos son de igual monto y se hacen a intervalos regulares.
+
+Paola, contadora de formación que trabaja en el área actuarial de una aseguradora, encuentra esa estructura en casi todo lo que hace. La cuota del crédito con el que piensa comprar su carro es la misma todos los meses. Lo que ahorra para la cuota inicial de su apartamento lo deposita en montos iguales cada año. Y muchas de las rentas que la aseguradora paga a sus beneficiarios son pagos iguales durante un plazo fijo.
+
+Esa regularidad simplifica la ecuación de valor. En lugar de valorar cada pago por separado, la corriente completa se resume en una suma geométrica, y de esas sumas salen los factores clásicos de anualidad. Para valorar una anualidad no hace falta un principio nuevo: seguimos usando la ecuación de valor del capítulo 2, y lo que ganamos con la periodicidad de los pagos es una expresión cerrada para su valor presente o acumulado.
+
+Recorreremos el tema en este orden: el valor presente y el valor acumulado de las anualidades vencidas y anticipadas, las anualidades diferidas, las perpetuidades, los pagos con frecuencia distinta de la anual y, por último, los problemas en que la incógnita es el pago, el plazo o la tasa. Como siempre, primero va la formulación matemática; después, `tidyactuarial` nos sirve para reproducir los factores, representar la estructura temporal de los pagos y auditar los resultados.
+
+$$
+\boxed{
+\text{contrato}
+\longrightarrow
+\text{calendario}
+\longrightarrow
+\text{tasa compatible}
+\longrightarrow
+\text{ecuación de valor}
+\longrightarrow
+\text{factor actuarial}
+\longrightarrow
+\text{auditoría}.
+}
+$$
+
+## Perspectiva histórica
+
+Las rentas periódicas anteceden por muchos siglos a la matemática actuarial moderna. Estados, instituciones y particulares utilizaron contratos en los que un capital presente se intercambiaba por una sucesión de pagos futuros, ya fuera durante un plazo determinado, de manera perpetua o mientras permaneciera viva una persona. Su valoración planteaba un problema que sigue siendo central: determinar cuánto vale hoy una corriente de pagos distribuida en el tiempo.
+
+En el derecho romano aparecen antecedentes de valoración de prestaciones cuya duración dependía de la vida de una persona. Entre ellos se encuentra la tabla tradicionalmente asociada con Ulpiano, utilizada para asignar duraciones a ciertas prestaciones y usufructos según la edad del beneficiario. No se trataba todavía de una tabla de mortalidad en el sentido probabilístico moderno, pero muestra que la duración esperada de los pagos ya planteaba problemas de valoración.[^ulpiano]
+
+Un desarrollo mucho más próximo a la matemática actuarial moderna ocurrió durante el siglo XVII. En 1671, Johan de Witt estudió la valoración de rentas vitalicias combinando descuento financiero y supuestos sobre la duración de la vida. La valoración de una renta empezaba así a separar dos componentes que después serían fundamentales en actuaría: el valor financiero del dinero en el tiempo y la incertidumbre asociada a la continuidad de los pagos.[^dewitt]
+
+Con el crecimiento del crédito y de los seguros, el cálculo de anualidades se volvió una tarea diaria de bancos, aseguradoras y gobiernos, y para hacerlo se publicaron tablas. En 1726, John Smart publicó en Londres sus *Tables of Interest, Discount, Annuities*, con valores ya calculados de rentas a distintas tasas.[^smart] Durante más de dos siglos, buena parte del trabajo consistió en buscar el factor correcto en una tabla impresa y multiplicarlo por el pago.
+
+El siglo XIX convirtió ese oficio en una profesión. En 1848 se fundó en Londres el Institute of Actuaries, que organizó exámenes y textos para la formación de sus miembros. Su *Text-Book* se publicó en dos partes: la primera, escrita por William Sutton y publicada en 1882, estaba dedicada al interés y a las anualidades ciertas; la segunda, de George King, publicada en 1887, a las contingencias de vida.[^sutton] Es la misma división que seguimos en este libro: primero la parte financiera, después la biométrica.
+
+La notación también se unificó. El Segundo Congreso Internacional de Actuarios, celebrado en Londres en 1898, adoptó una notación universal oficial,[^notacion-1898] y de esa tradición viene el pequeño ángulo de $a_{\angl{n}}$ que usaremos en todo el capítulo: el subíndice encerrado indica una duración de $n$ periodos ciertos, que no depende de la vida de nadie.
+
+En el siglo XX, el texto británico siguió en uso durante décadas. Ralph Todhunter lo reeditó a comienzos del siglo, y en 1931 apareció la tercera edición de su libro sobre interés compuesto y anualidades ciertas.[^todhunter] En Norteamérica, la Society of Actuaries, creada en 1949, organizó su propio sistema de exámenes, y *The Theory of Interest*, de Stephen G. Kellison, publicado en 1970, se convirtió en la referencia para la preparación en teoría del interés.[^kellison] En las últimas décadas del siglo, las calculadoras financieras y las hojas de cálculo reemplazaron a las tablas impresas. El cálculo se volvió instantáneo, pero seguimos teniendo que entender qué representa cada factor y en qué fecha está valorado. Esa es la idea con la que usaremos `tidyactuarial` en este capítulo.
+
+En este capítulo estudiamos solo el primero de los dos componentes que separó De Witt. Los pagos son **ciertos**: sus fechas y montos los fija el contrato y no dependen de mortalidad, supervivencia ni de ninguna otra contingencia biométrica. Separarlos así nos permite desarrollar primero la estructura financiera de las anualidades y reutilizarla más adelante, cuando los pagos dependan de la vida futura.
+
+[^ulpiano]: El pasaje tradicionalmente asociado con Ulpiano aparece en *Digesta* 35.2.68. Su propósito era valorar determinadas prestaciones dependientes de la vida; no debe interpretarse como una tabla de mortalidad moderna.
+
+[^dewitt]: Johan de Witt, *Waardije van Lyf-renten naer proportie van Los-renten*, 1671. El trabajo constituye uno de los antecedentes clásicos de la valoración matemática de rentas vitalicias.
+
+[^smart]: John Smart, *Tables of Interest, Discount, Annuities, &c.*, Londres, 1726.
+
+[^sutton]: *Institute of Actuaries' Text Book of the Principles of Interest, Life Annuities, and Assurances, and their Practical Application*, Parte I, por William Sutton, Londres, 1882; Parte II, por George King, 1887.
+
+[^notacion-1898]: M. E. Ogborn, “The Official Universal Notation Adopted by the Second International Actuarial Congress, 1898”, *Journal of the Institute of Actuaries*, 67(2), 1936, pp. 103–134.
+
+[^todhunter]: Ralph Todhunter, *The Institute of Actuaries' Text-Book on Compound Interest and Annuities-Certain*, 3.ª edición, revisada por R. C. Simmonds y T. P. Thompson, Cambridge University Press, 1931.
+
+[^kellison]: Stephen G. Kellison, *The Theory of Interest*, Homewood (Illinois), Richard D. Irwin, 1970.
+
+## Notación y convenciones
+
+Usaremos esta notación en el capítulo; reaparecerá en amortización, bonos y anualidades vitalicias.
+
+| Símbolo | Significado | Símbolo | Significado |
+|---|---|---|---|
+| $R$ | Pago periódico constante | $n$ | Número de pagos en la anualidad básica |
+| $i$ | Tasa efectiva del periodo base | $j_k$ | Tasa efectiva de un periodo de pago, con $k$ pagos por año |
+| $v=(1+i)^{-1}$ | Factor de descuento | $d=1-v=\dfrac{i}{1+i}$ | Tasa efectiva de descuento |
+| $VP$ | Valor presente | $VF$ | Valor futuro o acumulado |
+| $a_{\angl{n}}$ | Valor presente de una anualidad inmediata unitaria | $\ddot a_{\angl{n}}$ | Valor presente de una anualidad anticipada unitaria |
+| $s_{\angl{n}}$ | Valor acumulado de una anualidad inmediata unitaria | $\ddot s_{\angl{n}}$ | Valor acumulado de una anualidad anticipada unitaria |
+| ${}_{h|}a_{\angl{n}}$ | Anualidad inmediata diferida $h$ periodos | $a_{\angl{\infty}}$, $\ddot a_{\angl{\infty}}$ | Perpetuidad inmediata y anticipada |
+| $k$ | Pagos por año | $m$ | Conversiones por año de la tasa nominal |
+| $N=nk$ | Número total de pagos | $a_{\angl{n}}^{(k)}$ | Pagos de $1/k$ en cada subperiodo, que suman una unidad por año |
+
+La unidad de tiempo de la tasa y la del intervalo entre pagos tienen que coincidir. Si no coinciden, hay que convertir una de las dos antes de formular la ecuación de valor.
+
+**Frecuencia de pago y frecuencia de conversión no son lo mismo.** $k$ dice cuándo ocurren los flujos; $m$ dice cómo está expresada la tasa.
+
+## Anualidades ciertas de nivel: definición
+
+Consideremos una sucesión de pagos establecidos por contrato en fechas conocidas. Si, por ejemplo, se acuerdan pagos de 1000 al final de cada año durante diez años, tanto el monto como la fecha de cada pago quedan determinados desde el inicio.
+
+::: {.callout-note title="Definición. Anualidad cierta de nivel" icon=false}
+Una **anualidad cierta** es una sucesión de pagos $R_r$ efectuados en fechas predeterminadas $t_r$, cuya ocurrencia no está condicionada a un evento aleatorio.
+
+La anualidad es **de nivel** cuando todos los pagos tienen el mismo monto,
+
+$$
+R_r=R,
+$$
+
+y se realizan a intervalos regulares.
+:::
+
+El término *anualidad* no implica que los pagos sean una vez por año: el intervalo puede ser anual, semestral, trimestral, mensual o cualquier otra periodicidad del contrato. Eso sí, la unidad de tiempo con que valoramos la anualidad tiene que ser compatible con la tasa de interés.
+
+La ubicación de los pagos permite distinguir dos modalidades fundamentales.
+
+En una **anualidad vencida** o **inmediata**, cada pago se hace al final del periodo correspondiente. Para $n$ pagos de monto $R$, los flujos están en
+
+$$
+t=1,2,\ldots,n.
+$$
+
+En una **anualidad anticipada**, cada pago se hace al inicio del periodo. Los mismos $n$ pagos quedan ahora en
+
+$$
+t=0,1,\ldots,n-1.
+$$
+
+Fíjese en que una anualidad anticipada no tiene más pagos que la inmediata correspondiente: cada flujo ocurre un periodo antes, y eso es todo. Si $i>0$, ese desplazamiento aumenta tanto el valor presente como el valor acumulado en una fecha focal común.
+
+Veamos la diferencia en un diagrama antes de calcular. Usamos `plot_cash_flow()`, que ya conocemos del capítulo 2.
+
+```{r}
+#| label: flujo-anualidad-inmediata
+#| fig-cap: "Cinco pagos unitarios de una anualidad inmediata."
+
+plot_cash_flow(
+  C = rep(1, 5),                   # cinco pagos unitarios
+  t = 1:5,                         # pagos al final de cada año
+  i = 0.06,                        # tasa efectiva anual
+  title = "Anualidad inmediata",   # título del diagrama
+  subtitle = sprintf(              # tasa y valor presente
+    "i = 6 %%  |  VP = %.2f",
+    a_angle(n = 5, i = 0.06)
+  ),
+  x_label = "Tiempo, en años",     # etiqueta del eje horizontal
+  amount_label = "Pago unitario"   # etiqueta del eje vertical
+)
+```
+
+```{r}
+#| label: flujo-anualidad-anticipada
+#| fig-cap: "Cinco pagos unitarios de una anualidad anticipada."
+
+plot_cash_flow(
+  C = rep(1, 5),                   # cinco pagos unitarios
+  t = 0:4,                         # pagos al inicio de cada año
+  i = 0.06,                        # tasa efectiva anual
+  title = "Anualidad anticipada",  # título del diagrama
+  subtitle = sprintf(
+    "i = 6 %%  |  VP = %.2f",
+    a_angle(n = 5, i = 0.06, timing = "due")
+  ),
+  x_label = "Tiempo, en años",
+  amount_label = "Pago unitario"
+)
+```
+
+El subtítulo de cada diagrama ya anticipa el resultado: con la misma tasa del $6\%$, los cinco pagos anticipados valen hoy $4.47$ y los vencidos $4.21$.
+
+::: {.callout-warning title="Advertencia. Compatibilidad temporal" icon=false}
+La tasa utilizada para valorar una anualidad debe corresponder al intervalo entre pagos.
+
+Si los pagos son mensuales y conocemos una tasa efectiva anual $i$, no podemos usar $i$ directamente como tasa mensual: primero hay que obtener la tasa efectiva mensual equivalente,
+
+$$
+j_{12}=(1+i)^{1/12}-1.
+$$
+
+Esta correspondencia entre tasa y unidad de tiempo se mantendrá durante todo el capítulo.
+:::
+
+Veamos de dónde salen las fórmulas de este capítulo. En el capítulo 2 valoramos corrientes generales: si una corriente tiene $J$ flujos $C_j$ en las fechas $t_j$, su valor presente con una tasa efectiva constante es
+
+$$
+VP
+=
+\sum_{j=1}^{J}C_jv^{t_j}.
+$$
+
+Una anualidad inmediata es el caso particular en que hay $n$ pagos iguales al final de cada periodo, es decir, $C_j=R$ y $t_j=j$:
+
+$$
+VP
+=
+\sum_{j=1}^{n}Rv^j
+=
+Rv+Rv^2+\cdots+Rv^n.
+$$
+
+La regularidad de los pagos convierte la ecuación de valor en una suma geométrica, y de ahí sale una fórmula cerrada.
+
+## Valor presente de anualidades de nivel
+
+Una vez ubicada la corriente en el tiempo, su valor presente se obtiene trasladando cada pago a la fecha focal $t=0$. La regularidad de los pagos permite cambiar la suma término a término por un factor actuarial.
+
+### Anualidad inmediata
+
+Consideremos una anualidad inmediata de $n$ pagos de monto $R$. Como los pagos ocurren en $t=1,2,\ldots,n$, su valor presente es
+
+$$
+VP
+=
+Rv+Rv^2+\cdots+Rv^n
+=
+R\left(v+v^2+\cdots+v^n\right).
+$$
+
+La suma de los factores de descuento define
+
+$$
+a_{\angl{n}}
+:=
+v+v^2+\cdots+v^n.
+$$
+
+Veamos de dónde sale su forma cerrada, en tres pasos.
+
+**Paso 1.** Si $v\neq1$, la suma geométrica de $n$ términos con razón $v$ es $1+v+\cdots+v^{n-1}=(1-v^n)/(1-v)$. Sea
+
+$$
+S=1+v+\cdots+v^{n-1}.
+$$
+
+Al multiplicar por $v$ obtenemos $vS=v+v^2+\cdots+v^n$. Restando, todos los términos intermedios se cancelan y queda $S-vS=1-v^n$. Como $v\neq1$, podemos dividir:
+
+$$
+S=\frac{1-v^n}{1-v}.
+$$
+
+**Paso 2.** $1-v=iv$, una forma más cómoda del denominador:
+
+$$
+1-v
+=
+1-\frac{1}{1+i}
+=
+\frac{i}{1+i}
+=
+iv.
+$$
+
+**Paso 3.** $a_{\angl{n}}=(1-v^n)/i$. Como $i>0$, se tiene $v\neq1$, y con los pasos 1 y 2 la deducción completa queda así:
+
+$$
+\begin{aligned}
+a_{\angl{n}}
+&= v+v^2+\cdots+v^n
+&& \text{definición}\\
+&= v\left(1+v+\cdots+v^{n-1}\right)
+&& \text{factorizando } v\\
+&= v\,\frac{1-v^n}{1-v}
+&& \text{suma geométrica, } v\neq1\\
+&= v\,\frac{1-v^n}{iv}
+&& \text{usando } 1-v=iv\\
+&= \frac{1-v^n}{i}
+&& \text{cancelando } v.
+\end{aligned}
+$$
+
+::: {.callout-important title="Resultado. Valor presente de una anualidad inmediata" icon=false}
+Para una anualidad inmediata de $n$ pagos de monto $R$, valorada a una tasa efectiva $i$ por periodo de pago,
+
+$$
+\boxed{
+VP
+=
+Ra_{\angl{n}}
+=
+R\frac{1-v^n}{i}
+}.
+$$
+
+El factor $a_{\angl{n}}$ representa el valor presente de $n$ pagos **unitarios** realizados al final de cada periodo.
+:::
+
+La fórmula tiene un significado financiero concreto. Escrita como
+
+$$
+1=i\,a_{\angl{n}}+v^n,
+$$
+
+dice lo siguiente: si invertimos hoy una unidad a la tasa $i$, cada periodo produce un interés $i$, y al final de los $n$ periodos recuperamos la unidad. El valor presente de esos intereses, $i\,a_{\angl{n}}$, más el valor presente del capital devuelto, $v^n$, tiene que ser exactamente la unidad invertida.
+
+### Anualidad anticipada
+
+Para $n$ pagos de monto $R$ ubicados en $t=0,1,\ldots,n-1$,
+
+$$
+VP
+=
+R+Rv+\cdots+Rv^{n-1}
+=
+R\left(1+v+\cdots+v^{n-1}\right).
+$$
+
+Se define $\ddot a_{\angl{n}}$ como la suma entre paréntesis. Esa suma es la misma suma geométrica $S$ que acabamos de calcular, y $1-v$ es justamente la tasa de descuento $d$. Así pues,
+
+$$
+\begin{aligned}
+\ddot a_{\angl{n}}
+&:= 1+v+\cdots+v^{n-1}
+&& \text{definición}\\
+&= \frac{1-v^n}{1-v}
+&& \text{suma geométrica } S\\
+&= \frac{1-v^n}{d}
+&& \text{usando } d=1-v.
+\end{aligned}
+$$
+
+Fíjese en el papel de cada tasa: en la anualidad inmediata la suma empieza en $v$, sobra un factor $v$ y aparece $i$; en la anticipada la suma empieza en $1$ y aparece $d$.
+
+::: {.callout-important title="Resultado. Valor presente de una anualidad anticipada" icon=false}
+Para una anualidad anticipada de $n$ pagos de monto $R$,
+
+$$
+\boxed{
+VP
+=
+R\ddot a_{\angl{n}}
+=
+R\frac{1-v^n}{d}
+}.
+$$
+
+El primer pago ocurre en la fecha focal y, por tanto, no se descuenta.
+:::
+
+### Relación entre las modalidades
+
+La anualidad anticipada tiene los mismos $n$ pagos que la inmediata, pero cada uno ocurre un periodo antes. Adelantar un pago un periodo multiplica su valor en $t=0$ por $1+i$. Entonces,
+
+$$
+\boxed{
+\ddot a_{\angl{n}}
+=
+(1+i)a_{\angl{n}}
+}.
+$$
+
+Equivalentemente,
+
+$$
+\boxed{
+a_{\angl{n}}
+=
+v\ddot a_{\angl{n}}
+}.
+$$
+
+Hay dos identidades más que se leen directamente en el calendario. Si comparamos los pagos de las dos anualidades, la anticipada tiene un pago en $t=0$ que la inmediata no tiene, y la inmediata tiene un pago en $t=n$ que la anticipada no tiene; todos los demás coinciden. Por eso,
+
+$$
+\boxed{
+\ddot a_{\angl{n}}-a_{\angl{n}}=1-v^n
+}.
+$$
+
+Y si separamos el pago de $t=0$, lo que queda en la anticipada son $n-1$ pagos vencidos:
+
+$$
+\boxed{
+\ddot a_{\angl{n}}=1+a_{\angl{n-1}}
+}.
+$$
+
+Veamos cuánto pesa el momento de pago en una indemnización concreta.
+
+::: {.callout-tip title="Ejemplo. Valor presente según el momento de pago" icon=false}
+Paola debe valorar una indemnización que la aseguradora pagará en ocho cuotas anuales de COP 12 millones. El beneficiario pregunta si le conviene más recibir las cuotas al final o al inicio de cada año. La tasa efectiva anual de valoración es del $6\%$.
+
+Para pagos vencidos,
+
+$$
+VP_{\text{inmediata}}
+=
+12\,a_{\angl{8}}.
+$$
+
+Como
+
+$$
+a_{\angl{8}}
+=
+\frac{1-(1.06)^{-8}}{0.06}
+=
+6.2098,
+$$
+
+entonces
+
+$$
+\boxed{
+VP_{\text{inmediata}}
+=
+\text{COP }74.52\text{ millones}
+}.
+$$
+
+Para pagos anticipados,
+
+$$
+\ddot a_{\angl{8}}
+=
+(1.06)\,a_{\angl{8}}
+=
+6.5824,
+$$
+
+por lo que
+
+$$
+\boxed{
+VP_{\text{anticipada}}
+=
+\text{COP }78.99\text{ millones}
+}.
+$$
+
+La diferencia, calculada antes de redondear los resultados intermedios, es
+
+$$
+\boxed{
+\text{COP }4.47\text{ millones}
+}.
+$$
+
+Podemos comprobarla con la identidad anterior: $12\left(\ddot a_{\angl{8}}-a_{\angl{8}}\right)=12\left(1-v^8\right)=12(1-0.6274)=4.47$.
+
+Los dos esquemas tienen ocho cuotas de igual monto. El mayor valor presente de la modalidad anticipada viene únicamente de adelantar cada cuota un periodo: para el beneficiario, recibir al inicio de cada año equivale a recibir COP 4.47 millones más hoy.
+:::
+
+Para reproducir estos cálculos en R usamos `a_angle()`, la función de `tidyactuarial` que calcula el factor de valor presente de una anualidad cierta de nivel. El nombre recuerda la notación: la *a* con el ángulo.
+
+::: {.callout-note title="Función tidyactuarial: `a_angle()`" icon=false}
+`a_angle()` calcula el factor actuarial de valor presente de una anualidad cierta de nivel.
+
+```r
+a_angle(
+  n = NULL,
+  k = 1L,
+  i,
+  i_type = "effective",
+  m = 1L,
+  h = 0,
+  timing = "immediate",
+  perpetuity = FALSE,
+  payment = 1,
+  tidy = FALSE
+)
+```
+
+La función `a_angle()` funciona mediante los siguientes argumentos:
+
+1. `i` (obligatorio): tasa de interés suministrada a la función.
+2. `n` (condicional): duración de la anualidad, en años. Se omite para perpetuidades.
+3. `k` (opcional): número de pagos por año. Por defecto, `1`.
+4. `i_type` (opcional): convención de tasa: `"effective"`, `"nominal_interest"`, `"nominal_discount"` o `"force"`.
+5. `m` (opcional): frecuencia de conversión cuando la tasa es nominal.
+6. `h` (opcional): diferimiento, expresado en años. Por defecto, `0`.
+7. `timing` (opcional): `"immediate"`, `"due"` o `"continuous"`. La modalidad continua se estudiará en el capítulo 4.
+8. `perpetuity` (opcional): si es `TRUE`, calcula el factor de una perpetuidad.
+9. `payment` (opcional): monto del pago; se utiliza para reportar valor presente cuando `tidy = TRUE`.
+10. `tidy` (opcional): `FALSE` devuelve el factor; `TRUE` devuelve una tibble con cantidades intermedias y valor presente.
+
+**Vectorización.** Los argumentos que describen escenarios pueden suministrarse como escalares o como vectores de una longitud común. Los escalares se reciclan y los valores faltantes se propagan.
+
+**Uso en este capítulo.** Para una anualidad anual inmediata,
+
+```r
+a_angle(
+  n = 8,                 # duración: 8 años
+  i = 0.06,              # tasa efectiva anual
+  timing = "immediate"   # pagos al final del año
+)
+```
+
+reproduce $a_{\angl{8}}$. Para pagos anticipados basta cambiar a `timing = "due"`.
+
+Cuando `tidy = FALSE`, la función devuelve siempre el **factor para pagos unitarios**. El argumento `payment` solo interviene en la salida monetaria cuando `tidy = TRUE`.
+:::
+
+Con `a_angle()` calculamos los dos factores del ejemplo y los multiplicamos por la cuota de COP 12 millones.
+
+```{r}
+#| label: vp-nivel-comparacion-tidy
+
+cuota_indemnizacion <- 12   # millones de COP por año
+
+factor_vp_inmediata <- a_angle(
+  n = 8,                    # ocho cuotas anuales
+  i = 0.06,                 # tasa efectiva anual
+  timing = "immediate"      # cuotas al final de cada año
+)
+
+factor_vp_anticipada <- a_angle(
+  n = 8,
+  i = 0.06,
+  timing = "due"            # cuotas al inicio de cada año
+)
+
+vp_inmediata <- cuota_indemnizacion * factor_vp_inmediata
+vp_anticipada <- cuota_indemnizacion * factor_vp_anticipada
+```
+
+```{r}
+#| label: auditoria-vp-nivel
+#| echo: false
+#| results: asis
+
+tibble::tibble(
+  magnitud = c(
+    "Valor presente (inmediata)",
+    "Valor presente (anticipada)",
+    "Diferencia"
+  ),
+  analitico = c(
+    12 * (1 - (1.06)^(-8)) / 0.06,
+    12 * (1.06) * (1 - (1.06)^(-8)) / 0.06,
+    12 * (1 - (1.06)^(-8))
+  ),
+  tidyactuarial = c(
+    vp_inmediata,
+    vp_anticipada,
+    vp_anticipada - vp_inmediata
+  )
+) |>
+  tabla_comparacion(
+    titulo = "Auditoría de los valores presentes (millones de COP)",
+    digits = 4
+  )
+```
+
+La auditoría reproduce los valores que obtuvimos analíticamente y confirma la relación $\ddot a_{\angl{8}}=1.06\,a_{\angl{8}}$.
+
+## Valor acumulado de anualidades de nivel
+
+El valor presente traslada todos los pagos a la fecha focal inicial; el valor acumulado hace la operación complementaria y lleva la misma corriente a una fecha futura, normalmente el final del plazo.
+
+Para una anualidad de $n$ pagos tomaremos como fecha focal el tiempo $n$. La posición de los pagos sigue siendo determinante: una anualidad inmediata y una anticipada tienen el mismo número de pagos y el mismo monto, pero esos pagos no permanecen invertidos el mismo tiempo.
+
+### Anualidad inmediata
+
+En una anualidad inmediata, los pagos ocurren en $t=1,2,\ldots,n$. Al valorarlos en $t=n$, el último pago no genera intereses y el primero se acumula durante $n-1$ periodos:
+
+$$
+VF_n
+=
+R(1+i)^{n-1}+R(1+i)^{n-2}+\cdots+R.
+$$
+
+Recorrida de derecha a izquierda, es una suma geométrica que empieza en $1$ y tiene razón $1+i$. Se define
+
+$$
+s_{\angl{n}}
+:=
+1+(1+i)+\cdots+(1+i)^{n-1}.
+$$
+
+El mismo argumento de la sección anterior, ahora con razón $1+i$ en lugar de $v$, da
+
+$$
+s_{\angl{n}}
+=
+\frac{(1+i)^n-1}{(1+i)-1}
+=
+\frac{(1+i)^n-1}{i}.
+$$
+
+::: {.callout-important title="Resultado. Valor acumulado de una anualidad inmediata" icon=false}
+Para una anualidad inmediata de $n$ pagos de monto $R$,
+
+$$
+\boxed{
+VF_n
+=
+Rs_{\angl{n}}
+=
+R\frac{(1+i)^n-1}{i}
+}.
+$$
+
+El factor $s_{\angl{n}}$ representa el valor acumulado en $t=n$ de $n$ pagos unitarios realizados al final de cada periodo.
+:::
+
+Como en total se depositan $n$ unidades, la diferencia $s_{\angl{n}}-n$ es el interés que ganaron los pagos mientras permanecieron invertidos.
+
+### Anualidad anticipada
+
+En la modalidad anticipada, los pagos ocurren en $t=0,1,\ldots,n-1$. Si conservamos la fecha focal $t=n$, cada pago tiene un periodo adicional para acumular intereses:
+
+$$
+VF_n
+=
+R(1+i)^n+R(1+i)^{n-1}+\cdots+R(1+i).
+$$
+
+Al factorizar $1+i$, lo que queda es exactamente la suma que define $s_{\angl{n}}$:
+
+$$
+\ddot s_{\angl{n}}
+=
+(1+i)\left[1+(1+i)+\cdots+(1+i)^{n-1}\right]
+=
+(1+i)s_{\angl{n}}.
+$$
+
+Como $d=i/(1+i)$, se tiene $(1+i)/i=1/d$, de donde
+
+$$
+\ddot s_{\angl{n}}
+=
+\frac{(1+i)^n-1}{d}.
+$$
+
+::: {.callout-important title="Resultado. Valor acumulado de una anualidad anticipada" icon=false}
+Para $n$ pagos anticipados de monto $R$,
+
+$$
+\boxed{
+VF_n
+=
+R\ddot s_{\angl{n}}
+=
+R\frac{(1+i)^n-1}{d}
+}.
+$$
+
+La anualidad anticipada acumula más que la inmediata cuando $i>0$, porque cada pago permanece invertido un periodo adicional.
+:::
+
+### Relación entre valor presente y valor acumulado
+
+Los factores $a_{\angl{n}}$ y $s_{\angl{n}}$ no corresponden a contratos distintos: describen la misma corriente valorada en $t=0$ y en $t=n$, respectivamente. Si multiplicamos cada término de $a_{\angl{n}}$ por $(1+i)^n$, obtenemos $v^r(1+i)^n=(1+i)^{n-r}$, que es el término correspondiente de $s_{\angl{n}}$. Por eso,
+
+$$
+\boxed{
+s_{\angl{n}}
+=
+(1+i)^na_{\angl{n}}
+}.
+$$
+
+De manera análoga,
+
+$$
+\boxed{
+\ddot s_{\angl{n}}
+=
+(1+i)^n\ddot a_{\angl{n}}
+}.
+$$
+
+Hay una tercera identidad que usaremos en el capítulo de amortización. Calculemos la diferencia entre los recíprocos de los dos factores:
+
+$$
+\begin{aligned}
+\frac{1}{a_{\angl{n}}}-\frac{1}{s_{\angl{n}}}
+&=
+\frac{i}{1-v^n}-\frac{i}{(1+i)^n-1}
+\\[4pt]
+&=
+\frac{i}{1-v^n}-\frac{iv^n}{1-v^n}
+\\[4pt]
+&=
+i.
+\end{aligned}
+$$
+
+En el segundo paso multiplicamos numerador y denominador de la segunda fracción por $v^n$. Entonces,
+
+$$
+\boxed{
+\frac{1}{a_{\angl{n}}}
+=
+i+\frac{1}{s_{\angl{n}}}
+}.
+$$
+
+Su significado es concreto. $1/a_{\angl{n}}$ es la cuota que paga en $n$ periodos una deuda de una unidad. La identidad la descompone en dos partes: el interés $i$ sobre la unidad prestada y un depósito $1/s_{\angl{n}}$ que, acumulado durante los $n$ periodos, reconstruye exactamente la unidad.
+
+::: {.callout-warning title="Advertencia. La fecha focal importa" icon=false}
+Un valor presente y un valor acumulado no se comparan directamente si corresponden a fechas distintas. Antes de sumar, comparar o sustituir obligaciones, hay que trasladar todos los valores a una misma fecha focal con la ley financiera correspondiente.
+:::
+
+Veamos ahora el lado del valor acumulado, con el plan de ahorro de Paola.
+
+::: {.callout-tip title="Ejemplo. El ahorro de Paola para la cuota inicial" icon=false}
+Paola quiere reunir la cuota inicial de su apartamento. Durante ocho años depositará COP 15 millones por año en una cuenta que reconoce una tasa efectiva anual del $6\%$, y se pregunta cuánto cambia el resultado si hace los depósitos al comienzo de cada año en lugar de al final.
+
+Para depósitos vencidos,
+
+$$
+s_{\angl{8}}
+=
+\frac{(1.06)^8-1}{0.06}
+=
+9.8975.
+$$
+
+Así,
+
+$$
+VF_{\text{inmediata}}
+=
+15(9.8975)
+=
+\boxed{\text{COP }148.46\text{ millones}}.
+$$
+
+Para depósitos anticipados,
+
+$$
+\ddot s_{\angl{8}}
+=
+1.06\,s_{\angl{8}}
+=
+10.4913,
+$$
+
+de modo que
+
+$$
+VF_{\text{anticipada}}
+=
+15(10.4913)
+=
+\boxed{\text{COP }157.37\text{ millones}}.
+$$
+
+La diferencia es
+
+$$
+\boxed{\text{COP }8.91\text{ millones}}.
+$$
+
+En los dos casos Paola deposita en total COP 120 millones. Los intereses ganados son COP 28.46 millones en el primer esquema y COP 37.37 millones en el segundo. No hay depósitos adicionales en la modalidad anticipada: la diferencia viene solo del año adicional de capitalización que recibe cada depósito, y equivale a los intereses de un año sobre todo el fondo vencido, $0.06(148.46)=8.91$.
+:::
+
+Para el valor acumulado, `tidyactuarial` ofrece `s_angle()`, la compañera de `a_angle()`. Sus argumentos son casi los mismos; la diferencia es que valora la corriente al final del plazo.
+
+::: {.callout-note title="Función tidyactuarial: `s_angle()`" icon=false}
+`s_angle()` calcula el factor de valor acumulado de una anualidad cierta de nivel.
+
+```r
+s_angle(
+  n,
+  k = 1L,
+  i,
+  i_type = "effective",
+  m = 1L,
+  h = 0,
+  timing = "immediate",
+  payment = 1,
+  tidy = FALSE
+)
+```
+
+La función `s_angle()` funciona mediante los siguientes argumentos:
+
+1. `n` (obligatorio): duración de la anualidad, en años.
+2. `i` (obligatorio): tasa de interés suministrada a la función.
+3. `k` (opcional): número de pagos discretos por año. Por defecto, `1`.
+4. `i_type` (opcional): tipo de tasa: `"effective"`, `"nominal_interest"`, `"nominal_discount"` o `"force"`.
+5. `m` (opcional): frecuencia de conversión cuando la tasa es nominal.
+6. `h` (opcional): diferimiento en años. Bajo la convención de horizonte de la función se registra, pero no modifica el factor acumulado.
+7. `timing` (opcional): `"immediate"`, `"due"` o `"continuous"`.
+8. `payment` (opcional): monto del pago; se utiliza para reportar valor acumulado cuando `tidy = TRUE`.
+9. `tidy` (opcional): `FALSE` devuelve el factor; `TRUE` devuelve una tibble con cantidades intermedias y valor acumulado.
+
+**Vectorización.** Los argumentos que describen escenarios pueden suministrarse como escalares o vectores de longitud común. Esto permite evaluar varias anualidades en una misma llamada.
+
+La función no admite perpetuidades acumuladas: bajo una tasa positiva, el valor futuro de una perpetuidad no converge.
+:::
+
+```{r}
+#| label: va-nivel-comparacion-tidy
+
+deposito <- 15              # millones de COP por año
+
+factor_va_inmediata <- s_angle(
+  n = 8,                    # ocho años de depósitos
+  i = 0.06,                 # tasa efectiva anual
+  timing = "immediate"      # depósitos al final de cada año
+)
+
+factor_va_anticipada <- s_angle(
+  n = 8,
+  i = 0.06,
+  timing = "due"            # depósitos al inicio de cada año
+)
+
+vf_inmediata <- deposito * factor_va_inmediata
+vf_anticipada <- deposito * factor_va_anticipada
+```
+
+```{r}
+#| label: auditoria-va-nivel
+#| echo: false
+#| results: asis
+
+tibble::tibble(
+  magnitud = c(
+    "Valor acumulado (inmediata)",
+    "Valor acumulado (anticipada)",
+    "Identidad 1/a = i + 1/s (n = 8)"
+  ),
+  analitico = c(
+    15 * ((1.06)^8 - 1) / 0.06,
+    15 * (1.06) * ((1.06)^8 - 1) / 0.06,
+    1 / a_angle(n = 8, i = 0.06)
+  ),
+  tidyactuarial = c(
+    vf_inmediata,
+    vf_anticipada,
+    0.06 + 1 / factor_va_inmediata
+  )
+) |>
+  tabla_comparacion(
+    titulo = "Auditoría de los valores acumulados (millones de COP)",
+    digits = 4
+  )
+```
+
+## Anualidades diferidas
+
+Una anualidad diferida conserva la estructura interna de una anualidad cierta de nivel, pero el bloque completo de pagos empieza después de un intervalo inicial sin pagos.
+
+El diferimiento no modifica el monto ni el número de pagos; solo desplaza la corriente hacia el futuro y, por tanto, aumenta la distancia entre los pagos y la fecha focal con que calculamos el valor presente.
+
+Consideremos primero pagos anuales. Sea $h\geq0$ el número de años de diferimiento y supongamos que después se hacen $n$ pagos anuales de monto $R$.
+
+### Anualidad inmediata diferida
+
+Después de esperar $h$ años, el primer pago se hace un año más tarde. Los pagos quedan en
+
+$$
+t=h+1,h+2,\ldots,h+n.
+$$
+
+Factorizando $v^h$, lo que queda es la anualidad inmediata de siempre:
+
+$$
+\begin{aligned}
+VP
+&=
+Rv^{h+1}+Rv^{h+2}+\cdots+Rv^{h+n}\\
+&=
+Rv^h\left(v+v^2+\cdots+v^n\right)\\
+&=
+Rv^ha_{\angl{n}}.
+\end{aligned}
+$$
+
+::: {.callout-important title="Resultado. Anualidad inmediata diferida" icon=false}
+Para una anualidad inmediata de $n$ pagos de monto $R$, diferida $h$ años,
+
+$$
+\boxed{
+VP
+=
+R\,{}_{h|}a_{\angl{n}}
+=
+Rv^ha_{\angl{n}}
+}.
+$$
+
+El factor $a_{\angl{n}}$ da el valor de la anualidad en el instante $h$, un periodo antes del primer pago, y $v^h$ lo trae a $t=0$.
+:::
+
+Hay otra forma de ver la misma anualidad. Los pagos en $t=h+1,\ldots,h+n$ son los de una anualidad de $h+n$ pagos a la que le faltan los $h$ primeros:
+
+$$
+\boxed{
+{}_{h|}a_{\angl{n}}
+=
+a_{\angl{h+n}}-a_{\angl{h}}
+}.
+$$
+
+Se comprueba con las fórmulas cerradas: $a_{\angl{h+n}}-a_{\angl{h}}=\dfrac{(1-v^{h+n})-(1-v^h)}{i}=v^h\dfrac{1-v^n}{i}$.
+
+### Anualidad anticipada diferida
+
+Si los pagos son anticipados, el primero ocurre justo al terminar el periodo de diferimiento, en $t=h$. Los pagos quedan en
+
+$$
+t=h,h+1,\ldots,h+n-1,
+$$
+
+y al factorizar $v^h$ queda la suma $1+v+\cdots+v^{n-1}$:
+
+$$
+\boxed{
+{}_{h|}\ddot a_{\angl{n}}
+=
+v^h\ddot a_{\angl{n}}
+}.
+$$
+
+El vínculo entre ambas modalidades se conserva:
+
+$$
+\boxed{
+{}_{h|}\ddot a_{\angl{n}}
+=
+(1+i)\,{}_{h|}a_{\angl{n}}
+}.
+$$
+
+Además,
+
+$$
+{}_{h+1|}a_{\angl{n}}
+=
+v\,{}_{h|}a_{\angl{n}}.
+$$
+
+Cuando $i>0$, añadir un año de diferimiento multiplica el valor presente por $v<1$.
+
+Antes de calcular, representemos el calendario. Para $h=3$ y pagos anuales, una anualidad inmediata empieza en $t=4$.
+
+```{r}
+#| label: flujo-anualidad-diferida
+#| fig-cap: "Anualidad inmediata de diez pagos, diferida tres años."
+
+plot_cash_flow(
+  C = rep(1, 10),                         # diez pagos unitarios
+  t = 4:13,                               # primer pago en t = 4
+  i = 0.05,                               # tasa efectiva anual
+  title = "Anualidad inmediata diferida", # título del diagrama
+  subtitle = sprintf(
+    "i = 5 %%  |  VP = %.2f",
+    a_angle(n = 10, h = 3, i = 0.05)
+  ),
+  x_label = "Tiempo, en años",
+  amount_label = "Pago unitario"
+)
+```
+
+::: {.callout-warning title="Advertencia. Diferimiento, frecuencia de pago y `h`" icon=false}
+En `a_angle()`, el argumento `h` se expresa en **años**, no en número de pagos.
+
+Si existen $k$ pagos por año, el intervalo entre pagos es $1/k$ años. Así pues:
+
+- anualidad inmediata: el primer pago ocurre en $h+1/k$;
+- anualidad anticipada: el primer pago ocurre en $h$.
+
+Para pagos discretos, `tidyactuarial` exige además que el diferimiento sea compatible con la grilla de pagos:
+
+$$
+\boxed{hk\in\mathbb Z}.
+$$
+
+Así, con pagos mensuales, un diferimiento de 17 meses se especifica como
+
+$$
+h=\frac{17}{12},
+$$
+
+no como `h = 17`.
+:::
+
+::: {.callout-tip title="Ejemplo. Renta diferida" icon=false}
+Un contrato establece diez pagos anuales de GBP 900 y una tasa efectiva anual del $5\%$; el bloque de pagos empieza después de tres años.
+
+Para la anualidad inmediata, los pagos ocurren en $t=4,5,\ldots,13$. Como
+
+$$
+v^3=(1.05)^{-3}=0.8638
+$$
+
+y
+
+$$
+a_{\angl{10}}=7.7217,
+$$
+
+se obtiene
+
+$$
+{}_{3|}a_{\angl{10}}=0.8638(7.7217)=6.6703
+$$
+
+y
+
+$$
+\boxed{
+VP_{\text{inmediata}}
+=
+\text{GBP }6\,003.29
+}.
+$$
+
+Para la modalidad anticipada,
+
+$$
+\ddot a_{\angl{10}}=8.1078,
+$$
+
+por lo que
+
+$$
+{}_{3|}\ddot a_{\angl{10}}=0.8638(8.1078)=7.0038
+$$
+
+y
+
+$$
+\boxed{
+VP_{\text{anticipada}}
+=
+\text{GBP }6\,303.46
+}.
+$$
+
+La diferencia se explica solo por la ubicación temporal de los pagos.
+:::
+
+```{r}
+#| label: anualidades-diferidas-comparacion-tidy
+
+pago_diferido <- 900
+
+factor_dif_inmediata <- a_angle(
+  n = 10,                 # duración del bloque: 10 años
+  h = 3,                  # diferimiento: 3 años
+  i = 0.05,               # tasa efectiva anual
+  timing = "immediate"    # primer pago en t = 4
+)
+
+factor_dif_anticipada <- a_angle(
+  n = 10,
+  h = 3,
+  i = 0.05,
+  timing = "due"          # primer pago en t = 3
+)
+
+vp_dif_inmediata <- pago_diferido * factor_dif_inmediata
+vp_dif_anticipada <- pago_diferido * factor_dif_anticipada
+```
+
+```{r}
+#| label: auditoria-anualidades-diferidas
+#| echo: false
+#| results: asis
+
+tibble::tibble(
+  magnitud = c(
+    "Valor presente diferido (inmediata)",
+    "Valor presente diferido (anticipada)",
+    "Identidad a_13 - a_3"
+  ),
+  analitico = c(
+    900 * (1.05)^(-3) * (1 - (1.05)^(-10)) / 0.05,
+    900 * (1.05)^(-3) * (1.05) * (1 - (1.05)^(-10)) / 0.05,
+    900 * ((1 - 1.05^(-13)) - (1 - 1.05^(-3))) / 0.05
+  ),
+  tidyactuarial = c(
+    vp_dif_inmediata,
+    vp_dif_anticipada,
+    900 * (a_angle(n = 13, i = 0.05) - a_angle(n = 3, i = 0.05))
+  )
+) |>
+  tabla_comparacion(
+    titulo = "Auditoría de las anualidades diferidas",
+    digits = 2
+  )
+```
+
+### Diferimiento y valor acumulado
+
+Con el valor presente, el diferimiento tiene un efecto claro: cada año de espera multiplica el valor por $v$. Con el valor acumulado hay que tener más cuidado, porque la respuesta depende de la fecha focal que escojamos.
+
+Si valoramos la anualidad al **final de su propio bloque de pagos**, desplazar el bloque completo no altera las distancias entre cada pago y esa fecha final, y por eso el factor interno de acumulación no cambia.
+
+Si, en cambio, usamos una fecha calendario fija distinta del final del bloque, el diferimiento sí modifica el valor acumulado. La afirmación “el diferimiento no afecta el valor acumulado” solo vale cuando la fecha focal se desplaza junto con la anualidad.
+
+### Periodos de gracia
+
+En un préstamo, un periodo sin pagos no implica necesariamente ausencia de intereses. Durante un periodo de gracia puede suspenderse solo el pago de capital, puede seguir causándose el interés para sumarlo al saldo, o puede diferirse la obligación completa sin intereses. Por eso el calendario contractual tiene que distinguir entre **ausencia de pagos** y **ausencia de causación de intereses**: son dos cosas distintas, y la valoración depende de lo que el contrato realmente pacte.
+
+::: {.callout-note title="En Colombia: periodos de gracia y causación de intereses" icon=false}
+La distinción tuvo consecuencias muy concretas en 2020. Al comienzo de la emergencia sanitaria, la Superintendencia Financiera permitió a bancos y demás entidades vigiladas conceder periodos de gracia a deudores que estaban al día, sin que eso se considerara un factor de mayor riesgo, y aclaró que en esos casos la entidad podía continuar la causación de intereses durante el periodo.[^circular-007] Un periodo sin cuotas no era, entonces, necesariamente un periodo sin intereses: si estos seguían causándose, el saldo al terminar la gracia era mayor que al comenzar.
+
+La misma pregunta aparece en los créditos educativos con periodo de gracia y en las ofertas comerciales del tipo “compre hoy y empiece a pagar después”. Antes de aceptar una de ellas, hay que leer en el contrato qué pasa con los intereses mientras no se paga nada.
+:::
+
+[^circular-007]: Superintendencia Financiera de Colombia, Circular Externa 007 del 17 de marzo de 2020, instrucción primera, numeral i.
+
+::: {.callout-tip title="Ejemplo. Pagar ahora o pagar dentro de tres años" icon=false}
+Paola fue admitida a una maestría que cuesta COP 24 millones, pagaderos hoy. Tiene dos opciones:
+
+- **Pagar de contado** con sus ahorros, que hoy le rinden un $8\%$ efectivo anual.
+- **Tomar un crédito educativo** del tipo “estudie hoy y pague después”: durante tres años no paga nada y luego paga cinco cuotas anuales vencidas, la primera en $t=4$. La tasa del crédito es del $12\%$ efectivo anual.
+
+El folleto del crédito no dice qué pasa con los intereses durante la gracia. Paola analiza los dos casos posibles.
+
+**Caso 1: los intereses se causan durante la gracia.** La deuda crece durante tres años y, en $t=3$, vale
+
+$$
+24(1.12)^3=33.72
+$$
+
+millones. Esa deuda se paga con una anualidad inmediata de cinco cuotas desde $t=3$:
+
+$$
+R_1=\frac{33.72}{a_{\angl{5}}}=\frac{33.72}{3.6048}=9.35
+$$
+
+millones por año. Es lo mismo que plantear la ecuación de valor en $t=0$ con una anualidad diferida: $24=R_1\,{}_{3|}a_{\angl{5}}$ al $12\%$.
+
+**Caso 2: no se causan intereses durante la gracia.** La deuda sigue siendo de 24 millones en $t=3$, y
+
+$$
+R_2=\frac{24}{a_{\angl{5}}}=\frac{24}{3.6048}=6.66
+$$
+
+millones por año.
+
+**¿Cuál le conviene a Paola?** Para compararlos con pagar hoy, Paola valora cada plan de cuotas con su propia tasa de oportunidad, el $8\%$ que rinden sus ahorros. Al $8\%$, ${}_{3|}a_{\angl{5}}=(1.08)^{-3}(3.9927)=3.1695$, y
+
+$$
+VP_1=9.35(3.1695)=\boxed{29.65},
+\qquad
+VP_2=6.66(3.1695)=\boxed{21.10}
+$$
+
+millones de COP.
+
+En el caso 1, financiarse le cuesta a Paola el equivalente a COP 29.65 millones de hoy: COP 5.65 millones más que pagar de contado. Pagaría en total 46.77 millones nominales, porque durante tres años sus intereses del $12\%$ crecen más rápido que sus ahorros al $8\%$. En el caso 2 ocurre lo contrario: las cuotas valen hoy 21.10 millones, menos que los 24 del contado, porque mientras no paga nada su dinero sigue rindiendo. La tasa interna de retorno de ese crédito es apenas $5.66\%$, menor que el $8\%$ de sus ahorros.
+
+La diferencia entre las dos conclusiones no la produce el periodo sin cuotas, que es igual en los dos casos, sino la causación de intereses durante ese periodo.
+:::
+
+```{r}
+#| label: periodo-gracia-paola
+
+precio_maestria <- 24        # millones de COP, pagaderos hoy
+tasa_credito <- 0.12         # tasa efectiva anual del crédito
+tasa_paola <- 0.08           # rendimiento de los ahorros de Paola
+
+# Caso 1: los intereses se causan durante la gracia
+cuota_con_causacion <- precio_maestria / a_angle(
+  n = 5,                     # cinco cuotas anuales
+  h = 3,                     # tres años de gracia
+  i = tasa_credito           # se descuenta a la tasa del crédito
+)
+
+# Caso 2: la deuda no crece durante la gracia
+cuota_sin_causacion <- precio_maestria / a_angle(
+  n = 5,
+  i = tasa_credito
+)
+
+# Valor de cada plan de cuotas con la tasa de Paola
+factor_paola <- a_angle(n = 5, h = 3, i = tasa_paola)
+
+vp_con_causacion <- cuota_con_causacion * factor_paola
+vp_sin_causacion <- cuota_sin_causacion * factor_paola
+```
+
+```{r}
+#| label: auditoria-periodo-gracia-paola
+#| echo: false
+#| results: asis
+
+a5_credito <- (1 - 1.12^(-5)) / 0.12
+a5_paola <- (1 - 1.08^(-5)) / 0.08
+
+tibble::tibble(
+  magnitud = c(
+    "Cuota con causación",
+    "Cuota sin causación",
+    "VP al 8 % (con causación)",
+    "VP al 8 % (sin causación)"
+  ),
+  analitico = c(
+    24 * 1.12^3 / a5_credito,
+    24 / a5_credito,
+    24 * 1.12^3 / a5_credito * 1.08^(-3) * a5_paola,
+    24 / a5_credito * 1.08^(-3) * a5_paola
+  ),
+  tidyactuarial = c(
+    cuota_con_causacion,
+    cuota_sin_causacion,
+    vp_con_causacion,
+    vp_sin_causacion
+  )
+) |>
+  tabla_comparacion(
+    titulo = "Auditoría del periodo de gracia (millones de COP)",
+    digits = 4
+  )
+```
+
+## Perpetuidades ciertas
+
+Una **perpetuidad** es una anualidad cuya corriente de pagos no tiene una fecha final predeterminada. Este modelo aparece en fondos permanentes, dotaciones institucionales, becas, programas de mantenimiento y otras obligaciones pensadas para continuar indefinidamente.
+
+Que haya infinitos pagos no significa que el valor presente sea infinito. Con una tasa efectiva positiva, los pagos más lejanos reciben factores de descuento cada vez menores, y la serie de valores presentes converge.
+
+### Perpetuidad inmediata
+
+Para una anualidad inmediata temporal,
+
+$$
+a_{\angl{n}}
+=
+\frac{1-v^n}{i}.
+$$
+
+Si $i>0$, entonces $0<v<1$, y las potencias de un número entre $0$ y $1$ tienden a cero:
+
+$$
+\lim_{n\to\infty}v^n=0.
+$$
+
+Definimos el factor de la perpetuidad como el límite de las anualidades temporales:
+
+$$
+\begin{aligned}
+a_{\angl{\infty}}
+&:=
+\lim_{n\to\infty}a_{\angl{n}}
+=
+\lim_{n\to\infty}\frac{1-v^n}{i}
+\\[4pt]
+&=
+\frac{1}{i}.
+\end{aligned}
+$$
+
+::: {.callout-important title="Resultado. Perpetuidad inmediata" icon=false}
+Para pagos de monto constante $R$ realizados al final de cada periodo y una tasa efectiva $i>0$,
+
+$$
+\boxed{
+VP
+=
+Ra_{\angl{\infty}}
+=
+\frac{R}{i}
+}.
+$$
+:::
+
+La fórmula significa lo mismo que vimos para $a_{\angl{n}}$: un capital $R/i$ invertido a la tasa $i$ produce exactamente $R$ de intereses cada periodo, y como nunca se retira, puede pagar esos intereses para siempre.
+
+### Perpetuidad anticipada
+
+Una perpetuidad anticipada hace su primer pago en $t=0$. Como toda la corriente ocurre un periodo antes,
+
+$$
+\ddot a_{\angl{\infty}}
+=
+(1+i)a_{\angl{\infty}}
+=
+\frac{1+i}{i}
+=
+\frac{1}{d}.
+$$
+
+::: {.callout-important title="Resultado. Perpetuidad anticipada" icon=false}
+Para pagos anticipados de monto $R$,
+
+$$
+\boxed{
+VP
+=
+R\ddot a_{\angl{\infty}}
+=
+\frac{R}{d}
+}.
+$$
+
+Además,
+
+$$
+\boxed{
+\ddot a_{\angl{\infty}}=1+a_{\angl{\infty}}
+}
+$$
+
+y
+
+$$
+\boxed{
+VP_{\text{anticipada}}-VP_{\text{inmediata}}=R
+}.
+$$
+:::
+
+::: {.callout-note title="Interpretación matemática de la convergencia" icon=false}
+Los valores presentes de los pagos forman la sucesión
+
+$$
+Rv,Rv^2,Rv^3,\ldots
+$$
+
+con $0<v<1$. La suma infinita converge justamente porque la razón geométrica tiene valor absoluto menor que uno. Si $i=0$, los pagos no se descuentan y la suma diverge; por eso la fórmula $R/i$ requiere $i>0$.
+:::
+
+### ¿Cuánto falta después de $n$ pagos?
+
+La diferencia entre una perpetuidad inmediata y una anualidad temporal de $n$ pagos es
+
+$$
+\begin{aligned}
+VP_\infty-VP_n
+&=
+\frac{R}{i}-R\frac{1-v^n}{i}\\[4pt]
+&=
+\frac{Rv^n}{i}.
+\end{aligned}
+$$
+
+Entonces,
+
+$$
+\boxed{
+VP_\infty-VP_n
+=
+\frac{Rv^n}{i}
+}.
+$$
+
+Esta cantidad es el valor presente de todos los pagos posteriores al pago número $n$. También se puede ver como una perpetuidad diferida: en $t=n$, los pagos restantes forman una perpetuidad inmediata que vale $R/i$, y $v^n$ la trae a $t=0$.
+
+::: {.callout-tip title="Ejemplo. Fondo permanente" icon=false}
+Una fundación quiere disponer de USD 2400 al final de cada año para financiar una actividad permanente. Suponga que el fondo obtiene una tasa efectiva anual constante del $6\%$.
+
+El capital requerido hoy es
+
+$$
+VP
+=
+\frac{2400}{0.06}
+=
+\boxed{\text{USD }40\,000}.
+$$
+
+Veamos por qué alcanza para siempre. Durante el primer año, el fondo genera
+
+$$
+40\,000(0.06)=2400.
+$$
+
+Después de pagar USD 2400, el fondo regresa a USD 40 000. Si $F_t$ representa el saldo inmediatamente después del pago del año $t$,
+
+$$
+F_t=1.06F_{t-1}-2400.
+$$
+
+Para $F_0=40\,000$, la recursión da $F_1=1.06(40\,000)-2400=40\,000$ y, por inducción,
+
+$$
+\boxed{
+F_t=40\,000
+\qquad
+\text{para todo }t\geq0
+}.
+$$
+:::
+
+::: {.callout-warning title="Advertencia. Supuestos de una perpetuidad financiera" icon=false}
+El resultado supone una tasa efectiva constante, pagos constantes y ausencia de gastos, impuestos, pérdidas, riesgo de crédito y retiros adicionales. Una perpetuidad es una **equivalencia financiera bajo un modelo determinado**; no significa que un fondo real tenga garantizada su conservación indefinida.
+:::
+
+Veamos un caso un poco más general, en el que los pagos no ocurren cada año sino cada $c$ años.
+
+::: {.callout-tip title="Ejemplo. Reposición perpetua de activos" icon=false}
+Supongamos que un activo debe reemplazarse cada $c$ años y que cada reposición cuesta $C$. Si el primer reemplazo ocurre al final del año $c$, los desembolsos están en
+
+$$
+c,2c,3c,\ldots
+$$
+
+y su valor presente es
+
+$$
+VP
+=
+Cv^c+Cv^{2c}+Cv^{3c}+\cdots.
+$$
+
+Es una serie geométrica de primer término $Cv^c$ y razón $v^c$. Como $0<v^c<1$, converge y
+
+$$
+VP
+=
+C\frac{v^c}{1-v^c}
+=
+\boxed{
+\frac{C}{(1+i)^c-1}
+}.
+$$
+
+En el último paso multiplicamos numerador y denominador por $(1+i)^c$. Si definimos la tasa efectiva del ciclo,
+
+$$
+\boxed{
+i_{\text{ciclo}}
+=
+(1+i)^c-1
+},
+$$
+
+la fórmula adopta la forma de una perpetuidad ordinaria medida en ciclos:
+
+$$
+\boxed{
+VP
+=
+\frac{C}{i_{\text{ciclo}}}
+}.
+$$
+
+Una empresa debe reemplazar un equipo cada cuatro años. Cada reposición cuesta EUR 10 000 y la tasa efectiva anual es del $5\%$. La tasa efectiva del ciclo es
+
+$$
+i_{\text{ciclo}}
+=
+(1.05)^4-1
+=
+0.2155.
+$$
+
+Así,
+
+$$
+VP
+=
+\frac{10\,000}{(1.05)^4-1}
+=
+\boxed{\text{EUR }46\,402.37}.
+$$
+
+Este valor corresponde únicamente a las **reposiciones futuras**. Si el activo inicial también hay que comprarlo hoy por EUR 10 000,
+
+$$
+VP_{\text{total}}
+=
+10\,000+46\,402.37
+=
+\boxed{\text{EUR }56\,402.37}.
+$$
+:::
+
+La misma estructura puede verificarse con `a_angle()` utilizando `perpetuity = TRUE`. Para las reposiciones basta pasarle la tasa del ciclo: la función no sabe que cada periodo dura cuatro años, pero tampoco lo necesita, porque la tasa ya está expresada en esa unidad.
+
+```{r}
+#| label: perpetuidades-aplicaciones-tidy
+
+pago_perpetuo <- 2400
+
+vp_fondo <- pago_perpetuo * a_angle(
+  i = 0.06,                # tasa efectiva anual
+  timing = "immediate",    # pago al final de cada año
+  perpetuity = TRUE        # corriente infinita
+)
+
+costo_reposicion <- 10000
+vida_util <- 4             # años entre reposiciones
+tasa_anual_reposicion <- 0.05
+
+tasa_ciclo <- (1 + tasa_anual_reposicion)^vida_util - 1
+
+vp_reposiciones <- costo_reposicion * a_angle(
+  i = tasa_ciclo,          # tasa efectiva por ciclo de 4 años
+  timing = "immediate",    # reposición al final de cada ciclo
+  perpetuity = TRUE        # reposiciones indefinidas
+)
+```
+
+```{r}
+#| label: auditoria-perpetuidades-aplicaciones
+#| echo: false
+#| results: asis
+
+tibble::tibble(
+  magnitud = c(
+    "Fondo permanente",
+    "Reposiciones futuras"
+  ),
+  analitico = c(
+    2400 / 0.06,
+    10000 / ((1.05)^4 - 1)
+  ),
+  tidyactuarial = c(
+    vp_fondo,
+    vp_reposiciones
+  )
+) |>
+  tabla_comparacion(
+    titulo = "Auditoría de aplicaciones de perpetuidades",
+    digits = 2
+  )
+```
+
+Si los pagos perpetuos cambian con el tiempo por inflación, crecimiento contractual, obsolescencia tecnológica u otra regla de actualización, la corriente deja de ser una perpetuidad de nivel. Su valoración tiene que incorporar explícitamente la evolución de los pagos, y eso es lo que haremos en el capítulo 4.
+
+## Pagos fraccionados y anualidades pagaderas $k$ veces por año
+
+Hasta aquí hemos supuesto un pago por año y una tasa efectiva anual. En muchas operaciones reales, sin embargo, los pagos son mensuales, trimestrales, semestrales o siguen otra frecuencia regular.
+
+Cuando cambia la frecuencia de pago, la estructura actuarial permanece: ubicamos los flujos en el tiempo y los valoramos con una tasa efectiva compatible con el intervalo entre pagos. La principal dificultad está en distinguir bien **la duración del contrato, la frecuencia de los pagos y la forma en que se expresa la tasa de interés**.
+
+### Duración, frecuencia de pago y frecuencia de conversión
+
+Consideremos una anualidad con duración de $n$ años y $k$ pagos por año. El número total de pagos es
+
+$$
+\boxed{N=nk}.
+$$
+
+Para una anualidad inmediata, los pagos ocurren en
+
+$$
+\frac1k,\frac2k,\ldots,\frac{nk}{k}=n.
+$$
+
+Durante esta sección deben distinguirse
+
+$$
+\boxed{
+\begin{aligned}
+n&=\text{duración de la anualidad en años},\\
+k&=\text{número de pagos por año},\\
+m&=\text{frecuencia de conversión de una tasa nominal}.
+\end{aligned}
+}
+$$
+
+Los parámetros $k$ y $m$ describen aspectos distintos del contrato: el primero determina **cuándo se producen los flujos** y el segundo **cómo está expresada la tasa**. No hay razón para que coincidan.
+
+::: {.callout-warning title="Advertencia. `n`, `k` y el número total de pagos" icon=false}
+En `tidyactuarial`, si una anualidad dura cinco años y realiza pagos mensuales,
+
+```r
+n = 5
+k = 12
+```
+
+representa correctamente una corriente de $N=60$ pagos. Escribir `n = 60, k = 12` significaría 60 años con pagos mensuales, es decir, 720 pagos.
+:::
+
+### Tasa compatible con el periodo de pago
+
+Supongamos primero que $i$ es una tasa efectiva anual. Si hay $k$ pagos por año, sea $j_k$ la tasa efectiva de un intervalo de longitud $1/k$ de año. Una unidad invertida durante un año debe acumular lo mismo si capitaliza una vez a la tasa $i$ o $k$ veces a la tasa $j_k$:
+
+$$
+(1+j_k)^k=1+i.
+$$
+
+Es decir,
+
+$$
+\boxed{
+j_k=(1+i)^{1/k}-1
+}.
+$$
+
+::: {.callout-warning title="Error frecuente. Dividir una tasa efectiva anual entre k" icon=false}
+Si $i$ es una tasa efectiva anual,
+
+$$
+\boxed{
+j_k\neq\frac{i}{k}
+}
+$$
+
+en general. Dividir directamente por $k$ corresponde a una **tasa nominal anual convertible $k$ veces**, no a una tasa efectiva anual.
+:::
+
+::: {.callout-note title="En Colombia: tasas efectivas anuales y nominales mes vencido" icon=false}
+En Colombia las tasas suelen anunciarse de dos formas: como tasa efectiva anual (E.A.) o como tasa nominal anual mes vencido (N.M.V.). La Superintendencia Financiera certifica el interés bancario corriente como una tasa efectiva anual, y el Código de Comercio limita los intereses remuneratorios y moratorios a 1.5 veces ese valor.[^ibc-usura] Las cuotas de los créditos, en cambio, casi siempre son mensuales.
+
+Por eso la conversión anterior se usa a diario. Con una tasa de $24\%$ E.A., la tasa mensual compatible es
+
+$$
+j_{12}=(1.24)^{1/12}-1=1.8088\%,
+$$
+
+y no $24\%/12=2\%$. Una tasa de $24\%$ N.M.V., en cambio, sí equivale a $2\%$ mensual, pero corresponde a una tasa efectiva anual mayor: $(1.02)^{12}-1=26.82\%$.
+:::
+
+[^ibc-usura]: Código de Comercio, artículo 884, en concordancia con los artículos 11.2.5.1.1 y siguientes del Decreto 2555 de 2010, según los comunicados de la Superintendencia Financiera sobre la certificación del interés bancario corriente.
+
+Si la tasa suministrada es una tasa nominal anual de interés $i^{(m)}$, convertible $m$ veces por año, la tasa efectiva de un periodo de conversión es $i^{(m)}/m$, y un año completo acumula $\left(1+i^{(m)}/m\right)^m$. La equivalencia con $k$ periodos de pago exige
+
+$$
+(1+j_k)^k=\left(1+\frac{i^{(m)}}{m}\right)^m,
+$$
+
+de donde
+
+$$
+\boxed{
+j_k
+=
+\left(1+\frac{i^{(m)}}{m}\right)^{m/k}-1
+}.
+$$
+
+Si las frecuencias coinciden, $m=k$, el exponente vale $1$ y
+
+$$
+\boxed{
+j_k=\frac{i^{(k)}}{k}
+}.
+$$
+
+### Pago constante en cada subperiodo
+
+Supongamos que se pagan $R$ unidades monetarias en cada fecha de pago. Durante $n$ años hay $N=nk$ pagos y, medida en periodos de pago, la corriente es una anualidad inmediata de $N$ pagos valorada a la tasa efectiva $j_k$.
+
+De aquí,
+
+$$
+\boxed{
+VP
+=
+R\frac{1-(1+j_k)^{-nk}}{j_k}
+}
+$$
+
+y
+
+$$
+\boxed{
+VF
+=
+R\frac{(1+j_k)^{nk}-1}{j_k}
+}.
+$$
+
+Para pagos anticipados, con
+
+$$
+d_k=\frac{j_k}{1+j_k},
+$$
+
+se obtienen las expresiones análogas reemplazando $j_k$ por $d_k$ en el denominador.
+
+### Anualidad pagadera $k$ veces por año
+
+La notación actuarial clásica introduce una convención diferente. El factor
+
+$$
+a_{\angl{n}}^{(k)}
+$$
+
+**no representa $k$ pagos de una unidad por año**, sino una tasa anual de pago de una unidad distribuida uniformemente en $k$ pagos de $1/k$ cada uno. Durante el año se paga, en total, una unidad; lo que cambia con $k$ es cómo se reparte.
+
+Los pagos ocurren en $t=r/k$, con $r=1,2,\ldots,nk$. Entonces,
+
+$$
+a_{\angl{n}}^{(k)}
+:=
+\frac1k
+\sum_{r=1}^{nk}v^{r/k}.
+$$
+
+Hagamos la suma con cuidado. Llamemos
+
+$$
+w=v^{1/k}=(1+i)^{-1/k},
+$$
+
+el factor de descuento de un subperiodo. La suma es geométrica, con primer término $w$ y razón $w$:
+
+$$
+\sum_{r=1}^{nk}w^r
+=
+w\,\frac{1-w^{nk}}{1-w}.
+$$
+
+Ahora simplificamos cada pieza. En el numerador, $w^{nk}=v^{nk/k}=v^n$. En el denominador,
+
+$$
+1-w
+=
+1-(1+i)^{-1/k}
+=
+(1+i)^{-1/k}\left[(1+i)^{1/k}-1\right]
+=
+w\,j_k,
+$$
+
+donde $j_k=(1+i)^{1/k}-1$ es la tasa efectiva del subperiodo. Al reemplazar, el factor $w$ se cancela:
+
+$$
+\sum_{r=1}^{nk}w^r
+=
+\frac{1-v^n}{j_k}.
+$$
+
+Dividiendo por $k$,
+
+$$
+a_{\angl{n}}^{(k)}
+=
+\frac{1-v^n}{k\,j_k}.
+$$
+
+El producto $k\,j_k$ es la tasa nominal anual convertible $k$ veces equivalente a $i$, que denotamos
+
+$$
+i^{(k)}
+:=
+k\left[(1+i)^{1/k}-1\right]
+=
+k\,j_k.
+$$
+
+Se obtiene
+
+$$
+\boxed{
+a_{\angl{n}}^{(k)}
+=
+\frac{1-v^n}{i^{(k)}}
+}
+$$
+
+y, como $1-v^n=i\,a_{\angl{n}}$,
+
+$$
+\boxed{
+a_{\angl{n}}^{(k)}
+=
+\frac{i}{i^{(k)}}a_{\angl{n}}
+}.
+$$
+
+Veamos el tamaño del ajuste con números. Para $i=8\%$ y $k=12$:
+
+$$
+j_{12}=(1.08)^{1/12}-1=0.006434,
+\qquad
+i^{(12)}=12(0.006434)=0.077208,
+$$
+
+y
+
+$$
+\frac{i}{i^{(12)}}=\frac{0.08}{0.077208}=1.0362.
+$$
+
+Con $n=5$, $a_{\angl{5}}=3.9927$ y $a_{\angl{5}}^{(12)}=1.0362(3.9927)=4.1371$. El factor mensual es un $3.6\%$ mayor que el anual. La razón es que la misma unidad anual se recibe repartida a lo largo del año, en promedio antes que si se pagara completa al final, y por eso se descuenta menos. En general, $i^{(k)}<i$ para $k>1$, así que $a_{\angl{n}}^{(k)}>a_{\angl{n}}$.
+
+El factor acumulado correspondiente se obtiene multiplicando por $(1+i)^n$:
+
+$$
+\boxed{
+s_{\angl{n}}^{(k)}
+=
+\frac{(1+i)^n-1}{i^{(k)}}
+}.
+$$
+
+Para la modalidad anticipada, los pagos ocurren en $t=(r-1)/k$, y la suma empieza en $w^0=1$. Con el mismo cálculo, el denominador queda $k(1-w)$, que define
+
+$$
+d^{(k)}
+:=
+k\left[1-(1+i)^{-1/k}\right],
+$$
+
+la tasa nominal de descuento convertible $k$ veces. Se obtienen
+
+$$
+\boxed{
+\ddot a_{\angl{n}}^{(k)}
+=
+\frac{1-v^n}{d^{(k)}}
+}
+$$
+
+y
+
+$$
+\boxed{
+\ddot s_{\angl{n}}^{(k)}
+=
+\frac{(1+i)^n-1}{d^{(k)}}
+}.
+$$
+
+::: {.callout-important title="Dos contratos distintos" icon=false}
+No significan lo mismo:
+
+1. pagar $R$ cada mes;
+2. pagar una tasa anual de $R$ distribuida mensualmente.
+
+En el primer contrato se hacen doce pagos de $R$ por año; en el segundo, cada pago es de $R/12$, de modo que durante el año se paga nominalmente un total de $R$.
+
+La diferencia entre ambas corrientes es un factor de doce y no una diferencia de notación.
+:::
+
+Veamos ese factor de doce en una póliza que Paola revisa en su trabajo.
+
+::: {.callout-tip title="Ejemplo. Un beneficio anual pagado por mensualidades" icon=false}
+Paola revisa una póliza de renta temporal por incapacidad. El contrato define el beneficio como una **renta anual de COP 12 millones durante cinco años, pagadera por mensualidades vencidas**. Es la forma en que suelen redactarse estas pólizas: el beneficio se expresa por año y luego se dice cómo se reparte. La aseguradora valora sus obligaciones con una tasa efectiva anual del $8\%$, y Paola necesita el valor presente del beneficio para constituir la reserva.
+
+Primero, el pago mensual. Una renta anual de 12 millones repartida en doce mensualidades es
+
+$$
+\frac{12}{12}
+=
+\boxed{\text{COP }1\text{ millón por mes}}.
+$$
+
+Como $n=5$ y $k=12$, hay $N=60$ mensualidades, y la tasa mensual compatible es
+
+$$
+j_{12}=(1.08)^{1/12}-1=0.006434.
+$$
+
+**Primera vía: sesenta pagos mensuales.** El valor presente es una anualidad inmediata de 60 pagos de 1 millón a la tasa $j_{12}$:
+
+$$
+VP
+=
+1\cdot\frac{1-(1.006434)^{-60}}{0.006434}
+=
+\boxed{49.64\text{ millones}}.
+$$
+
+**Segunda vía: la notación actuarial.** El beneficio es una tasa anual de pago de 12 millones distribuida en $k=12$ pagos, así que
+
+$$
+VP
+=
+12\,a_{\angl{5}}^{(12)}
+=
+12(4.1371)
+=
+\boxed{49.64\text{ millones}}.
+$$
+
+Aclaremos por qué coinciden. El número 12 que multiplica al factor no es el número de pagos por año, sino la renta anual en millones, que en este caso coincide con $12=12\times1$: doce mensualidades de 1 millón. Por la definición del factor,
+
+$$
+12\,a_{\angl{5}}^{(12)}
+=
+12\cdot\frac{1}{12}\sum_{r=1}^{60}v^{r/12}
+=
+1\cdot\sum_{r=1}^{60}v^{r/12},
+$$
+
+que es exactamente la suma de los sesenta pagos mensuales de 1 millón descontados. Si la renta anual fuera de 18 millones, las mensualidades serían de 1.5 millones y el valor presente sería $18\,a_{\angl{5}}^{(12)}$.
+
+Fíjese además en la diferencia con la renta pagada una vez al año: $12\,a_{\angl{5}}=12(3.9927)=47.91$ millones. Repartir el beneficio en mensualidades le cuesta a la aseguradora 1.73 millones más en valor presente, porque cada peso se paga, en promedio, antes.
+:::
+
+::: {.callout-warning title="Advertencia. `a_angle()` y el factor actuarial clásico" icon=false}
+Cuando `k > 1`, `a_angle()` calcula la suma correspondiente a **pagos unitarios en cada fecha**.
+
+Por ejemplo,
+
+```r
+a_angle(
+  n = 5,                 # duración: 5 años
+  k = 12,                # pagos mensuales
+  i = 0.08,              # tasa efectiva anual
+  timing = "immediate"   # pagos vencidos
+)
+```
+
+representa 60 pagos de una unidad monetaria cada uno; en cambio, $a_{\angl{5}}^{(12)}$ corresponde a 60 pagos de $1/12$ de unidad. Por eso,
+
+$$
+\boxed{
+a_{\angl{5}}^{(12)}
+=
+\frac{\texttt{a\_angle(n = 5, k = 12, i = 0.08)}}{12}
+}.
+$$
+
+En el ejemplo de la póliza, el valor presente es directamente `1 * a_angle(n = 5, k = 12, i = 0.08)`: la mensualidad por el factor de pagos unitarios.
+:::
+
+```{r}
+#| label: factor-clasico-k-tidy
+
+mensualidad <- 1              # millones de COP por mes
+
+factor_pagos_unitarios <- a_angle(
+  n = 5,                      # duración: 5 años
+  k = 12,                     # 12 pagos por año
+  i = 0.08,                   # tasa efectiva anual
+  timing = "immediate"        # mensualidades vencidas
+)
+
+vp_poliza <- mensualidad * factor_pagos_unitarios
+
+factor_actuarial_12 <- factor_pagos_unitarios / 12   # a_5^(12)
+```
+
+::: {.callout-tip title="Ejemplo. Frecuencia de pago distinta de la frecuencia de conversión" icon=false}
+A Paola le ofrecen comprar los derechos de un contrato que paga COP 7.5 millones al final de cada trimestre durante cuatro años. Como alternativa tiene un depósito que le reconoce una tasa nominal anual del $12\%$, convertible mensualmente. ¿Cuánto es lo máximo que debería pagar por el contrato?
+
+Lo máximo que debería pagar es el valor presente de los pagos a la tasa de su alternativa. En este contrato,
+
+$$
+n=4,\qquad k=4,\qquad m=12,\qquad N=16.
+$$
+
+Los pagos son trimestrales y la tasa se convierte mensualmente, así que primero hay que obtener la tasa trimestral equivalente. Un trimestre son tres meses de capitalización al $1\%$:
+
+$$
+j_4
+=
+\left(1+\frac{0.12}{12}\right)^{12/4}-1
+=
+(1.01)^3-1
+=
+0.030301.
+$$
+
+El valor presente es
+
+$$
+VP
+=
+7.5\,\frac{1-(1.030301)^{-16}}{0.030301}
+=
+7.5(12.5322)
+=
+\boxed{\text{COP }93.99\text{ millones}}.
+$$
+
+Usar $0.12/4=0.03$ equivaldría a tratar la tasa como nominal convertible trimestralmente, que no es la convención de la alternativa de Paola. Con esa tasa el valor presente sería $7.5(12.5611)=94.21$ millones: Paola pagaría COP 0.22 millones de más por un error de convención.
+:::
+
+```{r}
+#| label: pagos-fraccionados-k-m-tidy
+
+pago_trimestral <- 7.5                # millones de COP
+
+vp_trimestral <- pago_trimestral * a_angle(
+  n = 4,                              # duración: 4 años
+  k = 4,                              # 4 pagos por año
+  i = 0.12,                           # tasa nominal anual
+  i_type = "nominal_interest",        # nominal de interés
+  m = 12,                             # convertible mensualmente
+  timing = "immediate"                # pagos trimestrales vencidos
+)
+```
+
+```{r}
+#| label: auditoria-pagos-fraccionados
+#| echo: false
+#| results: asis
+
+tasa_trimestral_analitica <- (1 + 0.12 / 12)^(12 / 4) - 1
+vp_trimestral_analitico <- 7.5 *
+  (1 - (1 + tasa_trimestral_analitica)^(-16)) /
+  tasa_trimestral_analitica
+
+tasa_mensual_analitica <- (1.08)^(1 / 12) - 1
+factor_clasico_analitico <-
+  (1 - (1 + tasa_mensual_analitica)^(-60)) /
+  (12 * tasa_mensual_analitica)
+
+tibble::tibble(
+  magnitud = c(
+    "Valor presente de la póliza",
+    "Factor actuarial a_5^(12)",
+    "Valor presente trimestral"
+  ),
+  analitico = c(
+    12 * factor_clasico_analitico,
+    factor_clasico_analitico,
+    vp_trimestral_analitico
+  ),
+  tidyactuarial = c(
+    vp_poliza,
+    factor_actuarial_12,
+    vp_trimestral
+  )
+) |>
+  tabla_comparacion(
+    titulo = "Auditoría de pagos fraccionados (millones de COP)",
+    digits = c(4, 8, 4)
+  )
+```
+
+### Pagos menos frecuentes que una vez por año
+
+También puede ocurrir que los pagos estén separados por varios años. Si se hacen pagos de monto $R$ cada $c$ años durante un horizonte total de $n$ años, con $n/c$ entero, las fechas son
+
+$$
+c,2c,\ldots,n.
+$$
+
+La tasa efectiva del ciclo es
+
+$$
+i_{\text{ciclo}}=(1+i)^c-1,
+$$
+
+y medida en ciclos la corriente es una anualidad inmediata de $n/c$ pagos. Como el factor de descuento de un ciclo es $v^c$, se tiene $(1+i_{\text{ciclo}})^{-n/c}=v^n$, y entonces
+
+$$
+VP
+=
+R\frac{1-v^n}{(1+i)^c-1}.
+$$
+
+Como
+
+$$
+s_{\angl{c}}
+=
+\frac{(1+i)^c-1}{i},
+$$
+
+al multiplicar y dividir por $i$ también puede escribirse
+
+$$
+\boxed{
+VP
+=
+R\frac{a_{\angl{n}}}{s_{\angl{c}}}
+}.
+$$
+
+La reposición perpetua que vimos antes es el caso límite de esta estructura cuando el horizonte se extiende indefinidamente: con $n\to\infty$, $a_{\angl{n}}\to1/i$ y $VP\to R/[(1+i)^c-1]$.
+
+::: {.callout-tip title="Ejemplo. Pagos cada tres años" icon=false}
+Una empresa adquiere un contrato de mantenimiento especializado que exige pagos de **COP 18 000 000 cada tres años durante 15 años**. El primer pago se hace al final del tercer año y la tasa efectiva anual de valoración es del $7\%$.
+
+Determine el valor presente del contrato y verifique el resultado con `tidyactuarial`.
+
+**Análisis.** La duración total es de 15 años, pero los pagos no son anuales. Como se paga una vez cada tres años,
+
+$$
+c=3.
+$$
+
+Las fechas de pago son
+
+$$
+t=3,6,9,12,15,
+$$
+
+por lo que existen cinco pagos de COP 18 000 000. La fecha focal será $t=0$.
+
+**Resolución 1. Ecuación de valor directa.** Con $v=(1.07)^{-1}$,
+
+$$
+\begin{aligned}
+VP
+&=18\,000\,000\left(v^3+v^6+v^9+v^{12}+v^{15}\right)\\
+&=18\,000\,000\sum_{r=1}^{5}v^{3r}.
+\end{aligned}
+$$
+
+Si $q=v^3$, la suma es geométrica:
+
+$$
+VP
+=18\,000\,000\frac{q(1-q^5)}{1-q}
+=18\,000\,000\frac{v^3(1-v^{15})}{1-v^3}.
+$$
+
+Como
+
+$$
+\frac{v^3}{1-v^3}
+=
+\frac{1}{(1.07)^3-1},
+$$
+
+se obtiene
+
+$$
+\boxed{
+VP
+=
+18\,000\,000
+\frac{1-(1.07)^{-15}}{(1.07)^3-1}
+}
+$$
+
+y, numéricamente,
+
+$$
+\boxed{VP\approx\text{COP }50\,994\,572.80}.
+$$
+
+**Resolución 2. El ciclo de tres años como unidad temporal.** La tasa efectiva correspondiente a un ciclo es
+
+$$
+\begin{aligned}
+i_{\text{ciclo}}
+&=(1.07)^3-1\\
+&=0.225043.
+\end{aligned}
+$$
+
+Entonces el contrato se puede ver como una anualidad inmediata de cinco pagos, valorada a una tasa efectiva de $22.5043\%$ por ciclo:
+
+$$
+VP
+=18\,000\,000\,a_{\angl{5}}(i_{\text{ciclo}})
+=18\,000\,000
+\frac{1-(1.225043)^{-5}}{0.225043}.
+$$
+
+Así se recupera
+
+$$
+\boxed{VP\approx\text{COP }50\,994\,572.80}.
+$$
+
+Ojo: el $22.5043\%$ es la tasa efectiva de **un ciclo de tres años**, no una tasa anual.
+
+**Resolución 3. Identidad con factores anuales.** La expresión general que obtuvimos antes establece
+
+$$
+VP
+=R\frac{a_{\angl{n}}}{s_{\angl{c}}}.
+$$
+
+En este caso,
+
+$$
+VP
+=18\,000\,000
+\frac{a_{\angl{15}}}{s_{\angl{3}}}.
+$$
+
+En efecto,
+
+$$
+\begin{aligned}
+\frac{a_{\angl{15}}}{s_{\angl{3}}}
+&=
+\frac{\dfrac{1-(1.07)^{-15}}{0.07}}
+{\dfrac{(1.07)^3-1}{0.07}}\\[6pt]
+&=
+\frac{1-(1.07)^{-15}}{(1.07)^3-1}.
+\end{aligned}
+$$
+
+Las tres soluciones son la misma ecuación de valor escrita con unidades temporales distintas.
+
+**Verificación con `tidyactuarial`.** Para pagos separados por varios años no se fuerza `k`: este argumento es el número entero de pagos por año. La tasa efectiva del ciclo sigue siendo útil en la solución analítica, pero en la verificación con `tidyactuarial` conviene conservar el año como unidad temporal y declarar explícitamente las fechas de los flujos.
+
+```{r}
+#| label: pagos-cada-tres-anios-factor
+
+pago <- 18000000
+n_pagos <- 5                       # pagos en t = 3, 6, 9, 12, 15
+i_anual <- 0.07
+i_ciclo <- (1 + i_anual)^3 - 1     # tasa de un ciclo de 3 años
+
+factor_ciclo <-
+  (1 - (1 + i_ciclo)^(-n_pagos)) / i_ciclo
+
+vp_ciclo <- pago * factor_ciclo
+```
+
+```{r}
+#| label: pagos-cada-tres-anios-flujos
+
+flujos_mantenimiento <- tibble::tibble(
+  t = seq(3, 15, by = 3)           # fechas de pago, en años
+) |>
+  dplyr::mutate(
+    C = 18000000                   # monto de cada pago
+  )
+
+vp_flujos <- flujos_mantenimiento |>
+  dplyr::summarise(
+    valor_presente = pv_flow(
+      cf = C,                      # flujos, con signo
+      t = t,                       # tiempo, en años
+      i = 0.07                     # tasa efectiva anual
+    )
+  ) |>
+  dplyr::pull(valor_presente)
+```
+
+La identidad con factores anuales puede verificarse también con `a_angle()` y `s_angle()`:
+
+```{r}
+#| label: pagos-cada-tres-anios-identidad
+
+factor_anual_15 <- a_angle(
+  n = 15,                          # a de 15 años
+  i = 0.07,
+  timing = "immediate"
+)
+
+factor_acumulado_3 <- s_angle(
+  n = 3,                           # s de 3 años
+  i = 0.07,
+  timing = "immediate"
+)
+
+vp_identidad <- pago * factor_anual_15 / factor_acumulado_3
+```
+
+```{r}
+#| label: auditoria-pagos-cada-tres-anios
+#| echo: false
+#| results: asis
+
+vp_analitico <- 18000000 *
+  (1 - (1.07)^(-15)) /
+  ((1.07)^3 - 1)
+
+tibble::tibble(
+  metodo = c(
+    "Ecuación de valor",
+    "Ciclos de tres años (fórmula geométrica)",
+    "Flujos explícitos (pv_flow())",
+    "Identidad a_15 / s_3"
+  ),
+  valor_presente = c(
+    vp_analitico,
+    vp_ciclo,
+    vp_flujos,
+    vp_identidad
+  )
+) |>
+  tabla_resultado(
+    titulo = "Auditoría del contrato con pagos cada tres años",
+    digits = 2
+  )
+```
+
+**Interpretación financiera.** El contrato no se debe modelar como una anualidad anual con pagos omitidos; su unidad natural puede ser un ciclo de tres años. La transformación
+
+$$
+i\longmapsto i_{\text{ciclo}}=(1+i)^3-1
+$$
+
+permite representar los cinco pagos con una anualidad inmediata ordinaria, siempre que la tasa y el número de periodos estén en la misma unidad temporal. La representación con `pv_flow()` conserva además las fechas de pago $t=3,6,9,12,15$ y da una auditoría directa de la ecuación de valor.
+:::
+
+Las anualidades fraccionadas se valoran, entonces, con el procedimiento de siempre: identificamos la frecuencia de los pagos y la convención de la tasa, obtenemos una tasa efectiva compatible con el periodo de pago y aplicamos la fórmula de anualidad correspondiente.
+
+## Determinación de incógnitas
+
+Ahora la pregunta natural es la inversa: si ya conocemos el valor de la corriente, ¿cuál es el pago, el plazo o la tasa? Bien, las fórmulas de anualidad también se pueden usar en sentido inverso. Para una anualidad inmediata,
+
+$$
+VP=Ra_{\angl{n}},
+$$
+
+pero no siempre conocemos a la vez $VP$, $R$, $n$ e $i$. Según la estructura del contrato, la incógnita puede ser el pago periódico, el plazo o la tasa implícita.
+
+El procedimiento depende de la variable desconocida: algunas ecuaciones admiten un despeje algebraico y otras requieren una solución numérica. En todos los casos, la ecuación de valor se formula antes de acudir a un procedimiento computacional. Para la parte numérica volveremos a usar `solve_value()`, que conocimos en el capítulo 2: recibe una función financiera, el nombre del argumento desconocido y el valor que debe alcanzar.
+
+::: {.callout-warning title="Advertencia. Alcance de `solve_value()`" icon=false}
+`solve_value()` resuelve una incógnita escalar **continua** de una función financiera ya definida.
+
+Cuando la variable contractual es discreta (por ejemplo, el número de pagos completos), la solución continua sirve para ubicar el problema, pero la decisión final se toma sobre los valores enteros admisibles.
+:::
+
+::: {.callout-tip title="Ejemplo integrador. Pago, plazo y tasa como incógnitas" icon=false}
+Un fondo dispone hoy de **USD 50 000** para financiar una renta anual vencida. Sobre esta misma estructura haremos tres preguntas distintas: el pago, el plazo y la tasa.
+:::
+
+### Pago desconocido
+
+Supongamos primero que el fondo debe hacer diez pagos anuales y que la tasa efectiva anual es del $5\%$.
+
+La ecuación de valor es
+
+$$
+50\,000
+=
+Ra_{\angl{10}}.
+$$
+
+Así,
+
+$$
+\boxed{
+R
+=
+\frac{50\,000}{a_{\angl{10}}}
+}.
+$$
+
+Como $a_{\angl{10}}=7.7217$,
+
+$$
+\boxed{
+R
+=
+\text{USD }6\,475.23
+}.
+$$
+
+En general,
+
+$$
+\boxed{
+R=\frac{VP}{a_{\angl{n}}}
+}
+$$
+
+y, si se conoce una meta acumulada,
+
+$$
+\boxed{
+R=\frac{VF}{s_{\angl{n}}}
+}.
+$$
+
+En ambos casos la ecuación es lineal en $R$ y no hace falta un procedimiento numérico para despejarlo. Sin embargo, resolverlo con `solve_value()` es una buena forma de ver cómo trabaja la función en un caso en que conocemos la respuesta. Como el pago entra en la salida monetaria de `a_angle()` solo cuando `tidy = TRUE`, le pedimos a `solve_value()` que iguale la columna `present_value` al objetivo.
+
+```{r}
+#| label: solve-value-pago-anualidad
+
+pago_solve_value <- solve_value(
+  fn = a_angle,                # función financiera que se invierte
+  solve_for = "payment",       # incógnita: pago periódico
+  target = 50000,              # valor presente objetivo
+  args = list(
+    n = 10,                    # 10 pagos anuales
+    i = 0.05,                  # tasa efectiva anual
+    timing = "immediate",      # pagos vencidos
+    tidy = TRUE                # habilita la columna present_value
+  ),
+  result = "present_value",    # magnitud que se iguala al objetivo
+  interval = c(0, 10000),      # intervalo para buscar el pago
+  output = "value"             # devuelve solo la solución
+)
+```
+
+```{r}
+#| label: auditoria-pago-anualidad
+#| echo: false
+#| results: asis
+
+pago_analitico <- 50000 / ((1 - (1.05)^(-10)) / 0.05)
+
+tibble::tibble(
+  magnitud = "Pago anual",
+  analitico = pago_analitico,
+  tidyactuarial = pago_solve_value
+) |>
+  tabla_comparacion(
+    titulo = "Auditoría del pago desconocido",
+    digits = 2
+  )
+```
+
+### Plazo desconocido
+
+Supongamos ahora que el fondo de USD 50 000 debe hacer pagos anuales de USD 7500 a una tasa efectiva anual del $5\%$. ¿Cuántos pagos alcanza a hacer?
+
+La ecuación es
+
+$$
+50\,000
+=
+7500a_{\angl{n}}.
+$$
+
+De aquí,
+
+$$
+\frac{50\,000}{7500}
+=
+\frac{1-(1.05)^{-n}}{0.05},
+$$
+
+es decir, $1-(1.05)^{-n}=0.05(6.6667)=0.3333$, por lo que
+
+$$
+(1.05)^{-n}=\frac23.
+$$
+
+Tomando logaritmos,
+
+$$
+\boxed{
+n
+=
+-\frac{\ln(2/3)}{\ln(1.05)}
+=
+8.3104
+}.
+$$
+
+El resultado no son 8.3104 pagos anuales. La ecuación matemática admite un plazo continuo, pero el contrato solo permite pagos en fechas discretas.
+
+La misma solución continua se obtiene con `solve_value()`. Como el número de pagos de una anualidad discreta tiene que ser entero, escribimos la fórmula cerrada como una función continua de $n$ y dejamos que `solve_value()` la invierta.
+
+```{r}
+#| label: solve-value-plazo-continuo
+
+vp_por_plazo <- function(n) {
+  7500 * (1 - 1.05^(-n)) / 0.05   # 7500 a_n, con n continuo
+}
+
+plazo_continuo <- solve_value(
+  fn = vp_por_plazo,              # valor presente como función de n
+  solve_for = "n",                # incógnita: el plazo
+  target = 50000,                 # capital disponible hoy
+  interval = c(1, 30),            # entre 1 y 30 años
+  output = "summary"              # solución y residuo
+)
+
+n_continuo <- dplyr::pull(plazo_continuo, solution)
+pagos_completos <- floor(n_continuo)   # entero inferior
+```
+
+`solve_value()` encuentra el plazo continuo; la decisión entera la tomamos nosotros. Con ocho pagos completos,
+
+$$
+VP_8
+=
+7500a_{\angl{8}}
+=
+\boxed{\text{USD }48\,474.10}.
+$$
+
+Con nueve pagos completos,
+
+$$
+VP_9
+=
+7500a_{\angl{9}}
+=
+\boxed{\text{USD }53\,308.66}.
+$$
+
+El fondo alcanza para ocho pagos completos, pero no para nueve. La vectorización de `a_angle()` permite auditar los dos enteros adyacentes en una sola llamada.
+
+```{r}
+#| label: plazo-discreto-anualidad
+
+valores_plazo <- a_angle(
+  n = pagos_completos + 0:1,   # plazos enteros adyacentes: 8 y 9
+  i = 0.05,                    # tasa efectiva anual
+  payment = 7500,              # pago anual
+  timing = "immediate",        # pagos vencidos
+  tidy = TRUE                  # devuelve resultados auditables
+)
+```
+
+```{r}
+#| label: auditoria-plazo-discreto-anualidad
+#| echo: false
+#| results: asis
+
+valores_plazo |>
+  dplyr::select(dplyr::any_of(c("n", "present_value"))) |>
+  tabla_resultado(
+    titulo = "Valores presentes para los plazos enteros adyacentes",
+    digits = 2
+  )
+```
+
+### Pago final reducido y pago globo
+
+Cuando la solución continua para $n$ queda entre dos enteros, no se redondea mecánicamente. Redondear hacia abajo deja dinero sin usar; redondear hacia arriba deja el último pago sin financiar. Lo que se hace es ajustar el último pago, y hay dos formas estándar de hacerlo.
+
+::: {.callout-note title="Definición. Pago final reducido y pago globo" icon=false}
+Suponga que $VP=Ra_{\angl{n^*}}$ con $n^*$ no entero, y sea $n_0=\lfloor n^*\rfloor$ el número de pagos completos, de modo que
+
+$$
+Ra_{\angl{n_0}}<VP<Ra_{\angl{n_0+1}}.
+$$
+
+Llamamos **saldo en valor presente** a
+
+$$
+S:=VP-Ra_{\angl{n_0}}>0.
+$$
+
+- El **pago final reducido** (*drop payment*) es el pago $D$ que, hecho en $t=n_0+1$ después de los $n_0$ pagos completos, completa la equivalencia:
+
+$$
+VP=Ra_{\angl{n_0}}+Dv^{n_0+1}
+\qquad\Longrightarrow\qquad
+\boxed{D=S(1+i)^{n_0+1}}.
+$$
+
+- El **pago globo** (*balloon payment*) es el monto $B$ que se suma al último pago completo, en $t=n_0$, para liquidar el contrato en esa fecha:
+
+$$
+VP=Ra_{\angl{n_0}}+Bv^{n_0}
+\qquad\Longrightarrow\qquad
+\boxed{B=S(1+i)^{n_0}}.
+$$
+
+En ese caso, el último pago es $R+B$.
+:::
+
+De la definición salen dos propiedades. Primera, el pago final reducido es realmente menor que un pago completo. Como $VP<Ra_{\angl{n_0+1}}=Ra_{\angl{n_0}}+Rv^{n_0+1}$, se tiene $S<Rv^{n_0+1}$, y al multiplicar por $(1+i)^{n_0+1}$ resulta
+
+$$
+0<D<R.
+$$
+
+Segunda, los dos ajustes son el mismo saldo llevado a fechas distintas, con un año de diferencia:
+
+$$
+D=(1+i)B.
+$$
+
+Son, por tanto, financieramente equivalentes aunque sus calendarios sean distintos.
+
+Volvamos al fondo. Después de valorar los primeros ocho pagos, el saldo en valor presente es
+
+$$
+S=50\,000-48\,474.10=\text{USD }1\,525.90.
+$$
+
+Si mantenemos los ocho pagos completos y hacemos un noveno pago menor en $t=9$, el pago final reducido es
+
+$$
+D
+=
+1\,525.9043(1.05)^9
+=
+\boxed{\text{USD }2\,367.18}.
+$$
+
+Si se desea terminar el contrato en $t=8$, el pago globo es
+
+$$
+B
+=
+1\,525.9043(1.05)^8
+=
+\text{USD }2\,254.46,
+$$
+
+y el octavo pago queda en
+
+$$
+7500+2254.46
+=
+\boxed{\text{USD }9\,754.46}.
+$$
+
+Como debía ocurrir, $2254.46(1.05)=2367.18$. Comprobemos con `pv_flow()` que los dos calendarios valen exactamente lo que tiene el fondo.
+
+```{r}
+#| label: drop-balloon-pv-flow
+
+saldo_vp <- 50000 - 7500 * a_angle(n = pagos_completos, i = 0.05)
+
+pago_reducido <- saldo_vp * 1.05^(pagos_completos + 1)
+pago_globo <- saldo_vp * 1.05^pagos_completos
+
+calendario_reducido <- tibble::tibble(
+  t = 1:(pagos_completos + 1),                      # años 1 a 9
+  C = c(rep(7500, pagos_completos), pago_reducido)
+)
+
+calendario_globo <- tibble::tibble(
+  t = 1:pagos_completos,                            # años 1 a 8
+  C = c(rep(7500, pagos_completos - 1), 7500 + pago_globo)
+)
+
+vp_reducido <- pv_flow(
+  cf = calendario_reducido$C,      # nueve pagos, el último menor
+  t = calendario_reducido$t,
+  i = 0.05
+)
+
+vp_globo <- pv_flow(
+  cf = calendario_globo$C,         # ocho pagos, el último mayor
+  t = calendario_globo$t,
+  i = 0.05
+)
+```
+
+```{r}
+#| label: auditoria-drop-balloon
+#| echo: false
+#| results: asis
+
+tibble::tibble(
+  magnitud = c(
+    "Pago final reducido D",
+    "Pago globo B",
+    "VP con pago final reducido",
+    "VP con pago globo"
+  ),
+  analitico = c(
+    (50000 - 7500 * (1 - 1.05^(-8)) / 0.05) * 1.05^9,
+    (50000 - 7500 * (1 - 1.05^(-8)) / 0.05) * 1.05^8,
+    50000,
+    50000
+  ),
+  tidyactuarial = c(
+    pago_reducido,
+    pago_globo,
+    vp_reducido,
+    vp_globo
+  )
+) |>
+  tabla_comparacion(
+    titulo = "Auditoría del pago final reducido y del pago globo",
+    digits = 2
+  )
+```
+
+Los dos ajustes respetan la ecuación de valor del fondo. Escoger entre ellos es una decisión contractual: el pago final reducido alarga el contrato un año con un pago pequeño; el pago globo lo termina antes con un pago grande.
+
+### Tasa desconocida
+
+Supongamos ahora que se conocen
+
+$$
+VP=50\,000,
+\qquad
+R=7500,
+\qquad
+n=8,
+$$
+
+pero se desconoce la tasa efectiva anual.
+
+La ecuación es
+
+$$
+50\,000
+=
+7500\,a_{\angl{8}}(i)
+=
+7500\frac{1-(1+i)^{-8}}{i}.
+$$
+
+A diferencia del pago, la tasa no se puede despejar algebraicamente: aparece en el denominador y en una potencia de grado ocho. Antes de resolver numéricamente, estudiemos la ecuación. Nos conviene volver a la representación como suma de pagos descontados:
+
+$$
+f(i)
+=
+7500\sum_{t=1}^{8}(1+i)^{-t}-50\,000.
+$$
+
+Para $i>-1$, cada término es derivable y
+
+$$
+f'(i)
+=
+-7500\sum_{t=1}^{8}t(1+i)^{-t-1}<0.
+$$
+
+Entonces $f$ es estrictamente decreciente y puede tener a lo sumo una raíz.
+
+Además,
+
+$$
+f(0)=7500(8)-50\,000=10\,000>0,
+$$
+
+mientras que
+
+$$
+f(0.20)\approx-21\,221.30<0.
+$$
+
+Como $f$ es continua, el teorema del valor intermedio garantiza una raíz en $(0,0.20)$, y la monotonía garantiza que es única. Resolviendo numéricamente,
+
+$$
+\boxed{
+i=0.0423946432
+}
+$$
+
+y, redondeando a cuatro decimales en porcentaje,
+
+$$
+\boxed{
+i\approx4.2395\%}.
+$$
+
+```{r}
+#| label: solve-value-tasa-anualidad
+
+tasa_solve_value <- solve_value(
+  fn = a_angle,                # función financiera que se invierte
+  solve_for = "i",             # incógnita: tasa
+  target = 50000,              # capital disponible hoy
+  args = list(
+    n = 8,                     # 8 pagos anuales
+    payment = 7500,            # monto de cada pago
+    timing = "immediate",      # pagos vencidos
+    tidy = TRUE                # habilita present_value
+  ),
+  result = "present_value",    # ecuación sobre el valor presente
+  interval = c(1e-8, 0.20),    # tasas entre 0 % y 20 %
+  tol = 1e-12,                 # tolerancia numérica
+  output = "value"             # devuelve la tasa
+)
+```
+
+La misma tasa se obtiene considerando la anualidad como una corriente general de caja, con el capital como flujo negativo en $t=0$ y la tasa interna de retorno calculada con `irr_flow()`.
+
+```{r}
+#| label: irr-tasa-anualidad
+
+flujo_tasa <- tibble::tibble(
+  t = 0:8
+) |>
+  dplyr::mutate(
+    C = c(-50000, rep(7500, 8))    # capital hoy y ocho pagos
+  )
+
+resultado_irr <- flujo_tasa |>
+  dplyr::summarise(
+    resultado = list(
+      irr_flow(
+        cf = C,                    # flujos, con signo
+        t = t,                     # tiempo, en años
+        interval = c(1e-8, 0.20),  # intervalo de búsqueda de la raíz
+        tol = 1e-12                # tolerancia numérica
+      )
+    )
+  ) |>
+  tidyr::unnest(cols = resultado)
+
+tasa_irr <- dplyr::pull(resultado_irr, irr)
+```
+
+La auditoría debe comprobar tanto la tasa como el residuo de la ecuación.
+
+```{r}
+#| label: calculo-auditoria-tasa-anualidad
+#| echo: false
+
+capital_tasa <- 50000
+pago_tasa <- 7500
+numero_pagos_tasa <- 8
+
+ecuacion_tasa <- function(i) {
+  pago_tasa *
+    sum((1 + i)^(-(1:numero_pagos_tasa))) -
+    capital_tasa
+}
+
+tasa_ecuacion <-
+  uniroot(
+    f = ecuacion_tasa,
+    interval = c(1e-8, 0.20),
+    tol = 1e-12
+  )$root
+
+residuo_ecuacion <- ecuacion_tasa(tasa_ecuacion)
+residuo_solve_value <- ecuacion_tasa(tasa_solve_value)
+residuo_irr <- resultado_irr |> dplyr::pull(npv)
+```
+
+```{r}
+#| label: tabla-auditoria-tasa-anualidad
+#| echo: false
+#| results: asis
+
+tibble::tibble(
+  metodo = c(
+    "Ecuación actuarial",
+    "a_angle() + solve_value()",
+    "Corriente general + irr_flow()"
+  ),
+  tasa = c(
+    tasa_ecuacion,
+    tasa_solve_value,
+    tasa_irr
+  ),
+  residuo = c(
+    residuo_ecuacion,
+    residuo_solve_value,
+    residuo_irr
+  )
+) |>
+  dplyr::transmute(
+    Método = metodo,
+    `Tasa efectiva anual` = paste0(
+      formatC(100 * tasa, digits = 6, format = "f"),
+      "%"
+    ),
+    `Residuo (USD)` = formatC(
+      residuo,
+      digits = 8,
+      format = "f"
+    )
+  ) |>
+  tabla_resultado(
+    titulo = "Auditoría de la tasa implícita de la anualidad",
+    align = c("l", "r", "r")
+  )
+```
+
+::: {.callout-warning title="Advertencia. Una raíz numérica debe verificarse en la ecuación" icon=false}
+Una aproximación como
+
+$$
+i=0.0423656470
+$$
+
+parece muy próxima a la solución correcta. Sin embargo, al sustituirla en la ecuación obtenemos un residuo aproximado de
+
+$$
+\boxed{\text{USD }5.96}.
+$$
+
+La discrepancia viene de detener demasiado pronto el procedimiento numérico, no de `tidyactuarial`. Por eso una auditoría de raíces debe comprobar el **residuo de la ecuación**, no solo la cercanía entre los valores reportados de la incógnita.
+:::
+
+::: {.callout-important title="Interpretación actuarial" icon=false}
+La naturaleza de la incógnita determina el método de solución.
+
+- Si se desconoce el **pago**, la ecuación de anualidad es lineal y normalmente admite despeje directo.
+- Si se desconoce el **plazo**, la solución continua hay que traducirla después al calendario discreto del contrato.
+- Si se desconoce la **tasa**, la ecuación suele ser no lineal y requiere estudiar el dominio, justificar un intervalo y verificar el residuo de la solución.
+
+`tidyactuarial` entra después de esa formulación: reproduce, resuelve o audita una ecuación financiera cuyo significado ya establecimos.
+:::
+
+## Errores frecuentes
+
+::: {.callout-warning title="Errores frecuentes" icon=false}
+Antes de usar una fórmula o una función, comprobemos:
+
+1. **Momento de pago.** No confundir una anualidad inmediata con una anticipada: en la anticipada, cada pago está un periodo antes.
+2. **Compatibilidad temporal.** Una tasa efectiva anual no se puede usar directamente con pagos mensuales o trimestrales.
+3. **Duración y número de pagos.** Con $k$ pagos por año, $n$ representa la duración en años y $N=nk$ el número total de pagos.
+4. **Frecuencia de pago y frecuencia de conversión.** $k$ y $m$ describen cosas distintas y no tienen por qué coincidir.
+5. **Diferimiento.** En `a_angle()`, `h` va en años; para pagos discretos tiene que cumplirse $hk\in\mathbb Z$.
+6. **Periodo de gracia.** Un periodo sin pagos no es necesariamente un periodo sin intereses; hay que leer en el contrato si los intereses se causan.
+7. **Convención de $a_{\angl{n}}^{(k)}$.** No confundir pagos de una unidad en cada subperiodo con una tasa anual de pago unitaria distribuida en $k$ pagos.
+8. **Plazos no enteros.** Una solución como $n=8.31$ no representa 8.31 pagos. Hay que analizar los enteros que el contrato admite y, cuando corresponda, un pago final reducido o un pago globo.
+9. **Métodos numéricos.** Antes de resolver una tasa, examine el dominio, justifique el intervalo y estudie, cuando sea posible, la existencia y la unicidad.
+10. **Auditoría de raíces.** Una tasa numéricamente cercana no garantiza que la ecuación se cumpla; revise también el residuo.
+11. **Argumento `payment`.** En `a_angle()` y `s_angle()`, el pago monetario entra en la salida cuando se usa `tidy = TRUE`; el factor actuarial sigue siendo unitario.
+:::
+
+## Problemas tipo FM
+
+Los siguientes problemas son originales y están diseñados con una estructura y un nivel de integración semejantes a los de la preparación para el Exam FM; no corresponden a preguntas oficiales de la Society of Actuaries.[^soa-fm-problemas]
+
+En cada problema seguimos la misma secuencia que en el capítulo 2:
+
+$$
+\boxed{
+\text{Análisis}
+\longrightarrow
+\text{Resolución}
+\longrightarrow
+\text{Interpretación}
+\longrightarrow
+\text{Verificación computacional}.
+}
+$$
+
+Cuando las cantidades son elevadas, los cálculos se expresan en **millones de COP**, y la unidad monetaria queda explícita en la interpretación final.
+
+[^soa-fm-problemas]: Society of Actuaries, “Exam FM—Financial Mathematics”. <https://www.soa.org/education/exam-req/edu-exam-fm-detail.aspx>.
+
+### Problema 1. Dos planes de renta con frecuencias diferentes
+
+Una caja de compensación estudia dos esquemas para otorgar un beneficio durante diez años.
+
+- **Plan A:** paga COP 1 200 000 al final de cada trimestre durante diez años.
+- **Plan B:** paga una cantidad constante $P$ al final de los años 2, 4, 6, 8 y 10.
+
+La tasa efectiva anual de valoración es del $7\%$. Determine $P$ para que ambos planes tengan el mismo valor presente.
+
+#### Análisis
+
+Los dos planes tienen frecuencias distintas: el A paga cuatro veces por año y el B una vez cada dos años. Ninguno coincide con la unidad de la tasa, así que cada plan necesita su propia tasa compatible. La fecha focal natural es $t=0$, donde igualaremos los valores presentes. Trabajamos en millones de COP.
+
+#### Resolución
+
+Para el plan A,
+
+$$
+R_A=1.2,
+\qquad
+n=10,
+\qquad
+k=4.
+$$
+
+La tasa efectiva trimestral equivalente es
+
+$$
+j_4=(1.07)^{1/4}-1=0.017059.
+$$
+
+Durante los diez años se realizan $N=40$ pagos. Así pues,
+
+$$
+VP_A
+=
+1.2\frac{1-(1+j_4)^{-40}}{j_4}
+=
+1.2(28.8214)
+=
+\boxed{34.5857}
+$$
+
+millones de COP.
+
+Para el plan B, los pagos están separados por periodos de dos años. La tasa efectiva del ciclo es
+
+$$
+i_{\text{ciclo}}=(1.07)^2-1=0.1449,
+$$
+
+y el plan es una anualidad inmediata de cinco pagos medida en ciclos:
+
+$$
+VP_B
+=
+P\,a_{\angl{5}}(i_{\text{ciclo}}).
+$$
+
+Como
+
+$$
+a_{\angl{5}}(i_{\text{ciclo}})
+=
+\frac{1-(1.1449)^{-5}}{0.1449}
+=
+3.3930,
+$$
+
+la equivalencia exige
+
+$$
+34.5857=3.3930P.
+$$
+
+Así,
+
+$$
+\boxed{P=10.1931}
+$$
+
+millones de COP, es decir,
+
+$$
+\boxed{P\approx\text{COP }10\,193\,143.90}.
+$$
+
+#### Interpretación del resultado
+
+El plan B paga en total $5(10.19)=50.97$ millones, contra $40(1.2)=48$ millones del plan A. Esos 2.97 millones adicionales compensan que el plan B paga más tarde: el primer pago llega a los dos años, mientras que el plan A empieza a pagar al terminar el primer trimestre.
+
+#### Verificación con `tidyactuarial`
+
+`a_angle()` reconoce directamente la estructura trimestral. Para el segundo plan calculamos $P$ con la tasa del ciclo y luego lo auditamos con `pv_flow()`, declarando explícitamente las cinco fechas bienales.
+
+```{r}
+#| label: problema-fm-1-auditoria
+
+pago_trimestral_fm1 <- 1.2                 # millones de COP
+
+vp_plan_a <- pago_trimestral_fm1 * a_angle(
+  n = 10,                                  # duración: 10 años
+  k = 4,                                   # pagos trimestrales
+  i = 0.07,                                # tasa efectiva anual
+  timing = "immediate"                     # pagos vencidos
+)
+
+tasa_bienal <- 1.07^2 - 1                  # tasa de un ciclo de 2 años
+
+pago_bienal_fm1 <- vp_plan_a / a_angle(
+  n = 5,                                   # cinco ciclos
+  i = tasa_bienal                          # tasa por ciclo
+)
+
+vp_plan_b <- tibble::tibble(
+  t = seq(2, 10, by = 2),                  # años 2, 4, 6, 8 y 10
+  C = pago_bienal_fm1
+) |>
+  dplyr::summarise(
+    valor_presente = pv_flow(
+      cf = C,                              # flujos, con signo
+      t = t,                               # tiempo, en años
+      i = 0.07                             # tasa efectiva anual
+    )
+  ) |>
+  dplyr::pull(valor_presente)
+```
+
+```{r}
+#| label: problema-fm-1-tabla
+#| echo: false
+#| results: asis
+
+tibble::tibble(
+  plan = c("Plan A", "Plan B", "Pago bienal P"),
+  valor = c(vp_plan_a, vp_plan_b, pago_bienal_fm1)
+) |>
+  tabla_resultado(
+    titulo = "Equivalencia de los dos planes (millones de COP)",
+    digits = 4,
+    align = c("l", "r")
+  )
+```
+
+La tabla reproduce el valor $P=10.1931$ de la resolución. Observe el balance entre los dos caminos: a mano necesitamos la tasa del ciclo bienal y dos factores de anualidad; con `tidyactuarial` bastan dos llamadas a `a_angle()`, y `pv_flow()` confirma la equivalencia sin usar ninguna fórmula de anualidad.
+
+::: {.callout-important title="Resultado" icon=false}
+El plan B es equivalente al plan A si paga $P\approx\text{COP }10\,193\,143.90$ cada dos años. La equivalencia no depende de comparar montos nominales, sino de llevar ambas estructuras a una fecha focal común con una tasa compatible con cada frecuencia.
+:::
+
+### Problema 2. Fondo de ahorro con una etapa sin aportes
+
+Paola quiere acumular COP 600 millones al cabo de 30 años para complementar su pensión. Su estrategia es la siguiente:
+
+- deposita $X$ al comienzo de cada año durante los primeros 10 años;
+- no hace depósitos durante los siguientes 10 años, cuando espera estar pagando el crédito de su apartamento;
+- deposita $Y$ al comienzo de cada año durante los últimos 10 años.
+
+El fondo reconoce una tasa efectiva anual del $6.5\%$ y los depósitos satisfacen
+
+$$
+X-Y=2
+$$
+
+en millones de COP. Determine $Y$.
+
+Antes de formular la ecuación, conviene visualizar la estructura temporal.
+
+```{r}
+#| label: problema-fm-2-flujo
+#| fig-cap: "Tres etapas del ahorro: aportes, pausa y aportes finales."
+
+flujo_relativo_fm2 <- tibble::tibble(
+  t = c(0:9, 20:29),                       # años con depósito
+  C = c(rep(1, 10), rep(0.8, 10))          # tamaños relativos
+)
+
+flujo_relativo_fm2 |>
+  plot_cash_flow(
+    C = C,                                 # monto de cada flujo
+    t = t,                                 # tiempo, en años
+    i = 0.065,                             # tasa efectiva anual
+    title = "Estructura del fondo de ahorro de Paola",
+    subtitle = "Depósitos anticipados, con una pausa de 10 años",
+    x_label = "Tiempo, en años",
+    amount_label = "Depósito (altura relativa)",
+    normalize = TRUE                       # alturas relativas
+  )
+```
+
+#### Análisis
+
+La fecha focal natural es $t=30$, donde está la meta. Hay dos bloques de diez depósitos anticipados. El primero ocupa los años 0 a 9: al final del año 10 vale $X\ddot s_{\angl{10}}$, y después sigue acumulando veinte años más. El segundo ocupa los años 20 a 29 y al final del año 30 vale $Y\ddot s_{\angl{10}}$. La condición $X-Y=2$ reduce el problema a una incógnita.
+
+#### Resolución
+
+Para diez depósitos anticipados al $6.5\%$,
+
+$$
+\ddot s_{\angl{10}}
+=
+\frac{(1.065)^{10}-1}{0.065/1.065}
+=
+14.3716.
+$$
+
+Los primeros diez depósitos valen $X\ddot s_{\angl{10}}$ en $t=10$ y, trasladados a $t=30$,
+
+$$
+X\ddot s_{\angl{10}}(1.065)^{20}.
+$$
+
+Los últimos diez depósitos se valoran directamente en $t=30$:
+
+$$
+Y\ddot s_{\angl{10}}.
+$$
+
+De aquí,
+
+$$
+600
+=
+X\ddot s_{\angl{10}}(1.065)^{20}
++
+Y\ddot s_{\angl{10}}.
+$$
+
+Como $X=Y+2$ y $(1.065)^{20}=3.5236$,
+
+$$
+600
+=
+(Y+2)(14.3716)(3.5236)
++
+Y(14.3716).
+$$
+
+Agrupando los términos en $Y$,
+
+$$
+600-2(14.3716)(3.5236)
+=
+Y\left[(14.3716)(3.5236)+14.3716\right],
+$$
+
+es decir,
+
+$$
+498.72=Y(65.0122),
+$$
+
+de donde
+
+$$
+\boxed{Y=7.6712}
+$$
+
+millones de COP y
+
+$$
+\boxed{X=9.6712}
+$$
+
+millones de COP. En unidades monetarias,
+
+$$
+\boxed{Y\approx\text{COP }7\,671\,209.95}.
+$$
+
+#### Interpretación del resultado
+
+Paola deposita en total $10(9.67)+10(7.67)=173.42$ millones para reunir 600. El primer bloque aporta 489.75 millones del valor final y el segundo, 110.25: los depósitos de los primeros años pesan mucho más porque permanecen treinta años en el fondo. Una pausa en la mitad de la vida laboral es costosa, pero lo es menos cuando el esfuerzo se concentra al principio.
+
+#### Verificación con `tidyactuarial`
+
+Calculamos $Y$ y $X$ a partir de la ecuación, sin copiar cifras, y luego valoramos cada bloque con `s_angle()` y `future_value()`.
+
+```{r}
+#| label: problema-fm-2-auditoria
+
+factor_aportes_fm2 <- s_angle(
+  n = 10,                        # 10 años de aportes
+  i = 0.065,                     # tasa efectiva anual
+  timing = "due"                 # depósitos al inicio del año
+)
+
+traslado_20 <- 1.065^20          # de t = 10 a t = 30
+
+y_fm2 <- (600 - 2 * factor_aportes_fm2 * traslado_20) /
+  (factor_aportes_fm2 * traslado_20 + factor_aportes_fm2)
+x_fm2 <- y_fm2 + 2
+
+vf_primer_bloque_fm2 <- future_value(
+  C = x_fm2 * factor_aportes_fm2,   # valor del primer bloque en t = 10
+  i = 0.065,                        # tasa efectiva anual
+  t = 20                            # traslado hasta t = 30
+)
+
+vf_ultimo_bloque_fm2 <- y_fm2 * factor_aportes_fm2
+
+vf_total_fm2 <- vf_primer_bloque_fm2 + vf_ultimo_bloque_fm2
+```
+
+```{r}
+#| label: problema-fm-2-tabla
+#| echo: false
+#| results: asis
+
+tibble::tibble(
+  componente = c(
+    "Depósito X",
+    "Depósito Y",
+    "Primer bloque en t = 30",
+    "Último bloque en t = 30",
+    "Total en t = 30"
+  ),
+  valor = c(
+    x_fm2,
+    y_fm2,
+    vf_primer_bloque_fm2,
+    vf_ultimo_bloque_fm2,
+    vf_total_fm2
+  )
+) |>
+  tabla_resultado(
+    titulo = "Auditoría del fondo por bloques (millones de COP)",
+    digits = 4,
+    align = c("l", "r")
+  )
+```
+
+El total en $t=30$ vuelve a dar 600 millones, que es justamente la meta. Así pues, los valores de $X$ y $Y$ quedan confirmados por un camino independiente del despeje.
+
+::: {.callout-important title="Resultado" icon=false}
+Paola debe depositar $Y\approx\text{COP }7.67$ millones por año en la última etapa y $X\approx\text{COP }9.67$ millones en la primera. La composición `s_angle()` + `future_value()` conserva la lógica del desarrollo manual: primero valoramos cada bloque según su estructura interna y después lo trasladamos a la fecha focal final.
+:::
+
+### Problema 3. Sustitución de una renta por pagos temporales y una perpetuidad
+
+Paola atiende el caso de un cliente que recibió una indemnización de COP 420 millones y la utilizó completa para adquirir una renta cierta de 12 pagos anuales iguales, el primero de ellos inmediato. La tasa efectiva anual de valoración es del $8\%$.
+
+Inmediatamente después de recibir el cuarto pago, la aseguradora le ofrece sustituir todos los pagos futuros por el siguiente esquema:
+
+- tres pagos anuales de COP 38 millones, el primero dentro de un año;
+- después del tercer pago anual, una perpetuidad de pagos mensuales iguales a $X$;
+- el primer pago mensual ocurre exactamente un mes después de ese tercer pago anual.
+
+Determine $X$ para que ambos esquemas sean financieramente equivalentes en la fecha de sustitución.
+
+#### Análisis
+
+Hay tres piezas y conviene ubicarlas con cuidado. La renta original es anticipada: sus pagos están en $t=0,1,\ldots,11$. La sustitución ocurre en $t=3$, inmediatamente después del cuarto pago, así que esa es la fecha focal natural. En esa fecha comparamos lo que queda de la renta original con el nuevo esquema, que tiene una parte anual y una perpetuidad mensual diferida.
+
+#### Resolución
+
+Trabajamos en millones de COP. La renta original satisface
+
+$$
+420
+=
+R\ddot a_{\angl{12}}.
+$$
+
+Con $i=8\%$,
+
+$$
+\ddot a_{\angl{12}}=1.08\,a_{\angl{12}}=8.1390,
+$$
+
+por lo que
+
+$$
+\boxed{R=51.6036}
+$$
+
+millones de COP.
+
+Los cuatro primeros pagos ocurren en $t=0,1,2,3$. Inmediatamente después del cuarto pago quedan ocho pagos en $t=4,5,\ldots,11$ que, vistos desde $t=3$, forman una anualidad inmediata:
+
+$$
+V_{\text{original},3}
+=
+Ra_{\angl{8}}
+=
+\boxed{296.5474}.
+$$
+
+Los tres pagos anuales sustitutos valen, en $t=3$,
+
+$$
+V_{\text{anuales},3}
+=
+38a_{\angl{3}}
+=
+\boxed{97.9297}.
+$$
+
+El tercer pago anual ocurre en $t=6$ y la perpetuidad mensual comienza un mes después. La tasa efectiva mensual equivalente es
+
+$$
+j_{12}
+=
+(1.08)^{1/12}-1
+=
+0.006434.
+$$
+
+En $t=6$, un mes antes del primer pago mensual, la perpetuidad vale $X/j_{12}$. Llevada a $t=3$,
+
+$$
+V_{\text{perpetuidad},3}
+=
+v^3\frac{X}{j_{12}}.
+$$
+
+La ecuación de sustitución es
+
+$$
+296.5474
+=
+97.9297
++
+v^3\frac{X}{j_{12}}.
+$$
+
+Despejando, $X=(296.5474-97.9297)(1.08)^3(0.006434)$, y
+
+$$
+\boxed{X=1.6098}
+$$
+
+millones de COP mensuales, es decir,
+
+$$
+\boxed{X\approx\text{COP }1\,609\,801.20}.
+$$
+
+#### Interpretación del resultado
+
+El cliente cambia ocho pagos de 51.60 millones por tres de 38 millones y una mensualidad de 1.61 millones para siempre, que equivale a unos 19.3 millones por año. La sustitución tiene sentido si el cliente prefiere un ingreso permanente a uno que se acaba en ocho años; en valor presente, a la tasa del $8\%$, las dos opciones son iguales.
+
+#### Verificación con `tidyactuarial`
+
+```{r}
+#| label: problema-fm-3-auditoria
+
+pago_original_fm3 <- 420 / a_angle(
+  n = 12,                  # 12 pagos anuales
+  i = 0.08,                # tasa efectiva anual
+  timing = "due"           # primer pago inmediato
+)
+
+vp_pendiente_fm3 <- pago_original_fm3 * a_angle(
+  n = 8,                   # ocho pagos pendientes
+  i = 0.08,
+  timing = "immediate"     # primero dentro de un año
+)
+
+vp_anuales_fm3 <- 38 * a_angle(
+  n = 3,                   # tres pagos sustitutos
+  i = 0.08,
+  timing = "immediate"
+)
+
+factor_perpetuidad_fm3 <- a_angle(
+  k = 12,                  # pagos mensuales
+  i = 0.08,                # tasa efectiva anual
+  h = 3,                   # diferimiento: 3 años
+  timing = "immediate",    # primero un mes después
+  perpetuity = TRUE        # corriente infinita
+)
+
+x_tidy_fm3 <-
+  (vp_pendiente_fm3 - vp_anuales_fm3) / factor_perpetuidad_fm3
+```
+
+La misma incógnita puede auditarse con `solve_value()`:
+
+```{r}
+#| label: problema-fm-3-solve-value
+
+x_auditoria_fm3 <- solve_value(
+  fn = a_angle,                                # función que se invierte
+  solve_for = "payment",                       # incógnita: pago mensual
+  target = vp_pendiente_fm3 - vp_anuales_fm3,  # VP que se reemplaza
+  args = list(
+    k = 12,                                    # pagos mensuales
+    i = 0.08,                                  # tasa efectiva anual
+    h = 3,                                     # tres años de diferimiento
+    timing = "immediate",                      # primero un mes después
+    perpetuity = TRUE,                         # corriente perpetua
+    tidy = TRUE                                # habilita present_value
+  ),
+  result = "present_value",                    # magnitud a igualar
+  interval = c(0, 5),                          # millones de COP
+  tol = 1e-12,                                 # tolerancia numérica
+  output = "summary"                           # solución y residuo
+)
+```
+
+```{r}
+#| label: problema-fm-3-tabla
+#| echo: false
+#| results: asis
+
+tibble::tibble(
+  metodo = c("Cociente de factores", "solve_value()"),
+  pago_mensual = c(
+    x_tidy_fm3,
+    x_auditoria_fm3 |> dplyr::pull(solution)
+  )
+) |>
+  tabla_resultado(
+    titulo = "Auditoría del pago mensual perpetuo (millones de COP)",
+    digits = 6,
+    align = c("l", "r")
+  )
+```
+
+::: {.callout-important title="Resultado" icon=false}
+La perpetuidad mensual equivalente es $X\approx\text{COP }1\,609\,801.20$. En el código, cada argumento de `a_angle()` traduce una condición del contrato: frecuencia mensual, tasa anual, diferimiento de tres años, pagos vencidos y duración perpetua.
+:::
+
+## Ejercicios del capítulo
+
+Los ejercicios siguientes complementan los ejemplos del capítulo. No buscan repetirlos con otros datos, sino aplicar las mismas herramientas en estructuras que exigen identificar el calendario, escoger la tasa compatible y formular la ecuación de valor antes de calcular.
+
+### Ejercicios analíticos
+
+Cuando se pida una verificación con `tidyactuarial`, obtenga primero el planteamiento actuarial y use después la función correspondiente para reproducir o auditar el resultado.
+
+1. **Relaciones estructurales.** Partiendo de las definiciones de los factores de anualidad:
+
+   a. Demuestre que $\ddot a_{\angl{n}}=(1+i)a_{\angl{n}}$.
+   b. Demuestre que $\ddot s_{\angl{n}}=(1+i)s_{\angl{n}}$.
+   c. Explique ambas identidades mediante el desplazamiento temporal de los pagos, sin utilizar las fórmulas cerradas.
+   d. Compruebe que $s_{\angl{n}}=(1+i)^na_{\angl{n}}$ y que $\dfrac{1}{a_{\angl{n}}}=i+\dfrac{1}{s_{\angl{n}}}$.
+
+2. **Una misma corriente en dos fechas focales.** Una persona recibirá nueve pagos anuales de EUR 1800. La tasa efectiva anual es del $5.8\%$.
+
+   a. Calcule el valor presente si los pagos son vencidos.
+   b. Calcule el valor acumulado en $t=9$.
+   c. Repita ambos cálculos si los pagos son anticipados.
+   d. Verifique en las dos modalidades que el valor acumulado se obtiene trasladando el valor presente hasta $t=9$.
+   e. Audite los cuatro factores con `a_angle()` y `s_angle()`.
+
+3. **Perpetuidad y valor de la cola.** Una fundación desea pagar USD 1500 al final de cada año indefinidamente. La tasa efectiva anual de valoración es del $6.25\%$.
+
+   a. Determine el capital requerido hoy.
+   b. Calcule el valor presente únicamente de los primeros veinte pagos.
+   c. Determine, sin sumar término a término, el valor presente de todos los pagos posteriores al año 20.
+   d. Compruebe que $VP_\infty=VP_{20}+\dfrac{Rv^{20}}{i}$.
+   e. Interprete financieramente el término $Rv^{20}/i$.
+
+4. **Pagos menos frecuentes que una vez por año.** Una compañía tiene un contrato de mantenimiento que exige pagos de EUR 7500 cada tres años durante dieciocho años. El primer pago ocurre al finalizar el tercer año. La tasa efectiva anual es del $5.5\%$.
+
+   a. Ubique todos los pagos.
+   b. Determine la tasa efectiva correspondiente a un ciclo de tres años.
+   c. Calcule el valor presente tratando la corriente como una anualidad de seis pagos trienales.
+   d. Compruebe el mismo resultado utilizando $VP=R\,a_{\angl{18}}/s_{\angl{3}}$.
+   e. Audite la corriente explícita con `pv_flow()`.
+
+5. **Anualidad mensual diferida y frecuencia de conversión distinta.** Una renta paga GBP 600 al final de cada mes durante cuatro años. El primer pago ocurre exactamente 18 meses después de la fecha de valoración. La tasa nominal anual de interés es del $9.6\%$, convertible trimestralmente.
+
+   a. Determine la tasa efectiva mensual compatible con los pagos.
+   b. Determine el número total de pagos.
+   c. Ubique el primer y el último pago.
+   d. Determine el valor presente de la renta.
+   e. Para reproducir el contrato con `a_angle()`, identifique correctamente $n$, $k$, $m$ y $h$.
+   f. Explique por qué el argumento de diferimiento debe ser $h=17/12$, y no $18/12$.
+
+6. **Pago necesario para alcanzar una meta.** Una persona desea acumular USD 80 000 al finalizar ocho años mediante depósitos mensuales vencidos. La cuenta reconoce una tasa nominal anual de interés del $7.2\%$, convertible mensualmente.
+
+   a. Determine el número total de depósitos.
+   b. Calcule la tasa efectiva mensual.
+   c. Determine el depósito mensual necesario.
+   d. Exprese la ecuación mediante un factor de valor acumulado.
+   e. Verifique el factor con `s_angle()` utilizando correctamente $n$, $k$, `i_type` y $m$.
+
+7. **Plazo no entero, pago final reducido y pago globo.** Un fondo de USD 75 000 financia pagos anuales vencidos de USD 11 000. La tasa efectiva anual es del $5.5\%$.
+
+   a. Determine el plazo continuo que satisface $75\,000=11\,000\,a_{\angl{n}}$.
+   b. Identifique los dos números enteros de pagos adyacentes.
+   c. Determine cuántos pagos completos de USD 11 000 pueden realizarse.
+   d. Si se conserva un pago adicional en la fecha siguiente, determine el **pago final reducido**.
+   e. Si se desea terminar el contrato en la fecha del último pago completo, determine el **pago globo** que debe añadirse a ese pago.
+   f. Compruebe mediante una ecuación de valor que ambos ajustes son financieramente equivalentes.
+
+8. **Tasa implícita y residuo.** Un contrato establece seis pagos anuales vencidos de EUR 4000 y tiene un valor presente de EUR 20 000.
+
+   a. Plantee la ecuación que determina la tasa efectiva anual $i$.
+   b. Demuestre que la función de valor presente es estrictamente decreciente para $i>-1$.
+   c. Encuentre un intervalo razonable que contenga la tasa y justifique el cambio de signo.
+   d. Determine la tasa mediante `a_angle()` y `solve_value()`.
+   e. Construya la corriente completa y obtenga la misma tasa mediante `irr_flow()`.
+   f. Calcule el residuo de la ecuación de valor con la tasa obtenida.
+   g. Explique por qué comparar únicamente los decimales de dos tasas es una auditoría más débil que comprobar el residuo.
+
+### Ejercicios con R: `tidyactuarial` y el tidyverse
+
+Estos ejercicios se resuelven en R. Combinan `tidyactuarial` con el tidyverse (`dplyr`, `tidyr`, `purrr` y `ggplot2`) para organizar escenarios, comparar alternativas y graficar resultados. Aquí se ve la ventaja de tener los factores como funciones vectorizadas: una sola llamada valora decenas de contratos, y una tabla ordenada permite auditarlos todos a la vez. Como en el resto del capítulo, plantee primero la ecuación de valor: el código debe confirmarla, no reemplazarla. Al final de cada ejercicio hay un valor de control para que compruebe su trabajo.
+
+9. **Una tabla de factores como las del siglo XIX.** Durante dos siglos, los actuarios consultaron los factores de anualidad en tablas impresas. Construya la suya.
+
+   a. Con `tidyr::expand_grid()`, cree una malla con $n=1,\ldots,30$ y tasas de $4\%$, $6\%$, $8\%$, $10\%$ y $12\%$.
+   b. Con `mutate()`, agregue $a_{\angl{n}}$, $\ddot a_{\angl{n}}$ y $s_{\angl{n}}$ usando `a_angle()` y `s_angle()`.
+   c. Compruebe con `summarise()` que, en toda la malla, se cumplen $\ddot a_{\angl{n}}=(1+i)a_{\angl{n}}$, $s_{\angl{n}}=(1+i)^na_{\angl{n}}$ y $1/a_{\angl{n}}=i+1/s_{\angl{n}}$, calculando el mayor error absoluto de cada identidad.
+   d. Con `filter()` y `tidyr::pivot_wider()`, presente $a_{\angl{n}}$ para $n=5,10,\ldots,30$ en una tabla con una columna por tasa, como en los libros antiguos.
+   e. Grafique $a_{\angl{n}}$ contra $n$, una curva por tasa, y agregue con `geom_hline()` el nivel $1/i$ de cada perpetuidad. ¿Por qué cada curva se acerca a su línea y nunca la cruza?
+
+   Puede arrancar así:
+
+   ```r
+   library(tidyverse)
+   library(tidyactuarial)
+
+   tabla_factores <- expand_grid(
+     n = 1:30,
+     i = c(0.04, 0.06, 0.08, 0.10, 0.12)
+   ) |>
+     mutate(
+       a = a_angle(n = n, i = i),
+       a_ant = a_angle(n = n, i = i, timing = "due")
+       # continúe con s_angle()
+     )
+   ```
+
+   Valor de control: $a_{\angl{30}}=11.2578$ al $8\%$, frente a $1/0.08=12.5$.
+
+10. **Tres ofertas para el carro de Paola.** Paola va a comprar un carro de COP 60 millones y financiará COP 48 millones en 60 cuotas mensuales vencidas. Tres bancos le hacen ofertas: el banco A, $18\%$ E.A.; el banco B, $16.8\%$ N.M.V.; el banco C, $1.35\%$ mensual.
+
+    a. Guarde las ofertas en una `tibble` con las columnas `banco`, `i`, `i_type` y `m`. Sugerencia: una tasa de $1.35\%$ mensual es una tasa nominal de $16.2\%$ convertible mensualmente.
+    b. Con `purrr::pmap_dbl()`, calcule la cuota de cada banco como $48/a$, con `a_angle(n = 5, k = 12, ...)`.
+    c. Calcule la tasa efectiva anual de cada oferta con `standardize_interest()` y ordene las ofertas de la más barata a la más cara.
+    d. Explique por qué la oferta con el número más bajo en el anuncio no es la más barata.
+    e. Calcule el total pagado y los intereses totales de cada oferta.
+
+    Valor de control: las cuotas son 1.1843, 1.1878 y 1.1724 millones; la oferta del banco B equivale a $18.16\%$ E.A.
+
+11. **El periodo de gracia en lote.** Retome el ejemplo de la maestría de Paola.
+
+    a. Con `expand_grid()`, combine años de gracia $h=0,1,\ldots,5$ con las dos reglas de causación: con causación y sin causación de intereses.
+    b. Calcule la cuota anual de cada combinación con `a_angle()` y su valor presente con la tasa de Paola, el $8\%$.
+    c. Grafique el valor presente contra $h$, una línea por regla, y agregue con `geom_hline()` el precio de contado de 24 millones.
+    d. ¿A partir de cuántos años de gracia le conviene a Paola el crédito sin causación de intereses? ¿Existe algún $h$ para el que le convenga el crédito con causación? Explique el resultado comparando las tasas del $12\%$ y del $8\%$.
+
+    Valor de control: con $h=0$ las dos reglas dan 26.58 millones; sin causación y con $h=2$, el valor presente es 22.79 millones.
+
+12. **Plazos no enteros en lote.** Un fondo de USD 75 000 financia pagos anuales vencidos a una tasa del $5.5\%$. El administrador quiere comparar pagos anuales de USD 9000, 10 000, 11 000, 12 000 y 13 000.
+
+    a. Para cada pago, encuentre el plazo continuo con `solve_value()` dentro de `purrr::map_dbl()`. Justifique antes el intervalo de búsqueda.
+    b. Agregue el número de pagos completos, el pago final reducido $D$ y el pago globo $B$.
+    c. Compruebe con `mutate()` que en todas las filas $D=(1.055)B$ y $0<D<R$.
+    d. Elija una fila y verifique con `pv_flow()` que el calendario con pago final reducido vale exactamente USD 75 000.
+
+    Valor de control: con pagos de USD 11 000, el plazo continuo es 8.7784, hay 8 pagos completos, $D=8613.22$ y $B=8164.19$.
+
+13. **¿Cuotas “sin intereses”?** Un almacén vende un televisor de COP 3.6 millones en 12 cuotas mensuales vencidas de COP 300 000 “sin intereses”, o de contado con un $10\%$ de descuento.
+
+    a. Explique por qué, si existe el descuento de contado, las cuotas sí tienen intereses implícitos.
+    b. Plantee la ecuación de valor que determina la tasa efectiva anual implícita $i$: el precio de contado es igual al valor presente de las 12 cuotas.
+    c. Resuelva $i$ con `solve_value()` sobre `a_angle(n = 1, k = 12, payment = 0.3, tidy = TRUE)`, usando `result = "present_value"`.
+    d. Repita el cálculo para descuentos de contado de $2\%$, $5\%$, $8\%$, $10\%$, $12\%$ y $15\%$ con `purrr::map_dbl()`, y grafique la tasa implícita contra el descuento.
+    e. Compare los resultados con la tasa de usura vigente que publica la Superintendencia Financiera. ¿Con qué descuentos la financiación “sin intereses” resulta más cara que un crédito de consumo?
+
+    Valor de control: con un descuento del $10\%$, la tasa implícita es $21.83\%$ E.A.; con un descuento del $15\%$, $35.97\%$ E.A.
+
+::: {.callout-note title="Práctica adicional" icon=false}
+Los ejercicios anteriores cubren las estructuras centrales de las anualidades ciertas de nivel y complementan los problemas tipo FM desarrollados en el capítulo.
+
+Para una práctica más extensa se pueden consultar las colecciones de problemas de Marcel B. Finan, *A Basic Course in the Theory of Interest and Derivatives Markets: A Preparation for the Actuarial Exam FM/2*; Stephen G. Kellison, *The Theory of Interest*; y Samuel A. Broverman, *Mathematics of Investment and Credit*.[^practica-adicional-anualidades]
+
+Para preparar el Exam FM sirve alternar problemas de valor presente y acumulado con ejercicios en los que la incógnita sea el pago, la tasa o el plazo, y poner especial atención a las frecuencias de pago, las tasas nominales, las anualidades diferidas y los ajustes del último pago.
+:::
+
+[^practica-adicional-anualidades]: Estas referencias contienen colecciones amplias de problemas de teoría del interés y matemática financiera. El propósito de los ejercicios de este libro es complementar esa práctica con auditorías reproducibles mediante `tidyactuarial` y con una lectura explícita de la estructura temporal de los contratos.
+
+## Síntesis del capítulo
+
+Las anualidades ciertas de nivel no necesitan un principio financiero distinto de las ecuaciones de valor. Su ventaja viene de la **regularidad de la corriente**: cuando los pagos tienen el mismo monto y se hacen a intervalos regulares, las sumas de valores presentes o acumulados se pueden expresar con factores actuariales.
+
+Identificar el calendario sigue yendo antes que cualquier fórmula. Antes de valorar una anualidad hay que determinar la fecha del primer pago, el número de pagos, la frecuencia con que ocurren, la fecha focal y la tasa efectiva compatible con esa unidad temporal.
+
+| Estructura | Ubicación de los pagos | Valor presente unitario | Valor acumulado unitario | Implementación |
+|---|---|---:|---:|---|
+| Inmediata | $1,\ldots,n$ | $a_{\angl{n}}$ | $s_{\angl{n}}$ | `timing = "immediate"` |
+| Anticipada | $0,\ldots,n-1$ | $\ddot a_{\angl{n}}$ | $\ddot s_{\angl{n}}$ | `timing = "due"` |
+| Inmediata diferida | $h+1,\ldots,h+n$ | $v^ha_{\angl{n}}$ | depende de la fecha focal | `h = ...` |
+| Anticipada diferida | $h,\ldots,h+n-1$ | $v^h\ddot a_{\angl{n}}$ | depende de la fecha focal | `h = ...`, `timing = "due"` |
+| Perpetuidad inmediata | $1,2,\ldots$ | $a_{\angl{\infty}}=1/i$ | no converge para $i>0$ | `perpetuity = TRUE` |
+| Perpetuidad anticipada | $0,1,\ldots$ | $\ddot a_{\angl{\infty}}=1/d$ | no converge para $i>0$ | `perpetuity = TRUE`, `timing = "due"` |
+| Pagadera $k$ veces por año | $1/k,\ldots,n$ | $a_{\angl{n}}^{(k)}$ | $s_{\angl{n}}^{(k)}$ | `k = ...` |
+
+En `tidyactuarial`, el argumento `h` se expresa en años. Con $k$ pagos discretos por año debe cumplirse $hk\in\mathbb Z$. Además, cuando $k>1$, `a_angle()` representa pagos unitarios en cada fecha; el factor clásico $a_{\angl{n}}^{(k)}$ corresponde a pagos de $1/k$ por subperiodo.
+
+### Identidades fundamentales
+
+Adelantar una anualidad un periodo produce
+
+$$
+\boxed{
+\ddot a_{\angl{n}}=(1+i)a_{\angl{n}}
+},
+$$
+
+$$
+\boxed{
+\ddot s_{\angl{n}}=(1+i)s_{\angl{n}}
+}.
+$$
+
+Valorar la misma anualidad inmediata en $t=0$ o en $t=n$ conduce a
+
+$$
+\boxed{
+s_{\angl{n}}=(1+i)^na_{\angl{n}}
+}.
+$$
+
+Para una anualidad diferida,
+
+$$
+\boxed{
+{}_{h|}a_{\angl{n}}=v^ha_{\angl{n}}=a_{\angl{h+n}}-a_{\angl{h}}
+}.
+$$
+
+Al extender indefinidamente el número de pagos,
+
+$$
+\boxed{
+a_{\angl{\infty}}=\frac1i,
+\qquad
+\ddot a_{\angl{\infty}}=\frac1d
+}.
+$$
+
+Para una tasa anual de pago unitaria distribuida en $k$ pagos por año,
+
+$$
+\boxed{
+a_{\angl{n}}^{(k)}
+=
+\frac{1-v^n}{i^{(k)}}
+=
+\frac{i}{i^{(k)}}a_{\angl{n}}
+}.
+$$
+
+Y la identidad que relaciona los dos factores básicos, que demostramos en la sección de valor acumulado y usaremos en amortización,
+
+$$
+\boxed{
+\frac{1}{a_{\angl{n}}}
+=
+i+\frac{1}{s_{\angl{n}}}
+}.
+$$
+
+Todas estas fórmulas son representaciones compactas de ecuaciones de valor, y su uso correcto depende de haber identificado antes la estructura del contrato:
+
+$$
+\boxed{
+\text{calendario}
+\longrightarrow
+\text{tasa compatible}
+\longrightarrow
+\text{ecuación de valor}
+\longrightarrow
+\text{factor actuarial}
+\longrightarrow
+\text{auditoría}
+}.
+$$
+
+## Transición al capítulo siguiente
+
+La condición de **nivel** fue esencial en este capítulo: todos los pagos tuvieron el mismo monto. Sin embargo, muchos contratos financieros tienen estructuras más generales. Los pagos pueden aumentar o disminuir siguiendo una regla, crecer con la inflación, responder a un patrón previamente establecido o distribuirse de manera continua a lo largo del tiempo. Paola ya lo anticipa: el arriendo de su apartamento sube cada año con el IPC, y sus aportes voluntarios a pensión crecen con su salario.
+
+Estas corrientes siguen siendo ecuaciones de valor, pero ya no se pueden describir solo con los factores
+
+$$
+a_{\angl{n}},
+\qquad
+\ddot a_{\angl{n}},
+\qquad
+s_{\angl{n}},
+\qquad
+\ddot s_{\angl{n}}.
+$$
+
+El capítulo siguiente conserva la estructura temporal que desarrollamos aquí y **relaja la hipótesis de pagos constantes** para estudiar anualidades variables y corrientes continuas.
+

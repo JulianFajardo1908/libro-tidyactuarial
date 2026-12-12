@@ -1,8 +1,43 @@
-/.quarto/
-/_book/
-*_files/
+# Salidas de Quarto (se regeneran al renderizar)
+_book/
+_site/
+.quarto/
 *.html
-.Rproj.user/
+*_files/
+*_cache/
+
+# _freeze guarda los resultados de R para no recalcular todo.
+# Se ignora mientras el libro se renderice solo en su computador;
+# si más adelante se publica con GitHub Actions, quitar esta línea.
+_freeze/
+
+# Paquetes, comprimidos y PDF pesados (la plantilla LaTeX va fuera del repo)
+*.zip
+*.tar.gz
+*.pdf
+*.skill
+
+# R y RStudio
 .Rhistory
 .RData
-.Ruserdata
+.Rproj.user/
+*.Rproj
+
+# Node (herramientas de verificación con MathJax)
+node_modules/
+package-lock.json
+
+# Python
+__pycache__/
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Copias de trabajo sin aprobar y secretos (nunca al repositorio)
+trabajo/
+.Renviron
+.env
+*.pem
+*.key

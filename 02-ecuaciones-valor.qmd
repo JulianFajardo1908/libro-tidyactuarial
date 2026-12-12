@@ -9,6 +9,12 @@ title: "Ecuaciones de valor"
 source("R/configuracion-libro.R")
 ```
 
+::: {.hidden}
+$$
+\def\angl#1{\enclose{actuarial}{#1}}
+$$
+:::
+
 ## Propósito del capítulo
 
 En el capítulo anterior vimos cómo trasladar un capital entre fechas mediante factores de acumulación y de descuento. El paso siguiente es comparar **conjuntos de pagos** que ocurren en momentos diferentes.
@@ -89,23 +95,67 @@ La **fecha focal** es la fecha que elegimos para expresar todos los flujos sobre
 
 Dibujar la línea de tiempo es el primer paso de casi cualquier problema de ecuaciones de valor, y también en el examen FM conviene hacerlo antes de escribir una sola fórmula. Con lápiz y papel el diagrama se hace a mano; en R lo hace `plot_cash_flow()`. Le damos los montos con su signo y sus fechas, y nos devuelve la línea de tiempo con las flechas ya orientadas según la convención anterior. Como la usaremos en casi todos los ejemplos del capítulo, conviene presentarla desde ahora.
 
-::: {.callout-note title="Función tidyactuarial: plot_cash_flow()" icon=false}
+::: {.callout-note title="Función tidyactuarial: `plot_cash_flow()`" icon=false}
 `plot_cash_flow()` construye un diagrama temporal de una corriente de pagos. En este libro la usaremos como herramienta de **modelación y auditoría temporal**: nos deja revisar fechas, signos y perspectiva antes de formular la ecuación de valor.
 
-Sus argumentos de uso más frecuente son:
+```r
+plot_cash_flow(
+  .data = NULL,
+  C,
+  t = NULL,
+  date = NULL,
+  i = NULL,
+  i_type = "effective",
+  m = 1L,
+  PV = NULL,
+  payment = NULL,
+  time = NULL,
+  rate = NULL,
+  pv = NULL,
+  title = NULL,
+  subtitle = NULL,
+  x_label = NULL,
+  amount_label = "Cash flow",
+  financial = TRUE,
+  normalize = FALSE,
+  aggregate = TRUE,
+  show_labels = TRUE,
+  label_size = 3.5,
+  arrow_size = 0.8,
+  timeline_size = 0.7,
+  label_digits = 2L,
+  label_format = c("auto", "full", "compact"),
+  currency = "",
+  col_inflow = "#1B9E77",
+  col_outflow = "#D95F02",
+  date_labels = "%Y-%m-%d",
+  day_count = c("act/365", "act/360"),
+  ...
+)
+```
 
-| Argumento | Significado |
-|:--|:--|
-| `C` | Vector de flujos de caja con sus signos. |
-| `t` | Tiempos numéricos, expresados en años. |
-| `date` | Fechas calendario, cuando la operación no se describe mediante tiempos numéricos. |
-| `i` | Tasa utilizada cuando se desea incorporar información financiera al diagrama. |
-| `i_type` | Convención de la tasa suministrada. |
-| `m` | Frecuencia de conversión cuando la tasa es nominal. |
-| `normalize` | Permite normalizar la altura de las flechas cuando interesa privilegiar la lectura temporal. |
+La función `plot_cash_flow()` funciona mediante los siguientes argumentos:
 
-La función reaparecerá en anualidades, amortización, bonos y otros capítulos donde la ubicación de los pagos forma parte del razonamiento financiero. Ojo: la gráfica no sustituye la ecuación de valor; ayuda a construirla bien y a visualizar mejor el problema.
+1. `C` (obligatorio): flujos de caja con su signo, o el nombre de una columna cuando se usa `.data`.
+2. `.data` (opcional): `tibble` con los flujos en columnas.
+3. `t` y `date` (condicionales): tiempos en años o fechas calendario; se usa uno de los dos. Con fechas, la más temprana es el origen.
+4. `i`, `i_type` y `m` (opcionales): tasa, convención y frecuencia de conversión; si se dan, el diagrama informa el valor presente de la corriente.
+5. `PV` (opcional): valor presente que se quiere mostrar; es una anotación, no un cálculo ni una comprobación.
+6. `title`, `subtitle`, `x_label` y `amount_label` (opcionales): títulos y etiquetas de los ejes.
+7. `financial` (opcional): con `TRUE`, las entradas apuntan hacia arriba y las salidas hacia abajo.
+8. `normalize` (opcional): con `TRUE`, todas las flechas tienen la misma altura y el diagrama destaca solo la ubicación temporal.
+9. `aggregate` (opcional): con `TRUE`, suma los flujos que caen en la misma fecha.
+10. `show_labels`, `label_size`, `label_digits`, `label_format` y `currency` (opcionales): presentación de las etiquetas de los montos.
+11. `arrow_size`, `timeline_size`, `col_inflow` y `col_outflow` (opcionales): grosor y colores de las flechas y del eje.
+12. `date_labels` y `day_count` (condicionales): formato de las fechas y convención de conteo de días, cuando se usa `date`.
+13. `payment`, `time`, `rate` y `pv`: nombres antiguos de `C`, `t`, `i` y `PV`; no se usan en el libro.
+
+**Salida.** Un objeto de `ggplot2`, que se puede seguir modificando con capas adicionales.
+
+La función reaparecerá en anualidades, amortización, bonos y otros capítulos donde la ubicación de los pagos forma parte del razonamiento financiero. La gráfica no sustituye la ecuación de valor: ayuda a construirla bien y a visualizar mejor el problema.
 :::
+
+Veamos con un ejemplo sencillo de qué se trata la convención de signos.
 
 ::: {.callout-tip title="Ejemplo. Perspectiva y convención de signos" icon=false}
 Suponga una inversión que requiere un desembolso de 1 000 en $t=0$ y entrega 1 200 en $t=2$. Desde la perspectiva del inversionista,
@@ -125,7 +175,9 @@ plot_cash_flow(
   C = c(-1000, 1200),                         # monto de cada flujo
   t = c(0, 2),                                # tiempos, en años
   title = "Flujo de una inversión",           # título
-  subtitle = "Perspectiva del inversionista"  # subtítulo
+  subtitle = "Perspectiva del inversionista", # subtítulo
+  x_label = "Tiempo, en años",                # eje horizontal
+  amount_label = "Flujo de caja"              # eje vertical
 )
 ```
 
@@ -179,7 +231,7 @@ Entonces, para un conjunto de flujos $C_1,\ldots,C_n$ ubicados en las fechas $t_
 $$
 \boxed{
 V(f)
-=
+:=
 \sum_{j=1}^{n}
 C_j\frac{a(f)}{a(t_j)}
 }.
@@ -273,7 +325,15 @@ $$
 
 ¿Por qué podemos escoger la fecha focal que más nos convenga? No es una regla práctica que haya que aceptar sin más. Veamos que es una consecuencia directa de la función de acumulación.
 
-Supóngase que una ecuación de valor se satisface en una fecha focal $f$. Entonces
+::: {.callout-important title="Resultado. Independencia de la fecha focal" icon=false}
+Si todos los traslados financieros proceden de una misma función de acumulación positiva $a(t)$, una ecuación de valor satisfecha en una fecha focal también se satisface en cualquier otra.
+
+Entonces, la fecha focal se puede elegir por conveniencia algebraica. Lo que no podemos cambiar a nuestro antojo es la **ley financiera con la que trasladamos los flujos**.
+:::
+
+La demostración tiene tres pasos.
+
+**Paso 1.** Si la ecuación de valor se satisface en una fecha focal $f$, entonces $\sum_{j=1}^{n}C_j/a(t_j)=0$. Por hipótesis,
 
 $$
 V(f)
@@ -288,7 +348,7 @@ a(f)
 0.
 $$
 
-Como una función de acumulación es positiva, $a(f)>0$. Por tanto,
+Como una función de acumulación es positiva, $a(f)>0$, y al dividir por $a(f)$,
 
 $$
 \sum_{j=1}^{n}
@@ -297,7 +357,7 @@ $$
 0.
 $$
 
-Sea ahora $g$ cualquier otra fecha focal. El valor de los mismos flujos en $g$ es
+**Paso 2.** En cualquier otra fecha focal $g$, el valor de los mismos flujos es $V(g)=a(g)\sum_{j=1}^{n}C_j/a(t_j)$. Basta sacar $a(g)$ de factor común:
 
 $$
 V(g)
@@ -310,17 +370,7 @@ a(g)
 \frac{C_j}{a(t_j)}.
 $$
 
-El último factor ya se ha demostrado igual a cero. En consecuencia,
-
-$$
-\boxed{V(g)=0.}
-$$
-
-::: {.callout-important title="Resultado. Independencia de la fecha focal" icon=false}
-Si todos los traslados financieros proceden de una misma función de acumulación positiva $a(t)$, una ecuación de valor satisfecha en una fecha focal también se satisface en cualquier otra.
-
-Entonces, la fecha focal se puede elegir por conveniencia algebraica. Lo que no podemos cambiar a nuestro antojo es la **ley financiera con la que trasladamos los flujos**.
-:::
+**Paso 3.** $V(g)=0$: por el paso 2, $V(g)$ es $a(g)$ por la suma del paso 1, que vale cero.
 
 Este resultado no exige una tasa de interés constante; exige que los factores entre distintas fechas sean compatibles con una misma función de acumulación.
 
@@ -428,7 +478,7 @@ Antes de calcular, la ecuación de valor debe construirse a partir de la estruct
 El procedimiento general será:
 
 1. **Establecer el origen y la unidad de tiempo.** Determinar qué fecha corresponde a $t=0$ y si los periodos se expresarán en años, meses u otra unidad.
-2. **Fijar la perspectiva.** Decidir desde cuál de las partes miraremos la operación —el deudor o el acreedor, el inversionista o la entidad— y, con esa elección, asignar signo positivo a lo que esa parte recibe y negativo a lo que entrega. La misma cuota es una salida para quien paga y una entrada para quien cobra, así que la perspectiva se fija una sola vez y se mantiene en toda la ecuación.
+2. **Fijar la perspectiva.** Decidir desde cuál de las partes miraremos la operación (el deudor o el acreedor, el inversionista o la entidad) y, con esa elección, asignar signo positivo a lo que esa parte recibe y negativo a lo que entrega. La misma cuota es una salida para quien paga y una entrada para quien cobra, así que la perspectiva se fija una sola vez y se mantiene en toda la ecuación.
 3. **Ubicar los flujos.** Representar sobre el eje temporal todos los pagos conocidos y las cantidades desconocidas.
 4. **Identificar la ley financiera.** Determinar la tasa, su convención y los factores que trasladarán los valores entre fechas.
 5. **Identificar la incógnita o las incógnitas.** Establecer si se busca un monto, una fecha, una tasa u otra variable financiera. Si hay varias incógnitas, harán falta tantas condiciones independientes como incógnitas.
@@ -510,7 +560,9 @@ plot_cash_flow(
   t = c(1, 3),                                        # tiempos, en años
   i = 0.06,                                           # tasa efectiva anual
   title = "Obligaciones originales",                  # título
-  subtitle = "El pago sustituto se ubicará en t = 2"  # subtítulo
+  subtitle = "El pago sustituto se ubicará en t = 2", # subtítulo
+  x_label = "Tiempo, en años",                        # eje horizontal
+  amount_label = "Flujo de caja"                      # eje vertical
 )
 ```
 
@@ -687,43 +739,26 @@ V_0
 8\,848.91.
 $$
 
-Así,
+Así pues, la fecha $x$ del pago único debe cumplir $12\,000/(1.08)^x=V_0$. Despejemos paso a paso:
 
 $$
-\frac{12\,000}{(1.08)^x}
-=
-V_0,
+\begin{aligned}
+\frac{12\,000}{(1.08)^x} &= V_0
+&& \text{ecuación de valor en } t=0\\
+(1.08)^x &= \frac{12\,000}{V_0}
+&& \text{despejando la potencia}\\
+x\log(1.08) &= \log\left(\frac{12\,000}{V_0}\right)
+&& \text{tomando logaritmos}\\
+x &= \frac{\log(12\,000/V_0)}{\log(1.08)}
+&& \text{dividiendo entre } \log(1.08)>0.
+\end{aligned}
 $$
 
-de donde
-
-$$
-(1.08)^x
-=
-\frac{12\,000}{V_0}.
-$$
-
-Tomando logaritmos,
-
-$$
-x\log(1.08)
-=
-\log\left(\frac{12\,000}{V_0}\right),
-$$
-
-y finalmente
+Con $V_0\approx 8\,848.91$,
 
 $$
 \boxed{
-x
-=
-\frac{
-\log(12\,000/V_0)
-}{
-\log(1.08)
-}
-\approx
-3.9580.
+x\approx3.9580.
 }
 $$
 
@@ -783,19 +818,40 @@ F'(x)
 0,
 $$
 
-porque $\log(1.08)>0$. Por tanto, $F(x)$ es estrictamente decreciente.
+porque $\log(1.08)>0$. Entonces $F(x)$ es estrictamente decreciente.
 
 Existe, entonces, una **única** fecha $x\in(3,4)$ cuyo valor presente es igual al de las obligaciones originales.
 
 **Verificación con `tidyactuarial`**
 
-La solución analítica es posible porque aquí la incógnita se puede aislar con logaritmos. Aun así, el mismo problema se puede plantear como una ecuación escalar y resolverse numéricamente.
+La solución analítica es posible porque aquí la incógnita se puede aislar con logaritmos. Sin embargo, el mismo problema se puede plantear como una ecuación escalar y resolverse numéricamente.
 
 Usaremos `solve_value()` para reproducir la solución, no para reemplazar la formulación anterior.
 :::
 
-::: {.callout-note title="Función tidyactuarial: solve_value()" icon=false}
+::: {.callout-note title="Función tidyactuarial: `solve_value()`" icon=false}
 `solve_value()` resuelve una **única incógnita escalar continua** dentro de una función financiera dada.
+
+```r
+solve_value(
+  fn,
+  solve_for,
+  target,
+  args = list(),
+  result = NULL,
+  interval = NULL,
+  start = NULL,
+  derivative = NULL,
+  method = c("auto", "uniroot", "newton"),
+  multiple = c("error", "all", "first"),
+  tol = 1e-10,
+  maxiter = 1000L,
+  scan_points = 401L,
+  max_expand = 6L,
+  output = c("value", "summary", "audit"),
+  residual_tol = tol
+)
+```
 
 El problema se expresa computacionalmente como
 
@@ -811,21 +867,23 @@ $$
 
 donde `fn` identifica la función financiera $f$ y `solve_for` indica cuál de sus argumentos es la incógnita.
 
-Sus argumentos principales son:
+La función `solve_value()` funciona mediante los siguientes argumentos:
 
-| Argumento | Significado |
-|:--|:--|
-| `fn` | Función financiera que se desea igualar a un objetivo. |
-| `solve_for` | Nombre del argumento que actúa como incógnita. |
-| `target` | Valor que debe reproducir `fn`. |
-| `args` | Lista con los argumentos conocidos de la función. |
-| `interval` | Intervalo financieramente admisible en el que se busca la solución. |
-| `method` | Método numérico utilizado para resolver la ecuación. |
-| `output` | Tipo de resultado solicitado. |
+1. `fn` (obligatorio): función financiera, o su nombre, cuyo resultado se quiere igualar al objetivo.
+2. `solve_for` (obligatorio): nombre del argumento de `fn` que actúa como incógnita.
+3. `target` (obligatorio): valor que debe reproducir `fn`.
+4. `args` (opcional): lista con los argumentos conocidos de `fn`; no debe incluir la incógnita.
+5. `result` (condicional): cuando `fn` no devuelve un número, la columna o el elemento de su salida que se iguala al objetivo.
+6. `interval` (opcional): intervalo financieramente admisible para la solución. Si se da, la función nunca lo amplía; si se omite, infiere uno.
+7. `start` y `derivative` (opcionales): valor inicial y derivada para el método de Newton-Raphson.
+8. `method` (opcional): `"auto"`, `"uniroot"` o `"newton"`.
+9. `multiple` (opcional): qué hacer si hay varias raíces en el intervalo: `"error"`, `"all"` o `"first"`.
+10. `tol`, `maxiter`, `scan_points`, `max_expand` y `residual_tol` (opcionales): controles numéricos de la búsqueda y de la tolerancia del residuo.
+11. `output` (opcional): `"value"`, `"summary"` o `"audit"`.
 
-El intervalo no se elige al azar: siempre que sea posible, hay que justificarlo a partir de la estructura financiera del problema.
+**Salida.** Con `output = "value"`, la solución; con `"summary"`, una `tibble` con la incógnita, la solución, el objetivo, el valor alcanzado, el residuo y el método; con `"audit"`, además, los diagnósticos de convergencia.
 
-`solve_value()` trabaja con una incógnita continua. Si el contrato exige una variable discreta —por ejemplo, un número entero de pagos—, la solución continua no se puede tomar sin más como solución contractual.
+El intervalo no se elige al azar: siempre que sea posible, hay que justificarlo a partir de la estructura financiera del problema. Además, `solve_value()` trabaja con una incógnita continua. Si el contrato exige una variable discreta (por ejemplo, un número entero de pagos), la solución continua no se puede tomar sin más como solución contractual.
 :::
 
 En el ejemplo anterior, la función financiera es `present_value()`, el argumento desconocido es `t` y el objetivo es el valor presente de las obligaciones originales.
@@ -950,7 +1008,7 @@ $$
 (1+i)^{f-t_j},
 $$
 
-y por tanto
+y, por lo tanto,
 
 $$
 \boxed{
@@ -992,10 +1050,18 @@ $$
 No son valoraciones distintas de la operación: es el mismo conjunto de flujos expresado en dos fechas.
 
 ::: {.callout-note title="Definición. Valor presente neto" icon=false}
-Cuando los signos representan los ingresos y egresos de una inversión o de un proyecto, $V(0)$ se llama **valor presente neto (VPN)**, y $V(T)$, medido al final del horizonte, **valor futuro neto**. Para una tasa de valoración dada, un VPN positivo significa que, desde la perspectiva adoptada, el valor presente de las entradas supera al de las salidas.
+Cuando los signos representan los ingresos y egresos de una inversión o de un proyecto, el **valor presente neto** y el **valor futuro neto**, este último medido al final del horizonte $T$, son
+
+$$
+\mathrm{VPN}:=V(0),
+\qquad
+\mathrm{VFN}:=V(T).
+$$
+
+Para una tasa de valoración dada, un VPN positivo significa que, desde la perspectiva adoptada, el valor presente de las entradas supera al de las salidas.
 :::
 
-La relación $V(T)=V(0)(1+i)^T$ tiene una lectura directa en la evaluación de proyectos. Allí, la tasa de valoración $i$ suele ser la **tasa de interés de oportunidad (TIO)**: el rendimiento que se obtendría colocando el mismo dinero en la mejor alternativa disponible con un riesgo comparable. Con esa lectura, un VPN positivo dice que el proyecto deja, en pesos de hoy, más de lo que dejaría la alternativa. El valor futuro neto dice lo mismo en pesos del año $T$: es la riqueza adicional con la que termina el inversionista frente a haber colocado su dinero a la tasa $i$.
+La relación $V(T)=V(0)(1+i)^T$ tiene un significado directo en la evaluación de proyectos. Allí, la tasa de valoración $i$ suele ser la **tasa de interés de oportunidad (TIO)**: el rendimiento que se obtendría colocando el mismo dinero en la mejor alternativa disponible con un riesgo comparable. Cuando $i$ es la TIO, un VPN positivo dice que el proyecto deja, en pesos de hoy, más de lo que dejaría la alternativa. El valor futuro neto dice lo mismo en pesos del año $T$: es la riqueza adicional con la que termina el inversionista frente a haber colocado su dinero a la tasa $i$.
 
 Como $(1+i)^T>0$,
 
@@ -1069,7 +1135,9 @@ flujo_inversion |>
     C = C,                                       # monto de cada flujo
     t = t,                                       # tiempo, en años
     i = 0.07,                                    # tasa efectiva anual
-    title = "Distribuciones y aporte adicional"  # título
+    title = "Distribuciones y aporte adicional", # título
+    x_label = "Tiempo, en años",                 # eje horizontal
+    amount_label = "Flujo para el inversionista" # eje vertical
   )
 ```
 
@@ -1078,20 +1146,43 @@ El aporte del año 5 aparece con signo negativo porque es una salida para el inv
 Si el $7\%$ es la tasa de oportunidad del inversionista, $2\,370.24$ es lo máximo que debería pagar hoy por entrar al acuerdo: si paga menos, el VPN de la operación completa es positivo. Medido al final del sexto año, ese mismo límite equivale a $3\,557.09$.
 :::
 
-::: {.callout-note title="Funciones tidyactuarial: pv_flow() y fv_flow()" icon=false}
+::: {.callout-note title="Funciones tidyactuarial: `pv_flow()` y `fv_flow()`" icon=false}
 En el capítulo anterior vimos `present_value()` y `future_value()` para pagos individuales. Para una corriente completa, `pv_flow()` y `fv_flow()` reciben los flujos y sus fechas al mismo tiempo.
 
-Sus argumentos de uso más frecuente son:
+```r
+pv_flow(
+  cf,
+  i,
+  i_type = "effective",
+  m = 1L,
+  t = NULL,
+  date = NULL,
+  day_count = c("act/365", "act/360")
+)
 
-| Argumento | Significado |
-|:--|:--|
-| `cf` | Vector de flujos de caja, conservando sus signos. |
-| `i` | Tasa de interés utilizada para la valoración. |
-| `t` | Tiempos numéricos expresados en años. |
-| `date` | Fechas calendario; se utiliza en lugar de `t`. |
-| `i_type` | Convención de la tasa suministrada. |
-| `m` | Frecuencia de conversión cuando la tasa es nominal. |
-| `day_count` | Convención utilizada para transformar fechas calendario en fracciones de año. |
+fv_flow(
+  cf,
+  i,
+  i_type = "effective",
+  m = 1L,
+  t = NULL,
+  date = NULL,
+  day_count = c("act/365", "act/360"),
+  tol = 1e-10
+)
+```
+
+Las funciones `pv_flow()` y `fv_flow()` funcionan mediante los siguientes argumentos:
+
+1. `cf` (obligatorio): vector de flujos de caja, con sus signos.
+2. `i` (obligatorio): tasa de valoración. Con un solo valor, se usa para todos los flujos; con un valor por flujo, cada uno se interpreta como la tasa spot de su plazo, como veremos en el capítulo 8.
+3. `i_type` (opcional): convención de la tasa: `"effective"`, `"nominal_interest"`, `"nominal_discount"` o `"force"`.
+4. `m` (condicional): frecuencia de conversión cuando la tasa es nominal.
+5. `t` y `date` (condicionales): tiempos en años o fechas calendario; se usa uno de los dos. Con fechas, la más temprana es el tiempo $0$.
+6. `day_count` (condicional): convención de conteo de días, `"act/365"` o `"act/360"`, cuando se usan fechas.
+7. `tol` (opcional, solo en `fv_flow()`): tolerancia de las comprobaciones internas.
+
+**Salida.** Un número: el valor presente de la corriente en el tiempo $0$, con `pv_flow()`, o su valor acumulado hasta la fecha del último flujo, con `fv_flow()`.
 
 Con tasa efectiva constante y tiempos numéricos,
 
@@ -1100,8 +1191,6 @@ $$
 \quad\longleftrightarrow\quad
 \sum_j C_j(1+i)^{-t_j}.
 $$
-
-Por su parte, `fv_flow()` traslada la corriente hasta la fecha final correspondiente.
 
 Estas funciones sistematizan la valoración de una corriente; no cambian la ecuación financiera que la define.
 :::
@@ -1275,6 +1364,7 @@ plot_cash_flow(
   C = c(-18, 7, 15),                     # monto de cada flujo
   t = c(0, 2, 4),                        # tiempos, en años
   title = "Flujo con tasa desconocida",  # título
+  x_label = "Tiempo, en años",           # eje horizontal
   amount_label = "Millones de COP"       # etiqueta del eje y
 )
 ```
@@ -1293,7 +1383,9 @@ C_0+
 \sum_{j=1}^{n}C_j(1+i)^{-t_j}.
 $$
 
-Su derivada es
+Veamos, en dos pasos, que $F$ tiene a lo sumo una raíz y que la tiene cuando cambia de signo.
+
+**Paso 1.** $F$ tiene a lo sumo una raíz. Su derivada es
 
 $$
 F'(i)
@@ -1309,9 +1401,9 @@ $$
 F'(i)<0.
 $$
 
-Entonces $F$ es estrictamente decreciente y, en consecuencia, puede tener **a lo sumo una raíz**.
+Entonces $F$ es estrictamente decreciente y, por lo tanto, no puede anularse dos veces.
 
-Para la existencia usamos un resultado clásico del cálculo.
+**Paso 2.** Si $F(a)F(b)<0$ para algunos $-1<a<b$, entonces $F$ tiene una raíz en $(a,b)$. Para verlo usamos un resultado clásico del cálculo.
 
 ::: {.callout-important title="Resultado. Teorema del valor intermedio" icon=false}
 Si $F$ es continua en un intervalo cerrado $[a,b]$ y $F(a)$ y $F(b)$ tienen signos opuestos, entonces existe al menos un $c\in(a,b)$ tal que $F(c)=0$.
@@ -1323,7 +1415,7 @@ $$
 F(a)F(b)<0,
 $$
 
-el teorema del valor intermedio garantiza que existe una raíz en $(a,b)$, y la monotonía garantiza que esa raíz es única.
+el teorema del valor intermedio garantiza que existe una raíz en $(a,b)$, y, por el paso 1, esa raíz es única.
 
 Este resultado permite distinguir dos preguntas diferentes:
 
@@ -1416,6 +1508,7 @@ plot_cash_flow(
   C = c(-16, 4, 6.5, 9),                        # monto de cada flujo
   t = c(0, 1, 3, 5),                            # tiempos, en años
   title = "Flujo del proyecto de consultoría",  # título
+  x_label = "Tiempo, en años",                  # eje horizontal
   amount_label = "Millones de COP"              # etiqueta del eje y
 )
 ```
@@ -1427,23 +1520,36 @@ El método numérico no establece por sí mismo que la raíz exista ni que sea �
 
 ### Verificación con `tidyactuarial`
 
-::: {.callout-note title="Función tidyactuarial: irr_flow()" icon=false}
+::: {.callout-note title="Función tidyactuarial: `irr_flow()`" icon=false}
 `irr_flow()` calcula una **tasa interna de retorno (TIR)** de una corriente de flujos, es decir, una tasa efectiva anual $r$ que satisface
 
 $$
 \sum_k C_k(1+r)^{-t_k}=0.
 $$
 
-Los argumentos principales son:
+```r
+irr_flow(
+  cf,
+  t = NULL,
+  date = NULL,
+  m = 1L,
+  interval = c(-0.99, 10),
+  tol = 1e-10,
+  maxiter = 1000,
+  day_count = c("act/365", "act/360")
+)
+```
 
-| Argumento | Significado |
-|:--|:--|
-| `cf` | Vector de flujos de caja, conservando sus signos. |
-| `t` | Fechas de los flujos expresadas numéricamente en años. |
-| `date` | Fechas calendario, utilizadas en lugar de `t`. |
-| `interval` | Intervalo en el que se busca encerrar la raíz. |
+La función `irr_flow()` funciona mediante los siguientes argumentos:
 
-En la salida podemos comprobar la tasa obtenida, el VPN residual y la convergencia del procedimiento.
+1. `cf` (obligatorio): vector de flujos de caja, con sus signos.
+2. `t` y `date` (condicionales): tiempos en años o fechas calendario; se usa uno de los dos.
+3. `m` (opcional): frecuencia con la que se informa, además, la tasa nominal equivalente; no cambia la TIR.
+4. `interval` (opcional): intervalo en el que se busca la raíz; por defecto, de $-99\%$ a $1000\%$.
+5. `tol` y `maxiter` (opcionales): tolerancia y número máximo de iteraciones de la búsqueda.
+6. `day_count` (condicional): convención de conteo de días cuando se usan fechas.
+
+**Salida.** Una `tibble` de una fila con la TIR efectiva anual (`irr`), sus equivalentes nominal y en fuerza de interés, el valor presente neto residual (`npv`), el intervalo usado y la indicación de convergencia.
 
 El intervalo debe salir del análisis financiero de la función de valor; la función no reemplaza el estudio previo de existencia, dominio o unicidad.
 :::
@@ -1567,7 +1673,9 @@ flujo_contrato |>
     title = "Flujo del contrato",                       # título
     subtitle = "Ecuación de valor con dos soluciones",  # subtítulo
     currency = "COP ",                                  # prefijo de moneda
-    label_format = "compact"                            # formato de etiquetas
+    label_format = "compact",                           # formato de etiquetas
+    x_label = "Tiempo, en años",                        # eje horizontal
+    amount_label = "Flujo de caja"                      # eje vertical
   )
 ```
 
@@ -1590,20 +1698,34 @@ $$
 así que el contrato destruye valor: en pesos de hoy, unos COP 206 000. Con una tasa de oportunidad del $15\%$, en cambio, el VPN es positivo. Aquí la decisión tiene que tomarse con el VPN, no con la TIR.
 :::
 
-::: {.callout-note title="Función tidyactuarial: irr_flow_multi()" icon=false}
+::: {.callout-note title="Función tidyactuarial: `irr_flow_multi()`" icon=false}
 Usamos `irr_flow_multi()` cuando una corriente de flujos puede admitir **más de una tasa interna de retorno**. La función explora un intervalo de tasas, evalúa el valor presente neto sobre una malla y refina los subintervalos donde detecta posibles raíces.
 
-Sus argumentos de uso más frecuente son:
+```r
+irr_flow_multi(
+  cf,
+  t = NULL,
+  date = NULL,
+  m = 1L,
+  search_interval = c(-0.99, 10),
+  grid_points = 2000L,
+  tol = 1e-10,
+  maxiter = 1000L,
+  day_count = c("act/365", "act/360")
+)
+```
 
-| Argumento | Significado |
-|:--|:--|
-| `cf` | Vector de flujos de caja, conservando sus signos. |
-| `t` | Fechas de los flujos expresadas numéricamente en años. |
-| `date` | Fechas calendario, utilizadas en lugar de `t`. |
-| `search_interval` | Intervalo de tasas dentro del cual se buscan posibles raíces. |
-| `grid_points` | Número de puntos utilizados para explorar numéricamente el intervalo. |
+La función `irr_flow_multi()` funciona mediante los siguientes argumentos:
 
-La salida trae una fila por cada TIR detectada, con la tasa encontrada, el VPN residual y diagnósticos sobre la estructura de signos del flujo.
+1. `cf` (obligatorio): vector de flujos de caja, con sus signos.
+2. `t` y `date` (condicionales): tiempos en años o fechas calendario; se usa uno de los dos.
+3. `m` (opcional): frecuencia con la que se informa, además, la tasa nominal equivalente.
+4. `search_interval` (opcional): intervalo de tasas en el que se buscan raíces.
+5. `grid_points` (opcional): número de puntos de la malla; más puntos detectan mejor raíces cercanas, a cambio de más tiempo.
+6. `tol` y `maxiter` (opcionales): controles de la búsqueda local.
+7. `day_count` (condicional): convención de conteo de días cuando se usan fechas.
+
+**Salida.** Una `tibble` con una fila por TIR detectada, con la tasa (`irr`), el valor presente neto residual (`npv`), el intervalo local de búsqueda y diagnósticos sobre los signos de la corriente, como el número de cambios de signo (`n_sign_changes_cashflow`). Si no detecta raíces, devuelve una `tibble` sin filas.
 
 La búsqueda es numérica y se hace sobre un intervalo finito, así que el resultado, por sí solo, no demuestra que hayamos encontrado todas las raíces de la ecuación de valor.
 :::
@@ -1768,7 +1890,7 @@ $$
 
 Para valorar la misma corriente el 20 de diciembre, el primer pago se acumula durante 280 días.
 
-Entre el 30 de junio y el 20 de diciembre transcurren 173 días. Por tanto,
+Entre el 30 de junio y el 20 de diciembre transcurren 173 días. Entonces,
 
 $$
 V_T
@@ -1836,7 +1958,9 @@ flujo_fechas |>
     day_count = "act/365",                  # convención de conteo de días
     title = "Flujo con fechas calendario",  # título
     currency = "COP ",                      # prefijo de moneda
-    label_format = "compact"                # formato de etiquetas
+    label_format = "compact",               # formato de etiquetas
+    x_label = "Fecha",                      # eje horizontal
+    amount_label = "Flujo de caja"          # eje vertical
   )
 ```
 
@@ -1959,7 +2083,7 @@ j_{12}
 0.01.
 $$
 
-La tasa efectiva mensual es, por tanto, del $1\%$.
+Así pues, la tasa efectiva mensual es del $1\%$.
 
 Si los exponentes están en meses, usamos esa tasa mensual. También podemos dejar los tiempos en años y emplear una función que interprete bien la tasa nominal y su frecuencia de conversión.
 
@@ -2013,7 +2137,9 @@ plot_cash_flow(
   C = c(1000, 1800),                                    # monto de cada flujo
   t = c(6, 18) / 12,                                    # tiempos, en años
   title = "Obligaciones expresadas en meses",           # título
-  subtitle = "El pago sustituto se ubica en el mes 12"  # subtítulo
+  subtitle = "El pago sustituto se ubica en el mes 12", # subtítulo
+  x_label = "Tiempo, en años",                          # eje horizontal
+  amount_label = "Flujo de caja"                        # eje vertical
 )
 ```
 :::
@@ -2325,6 +2451,7 @@ tibble(
     t = t,                                              # tiempo, en años
     title = "Aportes y valor acumulado del fondo",      # título
     subtitle = "Flujos expresados en millones de COP",  # subtítulo
+    x_label = "Tiempo, en años",                        # eje horizontal
     amount_label = "Millones de COP",                   # etiqueta del eje y
     label_digits = 2                                    # decimales mostrados
   )
@@ -2441,7 +2568,7 @@ Esta igualdad hace patente que **la independencia de la fecha focal no exige una
 
 ## Ecuaciones de valor con varias restricciones
 
-Hasta aquí cada problema ha estado determinado, en esencia, por una condición de equivalencia. Pero una operación puede estar sujeta a **varias condiciones financieras que deben cumplirse al mismo tiempo**.
+Hasta aquí cada problema ha estado determinado, en esencia, por una condición de equivalencia. Ahora bien, una operación puede estar sujeta a **varias condiciones financieras que deben cumplirse al mismo tiempo**.
 
 Si hay varias incógnitas, una sola ecuación de valor puede no bastar. Cada restricción independiente aporta una ecuación adicional y el problema se convierte en un sistema.
 
@@ -2891,8 +3018,8 @@ La relación puede representarse gráficamente:
 
 sensibilidad |>
   ggplot(aes(x = tasa, y = valor_tidyactuarial)) +
-  geom_line(linewidth = 0.8, color = "#1F4E79") +
-  geom_point(size = 2, color = "#1F4E79") +
+  geom_line(linewidth = 0.8, color = colores_libro[["azul"]]) +
+  geom_point(size = 2, color = colores_libro[["azul"]]) +
   scale_x_continuous(labels = scales::label_percent(accuracy = 1)) +
   labs(
     title = "Valor presente según la tasa de descuento",
@@ -2901,7 +3028,7 @@ sensibilidad |>
   theme_minimal()
 ```
 
-Ojo: aunque en este rango parezca una recta, la curva no es lineal, sino convexa. Un cambio de un punto porcentual en la tasa no produce una disminución constante en unidades monetarias: al pasar del $3\%$ al $4\%$ el valor cae $119.75$, y al pasar del $7\%$ al $8\%$ cae $97.10$.
+Observe que, aunque en este rango parezca una recta, la curva no es lineal, sino convexa. Un cambio de un punto porcentual en la tasa no produce una disminución constante en unidades monetarias: al pasar del $3\%$ al $4\%$ el valor cae $119.75$, y al pasar del $7\%$ al $8\%$ cae $97.10$.
 
 Además, el plazo interviene en la sensibilidad. Para un único pago $C$ ubicado en $t$,
 
@@ -2988,15 +3115,15 @@ $$
 }
 $$
 
-La finalidad no es solo obtener una respuesta, sino identificar bien la estructura financiera del problema.
+Lo que se busca con estos problemas es identificar bien la estructura financiera de cada situación; la respuesta numérica viene después.
 
 ### Problema 1. Tiempo desconocido con restricción entera
 
-Los padres de Paola quieren reunir recursos para la matrícula universitaria de su hermano menor dentro de 6 años, y le piden a Paola que les ayude a planear los aportes. Harán un primer aporte de COP 3.200.000 dentro de $n$ meses y un segundo aporte de COP 5.500.000 dentro de $2n$ meses.
+Los padres de Paola quieren reunir recursos para la matrícula universitaria de su hermano menor dentro de 6 años, y le piden a Paola que les ayude a planear los aportes. Harán un primer aporte de COP 3 200 000 dentro de $n$ meses y un segundo aporte de COP 5 500 000 dentro de $2n$ meses.
 
 El fondo reconoce una tasa nominal anual de interés del $8.4\%$, convertible mensualmente.
 
-Determine el **mayor valor entero de $n$** para el cual el fondo acumulará al menos COP 11.500.000 al finalizar los 6 años.
+Determine el **mayor valor entero de $n$** para el cual el fondo acumulará al menos COP 11 500 000 al finalizar los 6 años.
 
 #### Análisis
 
@@ -3165,7 +3292,7 @@ $$
 
 sin incumplir la meta.
 
-Si ambos aportes se retrasan un mes más, hasta los meses 20 y 40, respectivamente, el saldo acumulado queda por debajo de COP 11.500.000.
+Si ambos aportes se retrasan un mes más, hasta los meses 20 y 40, respectivamente, el saldo acumulado queda por debajo de COP 11 500 000.
 
 La solución continua
 
@@ -3261,9 +3388,9 @@ Por eso redondear automáticamente $n^*$ sería incorrecto: la respuesta sale de
 
 Una cooperativa ofrece dos inversiones cuyo valor acumulado se comparará al finalizar el año 14.
 
-En la primera, se invierten COP 8.000.000 hoy en una cuenta que reconoce una tasa nominal anual de interés $i^{(4)}$, convertible trimestralmente.
+En la primera, se invierten COP 8 000 000 hoy en una cuenta que reconoce una tasa nominal anual de interés $i^{(4)}$, convertible trimestralmente.
 
-En la segunda, se invierten COP 8.000.000 al finalizar el año 2 en un fondo cuya fuerza de interés, medida desde hoy, está dada por
+En la segunda, se invierten COP 8 000 000 al finalizar el año 2 en un fondo cuya fuerza de interés, medida desde hoy, está dada por
 
 $$
 \delta(t)
@@ -3709,7 +3836,7 @@ Los ejercicios que siguen avanzan desde la construcción básica de ecuaciones d
 
 ### Ejercicios con R: `tidyactuarial` y el tidyverse
 
-Estos ejercicios se resuelven en R. Combinan `tidyactuarial` con el tidyverse —`dplyr`, `tidyr`, `purrr`, `ggplot2` y `lubridate`— para organizar, comparar y graficar resultados. Como en el resto del capítulo, plantee primero la ecuación de valor: el código debe confirmarla, no reemplazarla.
+Estos ejercicios se resuelven en R. Combinan `tidyactuarial` con el tidyverse (`dplyr`, `tidyr`, `purrr`, `ggplot2` y `lubridate`) para organizar, comparar y graficar resultados. Como en el resto del capítulo, plantee primero la ecuación de valor: el código debe confirmarla, no reemplazarla.
 
 13. **La cartera de cobros de Paola.** La aseguradora tiene estas cuentas por cobrar, en millones de pesos:
 
@@ -3849,7 +3976,7 @@ $$
 
 También analizamos problemas con varias restricciones, fechas calendario, tasas nominales, tasas que cambian por intervalos y corrientes que admiten más de una tasa interna de retorno.
 
-La solución matemática depende de la estructura del problema: puede requerir un despeje directo, logaritmos, una transformación algebraica, un sistema de ecuaciones o un método numérico. En todos los casos, la solución debe satisfacer no solo la ecuación, sino también el **dominio financiero y las restricciones contractuales**.
+La solución matemática depende de la estructura del problema: puede requerir un despeje directo, logaritmos, una transformación algebraica, un sistema de ecuaciones o un método numérico. En todos los casos, la solución debe satisfacer la ecuación y, además, el **dominio financiero y las restricciones contractuales**.
 
 ### Herramientas computacionales utilizadas
 

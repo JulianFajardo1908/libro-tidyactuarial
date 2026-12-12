@@ -41,6 +41,25 @@ options(
   libro_max_cols = Inf
 )
 
+# Paleta del libro, tomada de estilo-libro.scss: azul de grabado, oro de
+# sello, verde billete, rojo de sello y tinta suave. Se usa en el mismo
+# orden en todas las gráficas para que cada capítulo se vea igual.
+colores_libro <- c(
+  azul = "#1F4E79",
+  oro = "#B8860B",
+  verde = "#2E6B4F",
+  rojo = "#9B2335",
+  gris = "#4A5563"
+)
+
+escala_color_libro <- function(..., values = colores_libro) {
+  ggplot2::scale_colour_manual(..., values = unname(values))
+}
+
+escala_relleno_libro <- function(..., values = colores_libro) {
+  ggplot2::scale_fill_manual(..., values = unname(values))
+}
+
 formatear_numero <- function(
     x,
     digits = getOption("libro_digits_numero", 6)) {

@@ -1,0 +1,3587 @@
+---
+title: "Duración, convexidad e inmunización"
+---
+
+```{r}
+#| label: setup-duracion-convexidad
+#| include: false
+#| message: false
+#| warning: false
+
+source("R/configuracion-libro.R")
+
+options(
+  libro_digits_numero = 4,
+  libro_digits_tabla = 4,
+  libro_digits_comparacion = 6,
+  libro_max_cols = 6
+)
+```
+
+```{r}
+#| label: control-funciones-duracion-convexidad
+#| include: false
+
+funciones_requeridas <- c(
+  "duration_cash_flow",
+  "convexity_cash_flow",
+  "bond_duration",
+  "bond_convexity",
+  "bond_price",
+  "bond_ytm",
+  "bond_cash_flows",
+  "pv_flow",
+  "irr_flow",
+  "portfolio_duration",
+  "portfolio_convexity",
+  "immunize_duration",
+  "immunize_duration_convexity",
+  "plot_immunization_gap"
+)
+
+funciones_faltantes <- funciones_requeridas[
+  !funciones_requeridas %in%
+    getNamespaceExports("tidyactuarial")
+]
+
+if (length(funciones_faltantes) > 0) {
+  stop(
+    "Faltan funciones requeridas en tidyactuarial: ",
+    paste(funciones_faltantes, collapse = ", ")
+  )
+}
+```
+
+::: {.hidden}
+$$
+\def\angl#1{\enclose{actuarial}{#1}}
+$$
+:::
+
+
+## Propósito del capítulo
+
+Al final del capítulo anterior, Paola le respondió al comité de inversiones con números precisos: cuánto vale cada bono al rendimiento que exige la compañía, qué rendimiento implica el precio de mercado y con qué valor entraría a los libros. Todos esos números, claro está, se calcularon con un rendimiento fijo. Pero el rendimiento del mercado cambia todos los días, y esta semana el comité volvió con otra pregunta: si las tasas de los TES suben un punto, ¿cuánto pierde el portafolio de renta fija de la aseguradora?
+
+La pregunta tiene una segunda parte, que es la que de verdad le preocupa a un actuario. Los bonos no están solos en el balance. Respaldan las reservas de la compañía, es decir, el valor presente de las rentas, los seguros educativos y las demás obligaciones que la aseguradora pagará en el futuro, y ese valor presente también cambia cuando cambia la tasa. Si las tasas suben, los bonos valen menos, pero las obligaciones también. Lo que importa entonces es la diferencia entre los dos. ¿Se mantiene el excedente de los activos sobre las obligaciones cuando las tasas se mueven? ¿Se puede escoger el portafolio para que no caiga?
+
+En el capítulo 6 ya nos encontramos con las dos ideas que responden estas preguntas. Al demostrar la convergencia de Newton-Raphson usamos que el precio de un bono es una función decreciente y convexa del rendimiento, y en el ejercicio 11 vimos que un bono a 30 años reacciona mucho más que uno a 10 años ante la misma subida de tasas. En este capítulo estudiaremos esa función con las herramientas del cálculo: su pendiente, normalizada por el precio, dará la duración, y su curvatura, la convexidad. Primero lo haremos para una corriente de pagos cualquiera, donde también veremos que la duración de Macaulay es la sensibilidad del valor a la fuerza de interés del capítulo 1, y después para un bono, donde aparece un detalle delicado: la sensibilidad depende de qué tasa se perturbe, la del periodo de cupón, la nominal o la efectiva anual. Luego agregaremos las medidas de varios bonos en las de un portafolio. Con eso pasaremos al balance completo y estudiaremos el excedente
+
+$$
+S(i):=VP_A(i)-VP_L(i),
+$$
+
+la diferencia entre el valor presente de los activos y el de las obligaciones. Con sus derivadas formularemos las condiciones de inmunización de Redington y la inmunización completa. El recorrido se puede resumir en dos líneas:
+
+$$
+P(i)\longrightarrow P'(i)\longrightarrow D_{\mathrm{mod}}\longrightarrow P''(i)\longrightarrow C_{\mathrm{mod}},
+\qquad\qquad
+S(i)\longrightarrow\text{calce de duración}\longrightarrow\text{inmunización}.
+$$
+
+Como en los capítulos anteriores, primero va la matemática; las funciones de `tidyactuarial` entran después para reproducir y auditar los cálculos, y para explorar lo que a mano sería demasiado largo.
+
+::: {.callout-important title="Valor y sensibilidad" icon=false}
+El capítulo anterior respondía cuánto vale una corriente de pagos a una tasa dada. Este responde cuánto cambia ese valor cuando cambia la tasa. Dos portafolios pueden valer lo mismo hoy y reaccionar de manera muy distinta ante la misma subida de tasas. Por eso, para administrar activos que respaldan obligaciones, no basta conocer su valor: hay que conocer también su sensibilidad.
+:::
+
+
+## Perspectiva histórica
+
+La idea de resumir en un solo número cómo se reparten en el tiempo los pagos de un bono es de Frederick Macaulay. En 1938, en un estudio sobre los movimientos de las tasas de interés y de los rendimientos de los bonos en los Estados Unidos desde 1856, propuso medir el plazo de un bono con el promedio de los tiempos de pago, ponderados por el valor presente de cada flujo, en lugar de usar solo la fecha de vencimiento.[^macaulay-1938] Fíjese en el problema que resolvía: dos bonos con el mismo vencimiento pueden devolver su dinero a ritmos muy distintos, y el vencimiento no lo dice. Al año siguiente, John R. Hicks llegó por otro camino a una medida equivalente, que llamó *average period*.[^hicks-1939]
+
+La línea actuarial tiene otro origen. En 1952, el actuario británico Frank M. Redington formuló el principio de inmunización en un trabajo sobre los principios de valoración de las compañías de seguros de vida. Lo definió como la inversión de los activos de tal manera que el negocio existente quede inmune a un cambio general en la tasa de interés, y mostró que basta con que el valor presente de los activos iguale el de las obligaciones y que se cumplan ciertas condiciones sobre sus derivadas respecto de la tasa: entonces el excedente no cae ante cambios pequeños de la tasa.[^redington-1952] Más tarde, en 1971, Lawrence Fisher y Roman Weil estudiaron la relación entre la duración y el horizonte de inversión, y mostraron que igualar la duración con el horizonte protege el valor acumulado frente a ciertos movimientos de las tasas.[^fisher-weil-1971]
+
+Así pues, las dos líneas, la de los bonos y la de los seguros, llegan a la misma idea matemática, que es la de este capítulo: la derivada del valor respecto de la tasa.
+
+[^macaulay-1938]: F. R. Macaulay, *Some Theoretical Problems Suggested by the Movements of Interest Rates, Bond Yields and Stock Prices in the United States since 1856*, National Bureau of Economic Research, 1938.
+
+[^hicks-1939]: J. R. Hicks, *Value and Capital*, Oxford University Press, 1939.
+
+[^redington-1952]: F. M. Redington, «Review of the Principles of Life-Office Valuations», *Journal of the Institute of Actuaries*, vol. 78, n.º 3, 1952, pp. 286-340.
+
+[^fisher-weil-1971]: L. Fisher y R. L. Weil, «Coping with the Risk of Interest-Rate Fluctuations: Returns to Bondholders from Naive and Optimal Strategies», *Journal of Business*, vol. 44, n.º 4, 1971, pp. 408-431.
+
+
+## Notación y convenciones
+
+La unidad de tiempo es el año, salvo en la sección de bonos, donde también usaremos el periodo de cupón, como en el capítulo 6. Todas las tasas son efectivas: $i$ es una tasa efectiva por unidad de tiempo, $v=(1+i)^{-1}$ es el factor de descuento y $\delta=\ln(1+i)$ es la fuerza de interés, como en el capítulo 1. En los bonos, $j$ es el rendimiento efectivo por periodo de cupón, $y$ el rendimiento efectivo anual e $y^{(k)}=kj$ el nominal, con $1+y=(1+j)^k$.
+
+Para las medidas de sensibilidad usamos la notación del examen FM de la Society of Actuaries y de sus notas de estudio,[^soa-notacion] con los subíndices *mac* (Macaulay) y *mod* (modificada).
+
+| Símbolo | Significado | Símbolo | Significado |
+|---|---|---|---|
+| $CF_r$ | Flujo $r$ de una corriente | $t_r$ | Fecha del flujo $r$ |
+| $t_0$ | Fecha de valoración | $u_r=t_r-t_0$ | Tiempo que falta para el flujo $r$ |
+| $P(i)$ | Valor de los flujos pendientes a la tasa $i$ | $w_r$ | Peso de valor presente del flujo $r$ |
+| $D_{\mathrm{mac}}$ | Duración de Macaulay | $D_{\mathrm{mod}}$ | Duración modificada |
+| $C_{\mathrm{mac}}$ | Convexidad de Macaulay | $C_{\mathrm{mod}}$ | Convexidad modificada |
+| $D_{\mathrm{mac},j}$, $D_{\mathrm{mod},j}$, $C_{\mathrm{mod},j}$ | Medidas de un bono respecto de $j$, en periodos | $D_{\mathrm{mac},y}$, $D_{\mathrm{mod},y}$, $C_{\mathrm{mod},y}$ | Medidas de un bono respecto de $y$, en años |
+| $M_h$ | Valor de mercado de la posición $h$ | $w_h$ | Peso de la posición $h$ en un portafolio |
+| $VP_A$, $VP_L$ | Valor presente de los activos y de las obligaciones | $S(i)$ | Excedente $VP_A(i)-VP_L(i)$ |
+| $D_A$, $D_L$, $C_A$, $C_L$ | Duración y convexidad de los activos y de las obligaciones | $X_h$ | Valor presente invertido en el activo $h$ |
+| $i_0$ | Tasa de referencia | $\sigma^2$ | Dispersión de los tiempos de pago, $C_{\mathrm{mac}}-D_{\mathrm{mac}}^2$ |
+
+::: {.callout-note title="Convención del examen FM" icon=false}
+Cuando un enunciado dice "duración" sin más, se refiere a la duración de Macaulay, y cuando dice "convexidad" sin más, a la convexidad modificada. Seguiremos esa convención: $D_A$ y $D_L$ son duraciones de Macaulay, y $C_A$ y $C_L$, convexidades modificadas, todas calculadas con la misma tasa de valoración.
+:::
+
+Note que la letra $C$ sin subíndice sigue siendo el cupón de un bono, como en el capítulo 6; las convexidades llevan siempre un subíndice. Como $j$ es el rendimiento por periodo de cupón, para numerar los flujos de una corriente usamos $r$, y para numerar los activos de un portafolio, $h$. Y $L$ denota las obligaciones (del inglés *liabilities*), como en los argumentos de las funciones del paquete. Las definiciones se escriben con $:=$.
+
+Hay además un detalle de software que conviene tener presente desde ya. Las funciones de bonos de `tidyactuarial` reportan duraciones y convexidades en periodos de cupón y en años, y no todas responden a la misma tasa. Antes de usar una columna hay que saber respecto de qué tasa se derivó; lo veremos con cuidado en la sección de bonos.
+
+[^soa-notacion]: Society of Actuaries, *Notation and terminology used for Exam FM*, <https://www.soa.org/globalassets/assets/Files/Edu/2019/exam-fm-notation-terminology2.pdf>; y R. Alps, *Using Duration and Convexity to Approximate Change in Present Value*, nota de estudio FM-24-17, Society of Actuaries, 2017, <https://www.soa.org/Files/Edu/2017/fm-duration-convexity-present-value.pdf>.
+
+
+## Valor y sensibilidad de una corriente de pagos
+
+Empecemos por lo general. Sea $t_0$ la fecha de valoración y considere una corriente finita de flujos $CF_r$ en fechas $t_r$. En la fecha $t_0$ solo interesan los flujos pendientes, los de $t_r>t_0$, y a cada uno le falta un tiempo $u_r=t_r-t_0>0$. Con una tasa efectiva $i$ por unidad de tiempo y $v=(1+i)^{-1}$, el valor de esos flujos es
+
+$$
+P(i):=\sum_{r:\,t_r>t_0}CF_r\,v^{u_r},
+\qquad i>-1.
+$$
+
+La tasa, los tiempos y la fecha de valoración tienen que estar en la misma unidad de tiempo. Cuando $t_0=0$, que será el caso en casi todos los ejemplos, $u_r=t_r$; cuando haga falta recordar la fecha de valoración, escribiremos $P_{t_0}$.
+
+Toda la teoría de este capítulo descansa en derivar $P$ respecto de $i$, así que antes conviene asegurarnos de que podemos hacerlo. Para $i>-1$, cada término se escribe
+
+$$
+v^{u_r}=(1+i)^{-u_r}=\exp\left[-u_r\ln(1+i)\right]=e^{-\delta u_r},
+$$
+
+donde $\delta=\ln(1+i)$ es la fuerza de interés constante equivalente a $i$, la del capítulo 1. La expresión es una composición de funciones infinitamente derivables en $(-1,\infty)$. Como la corriente tiene un número finito de flujos, $P$ es una suma finita de funciones de clase $C^\infty$ y, por lo tanto, también es de clase $C^\infty$ en $(-1,\infty)$. Así, las derivadas con que definiremos la duración y la convexidad existen en todo el dominio financiero de la tasa; no es una hipótesis que haya que agregar después. La última forma, con $\delta$, la aprovecharemos dentro de poco.
+
+### La duración de Macaulay
+
+Antes de derivar, pensemos en lo que buscamos. Considere dos corrientes que valen lo mismo hoy: una paga todo dentro de un año y la otra dentro de diez. Si la tasa sube, la segunda pierde mucho más, porque su dinero está más lejos y se descuenta durante más tiempo. Así que la sensibilidad a la tasa tiene que ver con cuándo llega el dinero. Pero una corriente con muchos pagos no tiene una sola fecha, y la fecha del último pago no dice cuánto dinero llega antes. Lo natural es buscar un tiempo promedio, en el que cada pago pese según lo que vale hoy. Veamos que la derivada del valor conduce exactamente a ese promedio.
+
+Derivando término a término,
+
+$$
+P'(i)=-\sum_r u_r\,CF_r\,v^{u_r+1}.
+$$
+
+Si todos los flujos son positivos, $P(i)>0$ y $P'(i)<0$: el valor baja cuando sube la tasa, como ya sabíamos para los bonos. Ahora la pregunta natural es cuánto baja. Bien, para responderla conviene mirar la derivada de otra manera. Definamos los **pesos de valor presente**
+
+$$
+w_r(i):=\frac{CF_r\,v^{u_r}}{P(i)},
+$$
+
+que miden la fracción del valor total que aporta cada flujo. Por construcción suman uno, y si los flujos son positivos, todos son positivos. Con ellos, la derivada relativa se reorganiza así:
+
+$$
+\begin{aligned}
+-\frac{P'(i)}{P(i)}
+&= \frac{1}{P(i)}\sum_r u_r\,CF_r\,v^{u_r+1}
+&& \text{derivada de } P\\
+&= v\sum_r u_r\,\frac{CF_r\,v^{u_r}}{P(i)}
+&& \text{factorizando } v\\
+&= v\sum_r u_r\,w_r(i)
+&& \text{definición de } w_r.
+\end{aligned}
+$$
+
+La suma que apareció al final es un promedio de los tiempos de pago, ponderado por el valor presente de cada flujo. Es exactamente la medida que propuso Macaulay.
+
+::: {.callout-note title="Definición. Duración de Macaulay" icon=false}
+La **duración de Macaulay** de una corriente con valor $P(i)\neq0$, medida desde la fecha de valoración $t_0$, es
+
+$$
+D_{\mathrm{mac}}(i)
+:=
+\sum_r u_r\,w_r(i)
+=
+\frac{\sum_r u_r\,CF_r\,v^{u_r}}{P(i)}.
+$$
+:::
+
+Si todos los flujos son positivos, los pesos son positivos y suman uno, así que $D_{\mathrm{mac}}$ es una combinación convexa de los tiempos $u_r$. Por eso queda entre el menor y el mayor de ellos:
+
+$$
+\min_r u_r\leq D_{\mathrm{mac}}\leq\max_r u_r.
+$$
+
+### La duración modificada
+
+La cuenta anterior ya relacionó la duración de Macaulay con la sensibilidad del valor. A esa sensibilidad relativa se le da nombre propio.
+
+::: {.callout-note title="Definición. Duración modificada" icon=false}
+La **duración modificada** de una corriente con valor $P(i)\neq0$ es
+
+$$
+D_{\mathrm{mod}}(i):=-\frac{P'(i)}{P(i)}.
+$$
+:::
+
+::: {.callout-important title="Resultado. Duración modificada y duración de Macaulay" icon=false}
+Para toda corriente con valor $P(i)\neq0$,
+
+$$
+\boxed{
+D_{\mathrm{mod}}(i)=v\,D_{\mathrm{mac}}(i)=\frac{D_{\mathrm{mac}}(i)}{1+i}.
+}
+$$
+:::
+
+La demostración es la cuenta que acabamos de hacer. Las dos medidas, sin embargo, significan cosas distintas. La duración de Macaulay es un tiempo, el centro de gravedad de los pagos, y se mide en años. La duración modificada es una sensibilidad: el cambio relativo del valor por cada unidad de cambio en la tasa. Cuando $P(i)>0$, también se puede escribir $D_{\mathrm{mod}}(i)=-\dfrac{d}{di}\ln P(i)$.
+
+### La duración y la fuerza de interés
+
+¿Por qué aparece el factor $v$ entre las dos duraciones? Porque la tasa efectiva no es la manera más natural de medir el cambio del valor. Escribamos el valor como función de la fuerza de interés, que ya apareció al verificar la derivabilidad:
+
+$$
+\widetilde P(\delta):=\sum_r CF_r\,e^{-\delta u_r},
+\qquad
+\widetilde P\bigl(\ln(1+i)\bigr)=P(i).
+$$
+
+Derivando respecto de $\delta$, cada término solo baja el exponente $-u_r$:
+
+$$
+-\frac{\widetilde P'(\delta)}{\widetilde P(\delta)}
+=\frac{\sum_r u_r\,CF_r\,e^{-\delta u_r}}{\widetilde P(\delta)}
+=\sum_r u_r\,w_r
+=D_{\mathrm{mac}}.
+$$
+
+::: {.callout-important title="Resultado. La duración de Macaulay como sensibilidad" icon=false}
+Si $\delta=\ln(1+i)$ es la fuerza de interés equivalente a $i$, entonces
+
+$$
+\boxed{
+D_{\mathrm{mac}}=-\frac{d}{d\delta}\ln\widetilde P(\delta).
+}
+$$
+
+Es decir, la duración de Macaulay es la duración modificada respecto de la fuerza de interés.
+:::
+
+La demostración es la cuenta anterior. Es además consistente con el resultado de la sección previa: como $d\delta/di=1/(1+i)$, la regla de la cadena da $D_{\mathrm{mod}}=-\frac{d}{d\delta}\ln\widetilde P\cdot\frac{d\delta}{di}=D_{\mathrm{mac}}/(1+i)$. Así pues, la duración de Macaulay es a la vez un promedio de tiempos y una sensibilidad, y el factor $v$ solo traduce un cambio en $\delta$ a un cambio en $i$.[^alps-apendice]
+
+[^alps-apendice]: La caracterización con la fuerza de interés aparece en R. Alps, *Using Duration and Convexity to Approximate Change in Present Value*, nota de estudio FM-24-17, Society of Actuaries, 2017, apéndice C.
+
+### La aproximación de primer orden
+
+¿Para qué sirve la duración modificada? Para estimar el valor a una tasa nueva sin recalcularlo. Sea $i_0$ la tasa de referencia y $\Delta i$ un cambio de la tasa. Como $P$ es de clase $C^2$ en $(-1,\infty)$, el teorema de Taylor con residuo de Lagrange garantiza que existe un $\xi$ entre $i_0$ e $i_0+\Delta i$ tal que
+
+$$
+P(i_0+\Delta i)
+=
+P(i_0)+P'(i_0)\,\Delta i+\frac12\,P''(\xi)\,(\Delta i)^2.
+$$
+
+Si $\Delta i$ es pequeño, el último término es de segundo orden y lo podemos despreciar. Dividiendo por $P(i_0)$ y usando la definición de $D_{\mathrm{mod}}$, queda la aproximación de primer orden.
+
+::: {.callout-important title="Resultado. Aproximación por duración" icon=false}
+Si $\Delta P=P(i_0+\Delta i)-P(i_0)$ y la duración se calcula en $i_0$, para cambios pequeños de la tasa
+
+$$
+\boxed{
+\frac{\Delta P}{P(i_0)}\approx-D_{\mathrm{mod}}(i_0)\,\Delta i.
+}
+$$
+:::
+
+Es una aproximación local: reemplaza la curva del valor por su recta tangente en $i_0$. Traducida a algo palpable, dice que con una duración modificada de 5, una subida de un punto en la tasa, $\Delta i=0.01$, le quita al valor cerca de un $5\%$.
+
+### La convexidad
+
+La aproximación anterior reemplaza la curva del valor por su recta tangente. ¿Cuánto se equivoca? Eso depende de qué tan rápido cambia la pendiente cuando la tasa se aleja de $i_0$, es decir, de la segunda derivada. Para el comité de Paola la pregunta es concreta: si las tasas suben un punto, ¿la duración exagera la pérdida o se queda corta? La respuesta está en la curvatura del valor, y la medida que la resume es la convexidad. Derivando otra vez,
+
+$$
+P''(i)=\sum_r u_r(u_r+1)\,CF_r\,v^{u_r+2}.
+$$
+
+::: {.callout-note title="Definición. Convexidad modificada" icon=false}
+La **convexidad modificada** de una corriente con valor $P(i)\neq0$ es
+
+$$
+C_{\mathrm{mod}}(i):=\frac{P''(i)}{P(i)}.
+$$
+:::
+
+Con los pesos de valor presente, la convexidad se escribe de manera parecida a la duración:
+
+$$
+\begin{aligned}
+C_{\mathrm{mod}}(i)
+&= \frac{1}{P(i)}\sum_r u_r(u_r+1)\,CF_r\,v^{u_r+2}
+&& \text{segunda derivada}\\
+&= v^2\sum_r u_r(u_r+1)\,\frac{CF_r\,v^{u_r}}{P(i)}
+&& \text{factorizando } v^2\\
+&= v^2\sum_r u_r(u_r+1)\,w_r(i)
+&& \text{definición de } w_r.
+\end{aligned}
+$$
+
+Si todos los flujos son positivos, cada término de $P''$ es positivo y $P''(i)>0$. Así pues, para una corriente de flujos positivos, el valor es una función decreciente y convexa de la tasa, la misma forma que vimos en el capítulo 6 para la curva precio-rendimiento.
+
+Con la fuerza de interés aparece la versión de Macaulay. Derivando dos veces $\widetilde P(\delta)$, cada término baja dos veces el exponente, y queda un promedio de los cuadrados de los tiempos.
+
+::: {.callout-note title="Definición. Convexidad de Macaulay" icon=false}
+La **convexidad de Macaulay** de una corriente con valor $P(i)\neq0$ es
+
+$$
+C_{\mathrm{mac}}(i):=\sum_r u_r^2\,w_r(i)=\frac{\widetilde P''(\delta)}{\widetilde P(\delta)}.
+$$
+:::
+
+::: {.callout-important title="Resultado. Convexidad modificada y convexidad de Macaulay" icon=false}
+Para toda corriente con valor $P(i)\neq0$,
+
+$$
+\boxed{
+C_{\mathrm{mod}}(i)=v^2\left[C_{\mathrm{mac}}(i)+D_{\mathrm{mac}}(i)\right].
+}
+$$
+:::
+
+La demostración sale de separar $u_r(u_r+1)=u_r^2+u_r$ en la expresión con pesos: $C_{\mathrm{mod}}=v^2\left(\sum_r u_r^2w_r+\sum_r u_rw_r\right)=v^2\left(C_{\mathrm{mac}}+D_{\mathrm{mac}}\right)$, lo cual demuestra el resultado.
+
+Llevemos ahora el teorema de Taylor un orden más. Como $P$ es de clase $C^3$, el residuo pasa a ser $\frac16P'''(\xi)(\Delta i)^3$; si $\Delta i$ es pequeño lo despreciamos, dividimos por $P(i_0)$ y usamos las dos definiciones.
+
+::: {.callout-important title="Resultado. Aproximación por duración y convexidad" icon=false}
+Con la duración y la convexidad modificadas calculadas en $i_0$, para cambios pequeños de la tasa
+
+$$
+\boxed{
+\frac{\Delta P}{P(i_0)}
+\approx
+-D_{\mathrm{mod}}(i_0)\,\Delta i+\frac12\,C_{\mathrm{mod}}(i_0)\,(\Delta i)^2.
+}
+$$
+:::
+
+Observe el signo del término nuevo. Como $(\Delta i)^2\geq0$, una convexidad positiva corrige hacia arriba la aproximación lineal, suba o baje la tasa. Cuando la tasa sube, la aproximación por duración exagera la caída del valor; cuando baja, se queda corta en la subida. En la sección de bonos lo veremos con números.
+
+### La dispersión de los pagos
+
+La duración de Macaulay es un promedio de los tiempos de pago y la convexidad de Macaulay, un promedio de sus cuadrados. Si pensamos en los pesos $w_r$ como probabilidades, $D_{\mathrm{mac}}$ es la media de los tiempos de pago, $C_{\mathrm{mac}}$ su segundo momento y la combinación $C_{\mathrm{mac}}-D_{\mathrm{mac}}^2$, una varianza. Esa varianza mide qué tan dispersos están los pagos alrededor de su centro de gravedad, y resulta ser también la velocidad con que cambia la duración.
+
+::: {.callout-important title="Resultado. Dispersión de los pagos y monotonía de la duración" icon=false}
+Para una corriente de flujos positivos, sea
+
+$$
+\sigma^2(i):=C_{\mathrm{mac}}(i)-D_{\mathrm{mac}}(i)^2.
+$$
+
+Entonces
+
+$$
+\boxed{
+\sigma^2=\sum_r w_r\,\bigl(u_r-D_{\mathrm{mac}}\bigr)^2\geq0
+\qquad\text{y}\qquad
+\frac{dD_{\mathrm{mac}}}{d\delta}=-\sigma^2.
+}
+$$
+
+En particular, la duración de Macaulay es una función decreciente de la tasa, estrictamente si la corriente tiene pagos en más de una fecha.
+:::
+
+La demostración tiene cuatro pasos.
+
+**Paso 1.** $\sigma^2=\sum_r w_r\,(u_r-D_{\mathrm{mac}})^2\geq0$. Desarrollando el cuadrado y usando que los pesos suman uno,
+
+$$
+\sum_r w_r\,(u_r-D_{\mathrm{mac}})^2
+=\sum_r w_r\,u_r^2-2D_{\mathrm{mac}}\sum_r w_r\,u_r+D_{\mathrm{mac}}^2
+=C_{\mathrm{mac}}-D_{\mathrm{mac}}^2,
+$$
+
+que es una suma de términos no negativos.
+
+**Paso 2.** Cada peso cambia con la fuerza de interés a razón de $w_r\,(D_{\mathrm{mac}}-u_r)$. Escribamos los pesos con la fuerza de interés, $w_r=CF_r\,e^{-\delta u_r}/\widetilde P(\delta)$, y derivémoslos:
+
+$$
+\begin{aligned}
+\frac{dw_r}{d\delta}
+&= \frac{-u_r\,CF_r\,e^{-\delta u_r}}{\widetilde P(\delta)}
+-\frac{CF_r\,e^{-\delta u_r}\,\widetilde P'(\delta)}{\widetilde P(\delta)^2}
+&& \text{regla del cociente}\\
+&= w_r\left(-u_r-\frac{\widetilde P'(\delta)}{\widetilde P(\delta)}\right)
+&& \text{definición de } w_r\\
+&= w_r\,\bigl(D_{\mathrm{mac}}-u_r\bigr)
+&& \text{resultado de la fuerza de interés.}
+\end{aligned}
+$$
+
+**Paso 3.** $dD_{\mathrm{mac}}/d\delta=-\sigma^2$. Derivando la duración, que es $\sum_r u_r w_r$,
+
+$$
+\frac{dD_{\mathrm{mac}}}{d\delta}
+=\sum_r u_r\,\frac{dw_r}{d\delta}
+=D_{\mathrm{mac}}\sum_r u_r\,w_r-\sum_r u_r^2\,w_r
+=D_{\mathrm{mac}}^2-C_{\mathrm{mac}}
+=-\sigma^2.
+$$
+
+**Paso 4.** Como $\delta=\ln(1+i)$ es creciente en $i$, la regla de la cadena da $dD_{\mathrm{mac}}/di=-\sigma^2/(1+i)\leq0$. La igualdad $\sigma^2=0$ exige que todos los $u_r$ con peso positivo coincidan con $D_{\mathrm{mac}}$, es decir, un solo pago.
+
+Desde el punto de vista económico, el resultado es natural: cuando las tasas suben, los pagos lejanos pierden peso frente a los cercanos, y el centro de gravedad se corre hacia el presente. Además, la convexidad de Macaulay se separa en dos partes, $C_{\mathrm{mac}}=D_{\mathrm{mac}}^2+\sigma^2$: una que depende solo del centro de gravedad y otra que mide la dispersión alrededor de él. Esa separación será la clave de la tercera condición de Redington.
+
+::: {.callout-warning title="Advertencia. Corrientes con flujos de signos distintos" icon=false}
+Si la corriente combina ingresos y egresos, algunos pesos $w_r$ son negativos. Entonces la duración puede quedar por fuera del intervalo de los tiempos de pago, e incluso ser negativa, la convexidad también puede ser negativa y $\sigma^2$ deja de ser una varianza. Las medidas conservan su sentido como sensibilidades, pero dejan de ser promedios de tiempos. Y si $P(i)=0$, las medidas relativas, que dividen por $P(i)$, no están definidas.
+:::
+
+### Los pagos de un seguro educativo
+
+Veamos un primer ejemplo con una corriente que no es un bono. Suponga que la aseguradora de Paola vendió un grupo de seguros educativos y que, con ellos, se comprometió a pagar matrículas universitarias por COP 120, 160, 220 y 300 millones dentro de 1, 2, 4 y 6 años. La compañía valora esas obligaciones al $7\%$ efectivo anual. ¿Cuánto valen hoy y qué tan sensibles son a la tasa?
+
+Primero que todo, el valor presente, con $v=1/1.07$:
+
+$$
+P=120\,v+160\,v^{2}+220\,v^{4}+300\,v^{6}=619.6393
+$$
+
+millones. Los pesos de valor presente de los cuatro pagos son 0.1810, 0.2255, 0.2709 y 0.3226, así que la duración de Macaulay es
+
+$$
+D_{\mathrm{mac}}=1(0.1810)+2(0.2255)+4(0.2709)+6(0.3226)=3.6512\text{ años}.
+$$
+
+Observe que queda entre 1 y 6, como debe ser, y más cerca de 6 que de 1, porque el pago más grande es el último. La convexidad de Macaulay es $C_{\mathrm{mac}}=1^2(0.1810)+2^2(0.2255)+4^2(0.2709)+6^2(0.3226)=17.0309$, y de allí salen las demás medidas:
+
+$$
+D_{\mathrm{mod}}=\frac{3.6512}{1.07}=3.4123,
+\qquad
+C_{\mathrm{mod}}=\frac{17.0309+3.6512}{1.07^2}=18.0646,
+\qquad
+\sigma^2=17.0309-3.6512^2=3.6998.
+$$
+
+Traduzcamos a algo palpable. Si la tasa de valoración subiera un punto, al $8\%$, la aproximación por duración dice que el valor de estas obligaciones bajaría cerca de un $3.41\%$, unos COP $619.6393(0.034123)=21.14$ millones, claro está, como estimación de primer orden. Y la dispersión dice cuánto se mueve la propia duración: con $dD_{\mathrm{mac}}/di=-3.6998/1.07=-3.4578$, un punto más de tasa le quita a la duración unos $0.035$ años.
+
+Para estos cálculos, `tidyactuarial` ofrece dos funciones que trabajan con cualquier corriente de pagos.
+
+::: {.callout-note title="Función tidyactuarial: `duration_cash_flow()`" icon=false}
+`duration_cash_flow()` calcula la duración de Macaulay o la duración modificada de una corriente de pagos cualquiera, en una fecha de valoración dada.
+
+```r
+duration_cash_flow(
+  cf,
+  t,
+  rate,
+  valuation_time = 0,
+  duration = c("macaulay", "modified"),
+  output = c("value", "audit")
+)
+```
+
+La función `duration_cash_flow()` funciona mediante los siguientes argumentos:
+
+1. `cf` (obligatorio): vector con los montos de los flujos. Los vectores `cf` y `t` describen una sola corriente; la función no interpreta cada elemento como un escenario distinto.
+2. `t` (obligatorio): vector con las fechas de los flujos, en la misma unidad de tiempo de `rate`.
+3. `rate` (obligatorio): tasa efectiva por unidad de tiempo. Debe ser un número mayor que $-1$.
+4. `valuation_time` (opcional): fecha de valoración $t_0$. Por defecto, `0`.
+5. `duration` (opcional): `"macaulay"` para $D_{\mathrm{mac}}$ o `"modified"` para $D_{\mathrm{mod}}$.
+6. `output` (opcional): `"value"` devuelve solo la duración; `"audit"` devuelve una `tibble` con una fila por flujo y las columnas `time`, `remaining_time`, `cash_flow`, `discount_factor`, `present_value` y `duration_contribution`.
+
+Tenga en cuenta la convención de fechas: la función es *ex-cash-flow*, es decir, un flujo que cae exactamente en `valuation_time` se considera ya pagado y no entra en la corriente pendiente.
+:::
+
+::: {.callout-note title="Función tidyactuarial: `convexity_cash_flow()`" icon=false}
+`convexity_cash_flow()` calcula la convexidad modificada $C_{\mathrm{mod}}$ de una corriente de pagos cualquiera respecto de la tasa efectiva con que se valora.
+
+```r
+convexity_cash_flow(
+  cf,
+  t,
+  rate,
+  valuation_time = 0,
+  output = c("value", "audit")
+)
+```
+
+La función `convexity_cash_flow()` funciona mediante los siguientes argumentos:
+
+1. `cf` (obligatorio): vector con los montos de los flujos.
+2. `t` (obligatorio): vector con las fechas de los flujos, en la misma unidad de tiempo de `rate`.
+3. `rate` (obligatorio): tasa efectiva por unidad de tiempo, mayor que $-1$.
+4. `valuation_time` (opcional): fecha de valoración $t_0$. Por defecto, `0`.
+5. `output` (opcional): `"value"` devuelve solo la convexidad; `"audit"` devuelve una `tibble` con la contribución de cada flujo en la columna `convexity_contribution`.
+
+Sigue la misma convención *ex-cash-flow* de `duration_cash_flow()`. El paquete no tiene una función para $C_{\mathrm{mac}}$, pero no hace falta: el resultado anterior da $C_{\mathrm{mac}}=(1+i)^2C_{\mathrm{mod}}-D_{\mathrm{mac}}$.
+:::
+
+Hagamos primero las cuentas a mano en R, con una `tibble` que tiene una fila por pago, y después con las dos funciones.
+
+```{r}
+#| label: seguro-educativo
+
+seguro_educativo <- tibble::tibble(
+  tiempo = c(1, 2, 4, 6),                 # años
+  flujo = c(120, 160, 220, 300)           # millones de COP
+)
+tasa_educativo <- 0.07                    # tasa efectiva anual
+
+medidas_educativo <- seguro_educativo |>
+  dplyr::mutate(
+    vp = flujo * (1 + tasa_educativo)^(-tiempo),   # CF_r v^r
+    peso = vp / sum(vp)                            # w_r
+  ) |>
+  dplyr::summarise(
+    valor = sum(vp),
+    D_mac = sum(tiempo * peso),
+    C_mac = sum(tiempo^2 * peso),
+    D_mod = D_mac / (1 + tasa_educativo),
+    C_mod = (C_mac + D_mac) / (1 + tasa_educativo)^2,
+    dispersion = C_mac - D_mac^2
+  )
+
+D_mac_educativo <- duration_cash_flow(
+  cf = seguro_educativo$flujo,   # pagos de matrículas
+  t = seguro_educativo$tiempo,   # fechas, en años
+  rate = tasa_educativo,         # tasa efectiva anual
+  duration = "macaulay",         # duración de Macaulay
+  output = "value"               # solo el número
+)
+
+D_mod_educativo <- duration_cash_flow(
+  cf = seguro_educativo$flujo,
+  t = seguro_educativo$tiempo,
+  rate = tasa_educativo,
+  duration = "modified",         # duración modificada
+  output = "value"
+)
+
+C_mod_educativo <- convexity_cash_flow(
+  cf = seguro_educativo$flujo,   # pagos de matrículas
+  t = seguro_educativo$tiempo,   # fechas, en años
+  rate = tasa_educativo,         # tasa efectiva anual
+  output = "value"               # solo el número
+)
+```
+
+La pendiente de la duración se puede comprobar con el paquete, sin fórmulas: calculamos $D_{\mathrm{mac}}$ a fuerzas de interés un poco mayores y un poco menores, y tomamos la diferencia central.
+
+```{r}
+#| label: pendiente-duracion-educativo
+
+D_mac_en_delta <- \(fuerza) duration_cash_flow(
+  cf = seguro_educativo$flujo,
+  t = seguro_educativo$tiempo,
+  rate = exp(fuerza) - 1,        # tasa efectiva equivalente
+  duration = "macaulay",
+  output = "value"
+)
+
+delta_educativo <- log(1 + tasa_educativo)        # fuerza de interés
+paso <- 1e-5
+
+pendiente_numerica <- (
+  D_mac_en_delta(delta_educativo + paso) -
+    D_mac_en_delta(delta_educativo - paso)
+) / (2 * paso)
+```
+
+```{r}
+#| label: auditoria-seguro-educativo
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c(
+    "Duración de Macaulay",
+    "Duración modificada",
+    "Convexidad modificada",
+    "Convexidad de Macaulay",
+    "Pendiente dD_mac/d delta = -sigma^2"
+  ),
+  analitico = c(
+    medidas_educativo$D_mac,
+    medidas_educativo$D_mod,
+    medidas_educativo$C_mod,
+    medidas_educativo$C_mac,
+    -medidas_educativo$dispersion
+  ),
+  paquete = c(
+    D_mac_educativo,
+    D_mod_educativo,
+    C_mod_educativo,
+    (1 + tasa_educativo)^2 * C_mod_educativo - D_mac_educativo,
+    pendiente_numerica
+  ),
+  digits = 6,
+  titulo = "Auditoría de las sensibilidades del seguro educativo"
+)
+```
+
+En la última fila, la derivada numérica tiene un error de orden $10^{-10}$, invisible con seis decimales. Observe el balance: la fórmula exige derivar los pesos, y el paquete solo necesita evaluar la duración dos veces.
+
+Fíjese en una consecuencia de la convención de fechas. Un año después, justo después del primer pago, la duración no es $3.6512-1=2.6512$: al salir el pago de 120 millones cambian los pesos de los flujos que quedan, y el promedio se recalcula con ellos. El ejercicio 2 pide comprobar este efecto con el argumento `valuation_time`, y el ejercicio 16 sigue la duración a lo largo de todo el contrato.
+
+
+## Duración y convexidad de un bono
+
+Todo lo anterior vale para cualquier corriente de pagos, y un bono no es la excepción. Lo nuevo en un bono es la manera de escribir sus flujos y, sobre todo, la tasa con que se descuentan. Recordemos la notación del capítulo 6: un bono de valor nominal $F$, tasa cupón anual $c$, $k$ cupones por año, plazo de $n$ años y redención $R$ paga $N=nk$ cupones de $C=Fc/k$, y su precio en una fecha de cupón, al rendimiento $j$ por periodo, es
+
+$$
+P(j)=\sum_{r=1}^{N}CF_r\,v_j^{\,r}=C\,a_{\angl{N}\,j}+R\,v_j^{\,N},
+\qquad v_j=(1+j)^{-1},
+$$
+
+con $CF_r=C$ para $r<N$ y $CF_N=C+R$. Aquí la unidad de tiempo natural es el periodo de cupón, y la tasa natural, $j$. Ahora bien, el mercado habla de dos tasas más. En Colombia, los TES se cotizan con el rendimiento efectivo anual $y$, con $1+y=(1+j)^k$; en el mercado estadounidense y en los enunciados del examen FM, con el nominal $y^{(k)}=kj$. Así,
+
+$$
+j=(1+y)^{1/k}-1=\frac{y^{(k)}}{k}.
+$$
+
+La pregunta natural es si da lo mismo derivar respecto de $j$, de $y^{(k)}$ o de $y$. Bueno, para la duración es solo un cambio de escala, pero para la convexidad no.
+
+### La duración de un bono
+
+Aplicando la sección anterior con la tasa $j$ y el tiempo medido en periodos de cupón, la duración de Macaulay del bono, en periodos, es
+
+$$
+D_{\mathrm{mac},j}:=\frac{\sum_{r=1}^{N}r\,CF_r\,v_j^{\,r}}{P(j)},
+$$
+
+y en años, $D_{\mathrm{mac},y}=D_{\mathrm{mac},j}/k$. La duración modificada respecto de $j$ es $D_{\mathrm{mod},j}=D_{\mathrm{mac},j}/(1+j)$, también en periodos.
+
+Si en cambio perturbamos $y$, la regla de la cadena hace el trabajo. Derivando $j=(1+y)^{1/k}-1$,
+
+$$
+\frac{dj}{dy}=\frac1k\,(1+y)^{1/k-1}=\frac{1+j}{k(1+y)},
+$$
+
+y entonces
+
+$$
+\begin{aligned}
+D_{\mathrm{mod},y}
+&:= -\frac{1}{P}\,\frac{dP}{dy}
+&& \text{definición}\\
+&= -\frac{1}{P}\,\frac{dP}{dj}\,\frac{dj}{dy}
+&& \text{regla de la cadena}\\
+&= D_{\mathrm{mod},j}\,\frac{1+j}{k(1+y)}
+&& \text{definición de } D_{\mathrm{mod},j}\\
+&= \frac{D_{\mathrm{mac},j}}{k(1+y)}=\frac{D_{\mathrm{mac},y}}{1+y}
+&& \text{usando } D_{\mathrm{mod},j}=\tfrac{D_{\mathrm{mac},j}}{1+j}.
+\end{aligned}
+$$
+
+Es la misma relación de la sección anterior, ahora con el tiempo en años y la tasa efectiva anual. No hay sorpresa: una corriente de pagos no cambia porque cambiemos la unidad con que medimos el tiempo. Con la tasa nominal pasa algo parecido: como $j=y^{(k)}/k$, cada derivada respecto de $y^{(k)}$ trae un factor $1/k$, y la duración modificada respecto de $y^{(k)}$ es $D_{\mathrm{mod},j}/k$.
+
+::: {.callout-important title="Resultado. Duraciones de un bono" icon=false}
+Para un bono con $k$ cupones por año, valorado al rendimiento $j$ por periodo, equivalente al rendimiento efectivo anual $y$,
+
+$$
+\boxed{
+D_{\mathrm{mac},y}=\frac{D_{\mathrm{mac},j}}{k},
+\qquad
+D_{\mathrm{mod},j}=\frac{D_{\mathrm{mac},j}}{1+j},
+\qquad
+D_{\mathrm{mod},y}=\frac{D_{\mathrm{mac},y}}{1+y}.
+}
+$$
+:::
+
+::: {.callout-warning title="Advertencia. Cada sensibilidad con su propia tasa" icon=false}
+Una sensibilidad respecto de $j$ se combina con un cambio $\Delta j$, y una respecto de $y$, con un cambio $\Delta y$. Con cupones semestrales, $D_{\mathrm{mod},j}$ está en semestres y es casi el doble de $D_{\mathrm{mod},y}$, que está en años, así que usar $D_{\mathrm{mod},j}\,\Delta y$ duplica el error. Y si el cambio viene expresado en la tasa nominal, hay que traducirlo antes: una subida de 100 puntos básicos en $y^{(2)}$ es una subida de 50 puntos básicos en $j$, porque $\Delta j=\Delta y^{(k)}/k$.
+:::
+
+### La convexidad de un bono
+
+Respecto del rendimiento por periodo, la convexidad modificada del bono es $C_{\mathrm{mod},j}:=P''(j)/P(j)$, en periodos al cuadrado. Para pasarla a años es tentador dividir por $k^2$, y en efecto esa cantidad tiene sentido: es la convexidad respecto del rendimiento nominal $y^{(k)}=kj$. Como cada derivada respecto de $y^{(k)}$ trae un factor $1/k$,
+
+$$
+\frac{1}{P}\,\frac{d^2P}{d\bigl(y^{(k)}\bigr)^2}=\frac{C_{\mathrm{mod},j}}{k^2}.
+$$
+
+Sin embargo, $C_{\mathrm{mod},j}/k^2$ no es la convexidad respecto del rendimiento efectivo anual $y$. La razón es que $j$ es una función lineal de $y^{(k)}$, pero no de $y$: la segunda derivada de $j$ respecto de $y$ no es cero, y la regla de la cadena de segundo orden trae un término más. Calculemos esa segunda derivada:
+
+$$
+\frac{d^2j}{dy^2}
+=\frac1k\left(\frac1k-1\right)(1+y)^{1/k-2}
+=\frac{1-k}{k^2}\,\frac{1+j}{(1+y)^2}.
+$$
+
+La regla de la cadena de segundo orden dice que
+
+$$
+\frac{d^2P}{dy^2}
+=\frac{d^2P}{dj^2}\left(\frac{dj}{dy}\right)^2+\frac{dP}{dj}\,\frac{d^2j}{dy^2}.
+$$
+
+Dividiendo por $P$ y sustituyendo las dos derivadas de $j$, obtenemos
+
+$$
+\begin{aligned}
+C_{\mathrm{mod},y}
+&= C_{\mathrm{mod},j}\left(\frac{dj}{dy}\right)^2-D_{\mathrm{mod},j}\,\frac{d^2j}{dy^2}
+&& \text{dividiendo por } P\\
+&= C_{\mathrm{mod},j}\,\frac{(1+j)^2}{k^2(1+y)^2}+D_{\mathrm{mod},j}\,\frac{(k-1)(1+j)}{k^2(1+y)^2}
+&& \text{derivadas de } j\\
+&= \frac{(1+j)^2\,C_{\mathrm{mod},j}+(k-1)\,D_{\mathrm{mac},j}}{k^2(1+y)^2}
+&& \text{usando } D_{\mathrm{mod},j}\,(1+j)=D_{\mathrm{mac},j}.
+\end{aligned}
+$$
+
+::: {.callout-important title="Resultado. Convexidad respecto del rendimiento efectivo anual" icon=false}
+Para un bono con $k$ cupones por año,
+
+$$
+\boxed{
+C_{\mathrm{mod},y}
+:=\frac{1}{P}\,\frac{d^2P}{dy^2}
+=\frac{(1+j)^2\,C_{\mathrm{mod},j}+(k-1)\,D_{\mathrm{mac},j}}{k^2(1+y)^2}.
+}
+$$
+:::
+
+Observe el término $(k-1)D_{\mathrm{mac},j}$. Con cupones anuales, $k=1$, desaparece y $C_{\mathrm{mod},y}=C_{\mathrm{mod},j}$, como debe ser, porque entonces $j=y$.
+
+::: {.callout-warning title="Advertencia. Dos convexidades en años" icon=false}
+$C_{\mathrm{mod},j}/k^2$ y $C_{\mathrm{mod},y}$ se miden las dos en años al cuadrado, pero responden a tasas distintas: la primera, al rendimiento nominal $y^{(k)}$; la segunda, al rendimiento efectivo anual $y$. Solo $C_{\mathrm{mod},y}$ va en una aproximación de Taylor escrita con $\Delta y$, y solo $C_{\mathrm{mod},j}/k^2$ va en una escrita con $\Delta y^{(k)}$.
+:::
+
+### El bono base
+
+Veamos los números con el bono base del capítulo 6: valor nominal 1000, cupón del $8\%$ anual pagadero semestralmente, diez años, redención a la par y rendimiento del $9\%$ efectivo anual. Ya sabemos que $j=(1.09)^{1/2}-1=4.4031\%$, que hay $N=20$ cupones de 40 y que el precio es 947.1264.
+
+El cuadro siguiente desarrolla el cálculo flujo por flujo, y conviene leerlo columna por columna. La columna $CF_r\,v_j^{\,r}$ suma el precio. Dividiéndola por el precio salen los pesos $w_r$, que suman uno. La columna $r\,w_r$ suma la duración en semestres, y la columna $r(r+1)\,w_r$ suma la convexidad multiplicada por $(1+j)^2$.
+
+```{r}
+#| label: cuadro-bono-base
+
+valor_nominal_bono <- 1000          # F
+tasa_cupon_bono <- 0.08             # c
+plazo_bono <- 10                    # n, en años
+cupones_anio_bono <- 2              # k
+rendimiento_bono <- 0.09            # y, efectivo anual
+
+tasa_semestral_bono <- (1 + rendimiento_bono)^(1 / cupones_anio_bono) - 1
+
+cuadro_bono <- tibble::tibble(
+  r = seq_len(plazo_bono * cupones_anio_bono),     # semestre
+  flujo = valor_nominal_bono * tasa_cupon_bono / cupones_anio_bono
+) |>
+  dplyr::mutate(
+    flujo = flujo + (r == max(r)) * valor_nominal_bono,  # redención
+    descuento = (1 + tasa_semestral_bono)^(-r),          # v^r
+    vp = flujo * descuento,                              # CF_r v^r
+    peso = vp / sum(vp),                                 # w_r
+    r_peso = r * peso,                                   # r w_r
+    r2_peso = r * (r + 1) * peso                         # r(r+1) w_r
+  )
+```
+
+```{r}
+#| label: tabla-cuadro-bono-base
+#| echo: false
+#| results: asis
+
+cuadro_bono |>
+  dplyr::mutate(r = as.character(r)) |>
+  dplyr::bind_rows(
+    cuadro_bono |>
+      dplyr::summarise(
+        r = "Total",
+        dplyr::across(c(vp, peso, r_peso, r2_peso), sum)
+      )
+  ) |>
+  dplyr::mutate(
+    dplyr::across(
+      c(flujo, descuento, vp, peso, r_peso, r2_peso),
+      \(x) dplyr::if_else(is.na(x), "", sprintf("%.4f", x))
+    )
+  ) |>
+  dplyr::rename(
+    `$r$` = r,
+    `$CF_r$` = flujo,
+    `$v_j^{\\,r}$` = descuento,
+    `$CF_r\\,v_j^{\\,r}$` = vp,
+    `$w_r$` = peso,
+    `$r\\,w_r$` = r_peso,
+    `$r(r+1)\\,w_r$` = r2_peso
+  ) |>
+  tabla_resultado(
+    titulo = "Bono base: el cálculo flujo por flujo",
+    align = c("c", "r", "r", "r", "r", "r", "r"),
+    max_cols = 7
+  )
+```
+
+Con los totales del cuadro, la duración en semestres es
+
+$$
+D_{\mathrm{mac},j}=\sum_{r=1}^{20}r\,w_r=13.9529,
+$$
+
+es decir, $D_{\mathrm{mac},y}=13.9529/2=6.9764$ años. Aunque el bono vence en diez años, el centro de gravedad de sus pagos está a menos de siete, porque los cupones devuelven parte del dinero antes. Fíjese en la última fila del cuadro: el pago 20, con la redención, pesa $w_{20}=0.4638$ y aporta él solo $20(0.4638)=9.28$ de los 13.95 semestres de duración.
+
+Las duraciones modificadas son
+
+$$
+D_{\mathrm{mod},j}=\frac{13.9529}{1.044031}=13.3644\text{ semestres},
+\qquad
+D_{\mathrm{mod},y}=\frac{6.9764}{1.09}=6.4004\text{ años}.
+$$
+
+Para la convexidad, el total de la última columna es $(1+j)^2\,C_{\mathrm{mod},j}=255.8283$, así que $C_{\mathrm{mod},j}=234.7049$ y $C_{\mathrm{mod},j}/k^2=58.6762$, mientras que
+
+$$
+C_{\mathrm{mod},y}=\frac{(1.044031)^2(234.7049)+(2-1)(13.9529)}{2^2(1.09)^2}=56.7674.
+$$
+
+La diferencia entre 58.6762 y 56.7674 es de más del $3\%$: no es un asunto de redondeo, sino de qué tasa se está perturbando. Para estos cálculos, `tidyactuarial` ofrece dos funciones específicas para bonos.
+
+::: {.callout-note title="Función tidyactuarial: `bond_duration()`" icon=false}
+`bond_duration()` calcula el precio y las duraciones de un bono con cupones nivelados, valorado con un rendimiento único.
+
+```r
+bond_duration(
+  face,
+  c,
+  n,
+  k = 1L,
+  y_effective_per_period = NULL,
+  y = NULL,
+  y_type = "effective",
+  y_m = 1L,
+  R = NULL,
+  tol = 1e-10,
+  check = TRUE
+)
+```
+
+La función `bond_duration()` funciona mediante los siguientes argumentos:
+
+1. `face`, `c`, `n` y `k`: los mismos de `bond_price()`; `n` es el plazo en años y es necesario que $nk$ sea entero.
+2. `y_effective_per_period` (condicional): rendimiento efectivo por periodo de cupón, $j$. Si se suministra, se usa directamente.
+3. `y`, `y_type` y `y_m` (condicionales): el rendimiento anual y su convención, con las mismas reglas de `bond_price()`. Hay que suministrar este rendimiento o el anterior.
+4. `R` (opcional): valor de redención. Si se omite, se toma igual a `face`.
+5. `tol` y `check` (opcionales): tolerancia para comprobar que $nk$ es entero y validación de los argumentos.
+
+**Salida.** Una `tibble` de una fila con las columnas `price`, `macaulay_duration_periods` ($D_{\mathrm{mac},j}$), `macaulay_duration_years` ($D_{\mathrm{mac},y}$), `modified_duration_periods_j` ($D_{\mathrm{mod},j}$), `modified_duration_years_i` ($D_{\mathrm{mod},y}$), `yield_per_period`, `yield_effective_annual`, `k` y `n_periods`.
+
+La función supone cupones vencidos y regulares, valoración en una fecha de cupón y un solo rendimiento para todos los flujos. Cada llamada representa un bono; para recorrer varios rendimientos o varios bonos conviene armar el escenario con `tibble` y `purrr`, como en el capítulo 6.
+:::
+
+::: {.callout-note title="Función tidyactuarial: `bond_convexity()`" icon=false}
+`bond_convexity()` calcula la convexidad modificada de un bono con cupones nivelados, con las mismas convenciones de `bond_duration()`.
+
+```r
+bond_convexity(
+  face,
+  c,
+  n,
+  k = 1L,
+  y_effective_per_period = NULL,
+  y = NULL,
+  y_type = "effective",
+  y_m = 1L,
+  R = NULL,
+  tol = 1e-10,
+  check = TRUE
+)
+```
+
+La función `bond_convexity()` funciona mediante los mismos argumentos de `bond_duration()`.
+
+**Salida.** Una `tibble` de una fila con las columnas `price`, `discrete_convexity_periods` ($C_{\mathrm{mod},j}$), `discrete_convexity_years` ($C_{\mathrm{mod},j}/k^2$), `yield_per_period`, `yield_effective_annual`, `k` y `n_periods`.
+
+Tenga en cuenta que la columna `discrete_convexity_years` es $C_{\mathrm{mod},j}/k^2$, la convexidad respecto del rendimiento nominal, y no $C_{\mathrm{mod},y}$. Para obtener $C_{\mathrm{mod},y}$ hay que aplicar la regla de la cadena de esta sección, o calcular `convexity_cash_flow()` sobre los flujos del bono con los tiempos en años y la tasa efectiva anual.
+:::
+
+Calculemos las medidas del bono base con las dos funciones y juntémoslas en una sola `tibble`. La regla de la cadena para $C_{\mathrm{mod},y}$ queda como una columna más. Para auditarla por un camino independiente, tomamos los flujos del bono con `bond_cash_flows()`, del capítulo 6, y les aplicamos `convexity_cash_flow()` con los tiempos en años y el rendimiento efectivo anual.
+
+```{r}
+#| label: duracion-bono-base
+
+argumentos_bono <- list(
+  face = valor_nominal_bono,        # valor nominal
+  c = tasa_cupon_bono,              # tasa cupón anual
+  n = plazo_bono,                   # plazo, en años
+  k = cupones_anio_bono,            # cupones semestrales
+  y = rendimiento_bono              # rendimiento efectivo anual
+)
+
+medidas_bono <- dplyr::bind_cols(
+  do.call(bond_duration, argumentos_bono) |>
+    dplyr::select(price, yield_per_period, dplyr::contains("duration")),
+  do.call(bond_convexity, argumentos_bono) |>
+    dplyr::select(dplyr::contains("convexity"))
+) |>
+  dplyr::mutate(
+    C_mod_y = ((1 + yield_per_period)^2 * discrete_convexity_periods +
+      (cupones_anio_bono - 1) * macaulay_duration_periods) /
+      (cupones_anio_bono^2 * (1 + rendimiento_bono)^2)  # regla de la cadena
+  )
+
+C_mod_y_flujos <- bond_cash_flows(
+  face = valor_nominal_bono,
+  c = tasa_cupon_bono,
+  n = plazo_bono,
+  k = cupones_anio_bono
+) |>
+  dplyr::summarise(
+    C_mod_y = convexity_cash_flow(cf = cf, t = t, rate = rendimiento_bono)
+  ) |>
+  dplyr::pull(C_mod_y)
+```
+
+```{r}
+#| label: auditoria-bono-base
+#| echo: false
+#| results: asis
+
+totales_cuadro <- cuadro_bono |>
+  dplyr::summarise(
+    precio = sum(vp),
+    D_mac_j = sum(r_peso),
+    C_mod_j = sum(r2_peso) / (1 + tasa_semestral_bono)^2
+  )
+
+tabla_comparacion(
+  magnitud = c(
+    "Precio",
+    "Duración de Macaulay, en semestres",
+    "Duración de Macaulay, en años",
+    "Duración modificada respecto de j",
+    "Duración modificada respecto de y",
+    "Convexidad modificada respecto de j",
+    "Convexidad C_mod,j / k^2",
+    "Convexidad modificada respecto de y"
+  ),
+  analitico = c(
+    totales_cuadro$precio,
+    totales_cuadro$D_mac_j,
+    totales_cuadro$D_mac_j / cupones_anio_bono,
+    totales_cuadro$D_mac_j / (1 + tasa_semestral_bono),
+    totales_cuadro$D_mac_j / cupones_anio_bono / (1 + rendimiento_bono),
+    totales_cuadro$C_mod_j,
+    totales_cuadro$C_mod_j / cupones_anio_bono^2,
+    C_mod_y_flujos
+  ),
+  paquete = c(
+    medidas_bono$price,
+    medidas_bono$macaulay_duration_periods,
+    medidas_bono$macaulay_duration_years,
+    medidas_bono$modified_duration_periods_j,
+    medidas_bono$modified_duration_years_i,
+    medidas_bono$discrete_convexity_periods,
+    medidas_bono$discrete_convexity_years,
+    medidas_bono$C_mod_y
+  ),
+  digits = 6,
+  titulo = "Auditoría de la duración y la convexidad del bono base"
+)
+```
+
+La última fila es la más interesante: la fórmula de la regla de la cadena y `convexity_cash_flow()` llegan al mismo $C_{\mathrm{mod},y}$ por caminos completamente distintos, uno derivando respecto de $j$ y corrigiendo, el otro derivando directamente respecto de $y$. Observe el balance: a mano, el cuadro exige veinte filas y siete columnas; con el paquete son dos llamadas. Eso sí, hay que saber a qué tasa responde cada columna que devuelve la función.
+
+### Las aproximaciones del precio
+
+Si el rendimiento efectivo anual pasa de $y_0$ a $y_1=y_0+\Delta y$, las dos aproximaciones de la sección anterior, escritas con las medidas respecto de $y$, son
+
+$$
+P_1\approx P_0\left(1-D_{\mathrm{mod},y}\,\Delta y\right),
+\qquad
+P_1\approx P_0\left[1-D_{\mathrm{mod},y}\,\Delta y+\frac12\,C_{\mathrm{mod},y}\,(\Delta y)^2\right].
+$$
+
+Hay una tercera aproximación, que la nota de estudio de la SOA llama aproximación de Macaulay de primer orden, y que conserva la duración de Macaulay. Sale del resultado de la fuerza de interés: como $D_{\mathrm{mac}}=-d\ln P/d\delta$ y $d\delta=d\ln(1+y)$,
+
+$$
+\frac{d\ln P}{d\ln(1+y)}=-D_{\mathrm{mac},y}(y).
+$$
+
+Si suponemos que la duración se mantiene constante, igual a su valor $D_0$ en $y_0$, e integramos entre $y_0$ e $y_1$,
+
+$$
+\begin{aligned}
+\ln P_1-\ln P_0
+&= -\int_{y_0}^{y_1}D_{\mathrm{mac},y}(y)\,d\ln(1+y)
+&& \text{integrando}\\
+&\approx -D_0\left[\ln(1+y_1)-\ln(1+y_0)\right]
+&& \text{suponiendo } D_{\mathrm{mac},y}\approx D_0\\
+&= D_0\,\ln\frac{1+y_0}{1+y_1}
+&& \text{propiedades del logaritmo,}
+\end{aligned}
+$$
+
+de donde
+
+$$
+P_1\approx P_0\left(\frac{1+y_0}{1+y_1}\right)^{D_0}.
+$$
+
+No es una identidad, porque la duración sí cambia con el rendimiento, como acabamos de demostrar, y tampoco es la misma aproximación que la lineal con duración modificada. Para un bono cupón cero, cuya duración no depende del rendimiento porque $\sigma^2=0$, esta tercera aproximación es exacta; la lineal, en cambio, no lo es para ningún bono.
+
+Veamos qué tan buenas son las dos primeras con el bono base, para cambios de hasta dos puntos en el rendimiento. El precio exacto de cada escenario lo da `bond_price()`, que ya conocemos del capítulo 6.
+
+```{r}
+#| label: aproximaciones-bono-base
+
+precio_0 <- dplyr::pull(medidas_bono, price)                       # al 9 %
+D_mod_y_bono <- dplyr::pull(medidas_bono, modified_duration_years_i)
+C_mod_y_bono <- dplyr::pull(medidas_bono, C_mod_y)
+
+escenarios_tabla <- c(-0.02, -0.01, -0.005, 0.005, 0.01, 0.02)
+
+comparacion_precio <- tibble::tibble(
+  delta_y = sort(unique(c(
+    seq(-0.02, 0.02, by = 0.0025),            # malla para la gráfica
+    escenarios_tabla                          # cambios de la tabla
+  )))
+) |>
+  dplyr::mutate(
+    y_nuevo = rendimiento_bono + delta_y,
+    precio_exacto = purrr::map_dbl(
+      y_nuevo,
+      \(y_escenario) bond_price(
+        face = valor_nominal_bono,            # valor nominal
+        c = tasa_cupon_bono,                  # tasa cupón anual
+        n = plazo_bono,                       # plazo, en años
+        k = cupones_anio_bono,                # cupones semestrales
+        y = y_escenario                       # rendimiento efectivo anual
+      )
+    ),
+    precio_duracion = precio_0 * (1 - D_mod_y_bono * delta_y),
+    precio_duracion_convexidad = precio_0 *
+      (1 - D_mod_y_bono * delta_y + 0.5 * C_mod_y_bono * delta_y^2)
+  )
+```
+
+```{r}
+#| label: tabla-aproximaciones-bono-base
+#| echo: false
+#| results: asis
+
+comparacion_precio |>
+  dplyr::filter(delta_y %in% escenarios_tabla) |>
+  dplyr::transmute(
+    `Cambio de y, en puntos` = sprintf("%+.1f", 100 * delta_y),
+    `Precio exacto` = precio_exacto,
+    `Por duración` = precio_duracion,
+    `Por duración y convexidad` = precio_duracion_convexidad
+  ) |>
+  tabla_resultado(
+    titulo = "Bono base: precio exacto y aproximaciones",
+    digits = 2,
+    align = c("c", "r", "r", "r")
+  )
+```
+
+Con una subida de dos puntos, del $9\%$ al $11\%$, el precio exacto es 835.94; la aproximación por duración da 825.89, es decir, exagera la caída en 10.05, y con la corrección de convexidad el error baja a 0.70. Con una bajada de dos puntos pasa lo mismo al revés: la duración se queda corta en 11.53, y la convexidad reduce el error a 0.78. Como siempre, la gráfica da una idea mucho más clara de lo que está pasando aquí.
+
+```{r}
+#| label: grafico-aproximaciones-bono-base
+#| fig-cap: >-
+#|   Precio exacto del bono base y sus aproximaciones por duración y por
+#|   duración y convexidad, alrededor del rendimiento del 9 %.
+
+comparacion_precio |>
+  tidyr::pivot_longer(
+    cols = c(precio_exacto, precio_duracion, precio_duracion_convexidad),
+    names_to = "metodo",
+    values_to = "precio"
+  ) |>
+  dplyr::mutate(
+    metodo = dplyr::recode(
+      metodo,
+      precio_exacto = "Precio exacto",
+      precio_duracion = "Duración",
+      precio_duracion_convexidad = "Duración y convexidad"
+    ),
+    metodo = factor(                    # el precio exacto se dibuja primero
+      metodo,
+      levels = c("Precio exacto", "Duración", "Duración y convexidad")
+    )
+  ) |>
+  ggplot2::ggplot(
+    ggplot2::aes(x = y_nuevo, y = precio, colour = metodo, linetype = metodo)
+  ) +
+  ggplot2::geom_line(linewidth = 1.1) +
+  ggplot2::geom_vline(
+    xintercept = rendimiento_bono,
+    linetype = "dotted",
+    colour = colores_libro[["gris"]]
+  ) +
+  escala_color_libro(
+    values = colores_libro[c("azul", "rojo", "oro")],
+    breaks = c("Precio exacto", "Duración", "Duración y convexidad")
+  ) +
+  ggplot2::scale_linetype_manual(
+    values = c("solid", "dashed", "dotdash"),
+    breaks = c("Precio exacto", "Duración", "Duración y convexidad")
+  ) +
+  ggplot2::scale_x_continuous(
+    labels = scales::label_percent(accuracy = 0.1)
+  ) +
+  ggplot2::labs(
+    x = "Rendimiento efectivo anual",
+    y = "Precio",
+    colour = NULL,
+    linetype = NULL,
+    title = "La convexidad corrige la recta tangente"
+  )
+```
+
+Cerca del $9\%$ las tres curvas casi coinciden, y para movimientos pequeños la aproximación lineal basta. A medida que crece $|\Delta y|$, la curvatura de la función precio-rendimiento gana importancia, la recta tangente se separa del precio exacto y el término de convexidad corrige la mayor parte de esa separación. El problema 1 de la sección de problemas tipo FM mide estos errores con cuidado, con un rendimiento nominal.
+
+
+## Duración y convexidad de un portafolio
+
+Hasta aquí medimos la sensibilidad de una corriente o de un bono. Pero el comité no le preguntó a Paola por un bono: le preguntó por el portafolio de renta fija completo, que tiene TES de distintos plazos, bonos corporativos y otros títulos, cada uno con su propio rendimiento. ¿Hay que reunir todos los flujos de todos los títulos en una sola corriente y recalcular? Bien, no hace falta: basta combinar las medidas de cada título, siempre que todas respondan al mismo movimiento de tasas. Para ver por qué, primero hay que decir con precisión qué es un portafolio y qué movimiento de tasas estamos midiendo.
+
+::: {.callout-note title="Definición. Portafolio de renta fija" icon=false}
+Un **portafolio de renta fija** es una colección finita de **posiciones** $h=1,\ldots,m$. La posición $h$ consiste en $n_h>0$ unidades de un título con flujos fijos, cuyo precio por unidad, $P_h$, depende de su propio rendimiento $y_h$. El **valor de mercado** de la posición, el del portafolio y el **peso** de la posición son
+
+$$
+M_h:=n_h\,P_h(y_h),
+\qquad
+M:=\sum_{h=1}^{m}M_h,
+\qquad
+w_h:=\frac{M_h}{M},
+$$
+
+de modo que los pesos suman uno.
+:::
+
+Los títulos de un portafolio no tienen por qué tener el mismo rendimiento: un TES a dos años y un bono corporativo a ocho rinden distinto. Así que no podemos describir el portafolio con una sola tasa $i$, como hicimos con una corriente. Lo que sí podemos hacer es fijar un movimiento común de todos los rendimientos.
+
+::: {.callout-note title="Definición. Desplazamiento uniforme de los rendimientos" icon=false}
+Un **desplazamiento uniforme** de tamaño $q\in\mathbb R$ lleva el rendimiento de cada título de $y_h$ a $y_h+q$, con el mismo $q$ para todos. El valor de la posición $h$ y el del portafolio después del desplazamiento son
+
+$$
+V_h(q):=n_h\,P_h(y_h+q),
+\qquad
+V(q):=\sum_{h=1}^{m}V_h(q),
+$$
+
+de modo que $V_h(0)=M_h$ y $V(0)=M$. Las medidas de la posición frente a ese desplazamiento son
+
+$$
+D_h:=-\frac{V_h'(0)}{M_h},
+\qquad
+C_h:=\frac{V_h''(0)}{M_h}.
+$$
+:::
+
+Precisemos qué es $q$. No es una tasa sino un cambio de tasa, el mismo para todos los títulos: si $q=0.01$, todos los rendimientos suben un punto, sin importar dónde estaban. Como $V_h(q)=n_h\,P_h(y_h+q)$, derivar respecto de $q$ es derivar el precio del título respecto de su propio rendimiento, en $y_h$; el factor $n_h$ se cancela al dividir por $M_h$. Así, $D_h$ y $C_h$ son simplemente la duración y la convexidad modificadas del título, respecto de la tasa en que se mide $y_h$. Ahí está la condición importante: todos los rendimientos tienen que medirse con la misma convención, por ejemplo efectiva anual, para que el mismo $q$ tenga sentido para todos.
+
+Con estas definiciones, la duración del portafolio es
+
+$$
+\begin{aligned}
+D^{\mathrm{port}}_{\mathrm{mod}}
+&:= -\frac{V'(0)}{M}
+&& \text{definición}\\
+&= -\frac{1}{M}\sum_hV_h'(0)
+&& \text{derivando la suma}\\
+&= \sum_h\frac{M_h}{M}\left(-\frac{V_h'(0)}{M_h}\right)
+&& \text{multiplicando y dividiendo por } M_h\\
+&= \sum_hw_h\,D_h
+&& \text{definiciones de } w_h \text{ y } D_h.
+\end{aligned}
+$$
+
+De manera totalmente análoga, con $C_h=V_h''(0)/M_h$ se obtiene la convexidad del portafolio, y con el teorema de Taylor aplicado a $V$, su aproximación de segundo orden.
+
+::: {.callout-important title="Resultado. Duración y convexidad de un portafolio" icon=false}
+Si las medidas de todas las posiciones se calculan frente al mismo desplazamiento uniforme $q$ de los rendimientos,
+
+$$
+\boxed{
+D^{\mathrm{port}}_{\mathrm{mod}}=\sum_hw_h\,D_h,
+\qquad
+C^{\mathrm{port}}_{\mathrm{mod}}=\sum_hw_h\,C_h,
+\qquad
+\frac{V(q)-M}{M}\approx-D^{\mathrm{port}}_{\mathrm{mod}}\,q+\frac12\,C^{\mathrm{port}}_{\mathrm{mod}}\,q^2.
+}
+$$
+:::
+
+Note muy bien lo que exige el resultado. Los rendimientos iniciales de los títulos pueden ser distintos, pero las medidas de todas las posiciones tienen que estar calculadas frente al mismo desplazamiento $q$ y en la misma unidad de tiempo. Sumar una duración en semestres con otra en años, o una convexidad respecto de $j$ con otra respecto de $y$, produce un número que no mide nada.
+
+### El portafolio de la aseguradora
+
+Veamos el portafolio con el que Paola respalda las reservas de los seguros educativos. Tiene tres posiciones, todas hipotéticas, pero con medidas típicas de sus plazos:
+
+- A, TES de corto plazo, que vencen en unos tres años y dan liquidez para las matrículas más próximas;
+- B, bonos corporativos con calificación AAA de una empresa de servicios públicos, a unos seis años;
+- C, TES de largo plazo, a unos doce años, que respaldan los pagos más lejanos.
+
+La tesorería le entrega a Paola, para cada posición, el número de títulos de COP 100 millones de valor nominal, el precio por cada 100 de valor nominal y las medidas modificadas de cada título, calculadas con su rendimiento efectivo anual, es decir, frente al mismo desplazamiento uniforme:
+
+| Posición | Títulos | Precio | Duración modificada | Convexidad modificada |
+|---|---:|---:|---:|---:|
+| A: TES de corto plazo | 450 | 96.20 | 2.80 | 11.40 |
+| B: bonos corporativos AAA | 300 | 102.75 | 5.60 | 43.20 |
+| C: TES de largo plazo | 180 | 88.50 | 9.40 | 104.60 |
+
+Recordemos la pregunta del comité: si las tasas suben un punto, ¿cuánto pierde el portafolio? Primero que todo, los valores de mercado, en millones de COP, son $450(96.20)=43\,290$, $300(102.75)=30\,825$ y $180(88.50)=15\,930$, para un total de $M=90\,045$. Fíjese en que los pesos se calculan con esos valores de mercado, y no con el número de títulos ni con el valor nominal. Con ellos,
+
+$$
+\begin{aligned}
+D^{\mathrm{port}}_{\mathrm{mod}}
+&= \frac{43\,290(2.80)+30\,825(5.60)+15\,930(9.40)}{90\,045}=4.9261,\\
+C^{\mathrm{port}}_{\mathrm{mod}}
+&= \frac{43\,290(11.40)+30\,825(43.20)+15\,930(104.60)}{90\,045}=38.7742.
+\end{aligned}
+$$
+
+Con $q=0.01$, la aproximación de segundo orden da
+
+$$
+\frac{V(0.01)-M}{M}\approx-4.9261(0.01)+\frac12(38.7742)(0.01)^2=-0.0473227,
+$$
+
+es decir, una pérdida de unos COP $90\,045(0.0473227)=4\,261.17$ millones. Con la duración sola, la estimación sería de $4\,435.74$ millones: la convexidad le quita unos 175 millones a la pérdida estimada. Esa es la respuesta a la primera parte de la pregunta del comité, claro está, para un desplazamiento uniforme de los rendimientos.
+
+Curiosamente, la posición C, que pesa apenas el $17.69\%$ del portafolio, aporta $0.1769(104.60)=18.50$ de los 38.77 puntos de convexidad, casi la mitad. Un activo con poco peso de mercado puede contribuir mucho a una medida de riesgo si su sensibilidad individual es alta; por eso conviene distinguir entre el peso económico de una posición y su contribución al riesgo.
+
+`tidyactuarial` hace esta agregación con dos funciones de estilo `summarise()`: cada fila de entrada es una posición y cada fila de salida, un portafolio.
+
+::: {.callout-note title="Función tidyactuarial: `portfolio_duration()`" icon=false}
+`portfolio_duration()` calcula la duración de uno o varios portafolios como promedio de las duraciones individuales, ponderado por el valor de mercado.
+
+```r
+portfolio_duration(
+  .data = NULL,
+  portfolio_id = NULL,
+  P = NULL,
+  D = NULL,
+  col_portfolio = "portfolio_id",
+  col_P = "P",
+  col_D = "D",
+  .out = "D_P",
+  .out_value = "P_total",
+  .out_n = "n_positions",
+  .na = c("propagate", "error", "drop"),
+  ...
+)
+```
+
+La función `portfolio_duration()` funciona mediante los siguientes argumentos:
+
+1. `.data` (opcional): una `tibble` con una fila por posición. Si se omite, hay que dar los vectores `P` y `D`.
+2. `portfolio_id`, `P` y `D` (condicionales): identificador del portafolio, valores de mercado y duraciones, cuando se trabaja con vectores en lugar de `.data`.
+3. `col_portfolio` (opcional): columna que identifica cada portafolio. Con `NULL`, todas las filas forman un solo portafolio.
+4. `col_P` y `col_D` (opcionales): columnas con los valores de mercado y con las duraciones.
+5. `.out`, `.out_value` y `.out_n` (opcionales): nombres de las columnas de salida.
+6. `.na` (opcional): qué hacer con valores faltantes: propagarlos, detenerse con un error o descartar la posición.
+
+**Salida.** Una `tibble` con una fila por portafolio y las columnas `D_P` (la duración agregada), `P_total` (el valor total) y `n_positions` (el número de posiciones).
+
+Tenga en cuenta que la función no calcula las duraciones individuales: hay que dárselas ya calculadas y expresadas frente al mismo desplazamiento de tasas.
+:::
+
+::: {.callout-note title="Función tidyactuarial: `portfolio_convexity()`" icon=false}
+`portfolio_convexity()` agrega las convexidades individuales, ponderadas por el valor de mercado.
+
+```r
+portfolio_convexity(
+  .data = NULL,
+  portfolio_id = NULL,
+  P = NULL,
+  C = NULL,
+  col_portfolio = "portfolio_id",
+  col_P = "P",
+  col_C = "C",
+  .out = "C_P",
+  .out_value = "P_total",
+  .out_n = "n_positions",
+  .na = c("propagate", "error", "drop"),
+  ...
+)
+```
+
+La función `portfolio_convexity()` funciona mediante los mismos argumentos de `portfolio_duration()`, con `C` y `col_C` en lugar de `D` y `col_D`.
+
+**Salida.** Una `tibble` con una fila por portafolio y las columnas `C_P` (la convexidad agregada), `P_total` y `n_positions`. Como la función no sabe respecto de qué tasa se calculó cada convexidad, todas tienen que estar en la misma base.
+:::
+
+Esta separación es una decisión de diseño del paquete, y conviene entenderla. Las funciones de portafolio no recalculan la sensibilidad de cada activo; esa sensibilidad se obtiene antes, con `duration_cash_flow()` y `convexity_cash_flow()` para corrientes generales, con las funciones de bonos o con cualquier otro procedimiento compatible. Así quedan separadas las dos etapas del análisis: primero la sensibilidad de cada posición y después su agregación. A cambio, en un mismo portafolio se pueden combinar instrumentos de naturaleza distinta, siempre que sus medidas respondan al mismo movimiento de tasas.
+
+```{r}
+#| label: portafolio-tres-posiciones
+
+portafolio <- tibble::tibble(
+  posicion = c("A", "B", "C"),
+  titulos = c(450, 300, 180),               # número de títulos
+  precio = c(96.20, 102.75, 88.50),         # por 100 de nominal
+  D = c(2.80, 5.60, 9.40),                  # duración modificada
+  C = c(11.40, 43.20, 104.60)               # convexidad modificada
+) |>
+  dplyr::mutate(P = titulos * precio)       # valor de mercado
+
+D_portafolio <- portafolio |>
+  portfolio_duration(
+    col_P = "P",                # valor de mercado de cada posición
+    col_D = "D",                # duración de cada posición
+    col_portfolio = NULL        # todas las filas, un solo portafolio
+  )
+
+C_portafolio <- portafolio |>
+  portfolio_convexity(
+    col_P = "P",
+    col_C = "C",                # convexidad de cada posición
+    col_portfolio = NULL
+  )
+
+perdida_un_punto <- D_portafolio |>
+  dplyr::bind_cols(dplyr::select(C_portafolio, C_P)) |>
+  dplyr::mutate(
+    q = 0.01,                                   # suben un punto
+    cambio_relativo = -D_P * q + 0.5 * C_P * q^2,
+    perdida = -P_total * cambio_relativo        # millones de COP
+  )
+```
+
+```{r}
+#| label: auditoria-portafolio
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c(
+    "Duración modificada del portafolio",
+    "Convexidad modificada del portafolio",
+    "Pérdida estimada con q = 0.01 (millones de COP)"
+  ),
+  analitico = c(
+    sum(portafolio$P * portafolio$D) / sum(portafolio$P),
+    sum(portafolio$P * portafolio$C) / sum(portafolio$P),
+    sum(portafolio$P * (portafolio$D * 0.01 - 0.5 * portafolio$C * 0.01^2))
+  ),
+  paquete = c(D_portafolio$D_P, C_portafolio$C_P, perdida_un_punto$perdida),
+  digits = 6,
+  titulo = "Auditoría de las sensibilidades del portafolio"
+)
+```
+
+La última fila muestra otra consecuencia del resultado: la pérdida del portafolio es la suma de las pérdidas aproximadas de cada posición.
+
+::: {.callout-note title="En Colombia: la duración modificada en el riesgo de mercado" icon=false}
+La Superintendencia Financiera usa esta misma idea para medir el riesgo de mercado. La Circular Externa 051 de 2007 incorporó a la Circular Básica Contable y Financiera el capítulo XXI, sobre el Sistema de Administración de Riesgo de Mercado. En el modelo estándar de su anexo 1, las entidades debían calcular la duración modificada de cada una de sus posiciones en títulos de renta fija y estimar su sensibilidad con esa duración y con un cambio supuesto en la tasa de interés, agrupando las posiciones en bandas y zonas de plazo.[^sfc-051] Es la aproximación por duración de este capítulo, aplicada posición por posición. Para las aseguradoras, la misma circular remitía a un anexo distinto.
+:::
+
+[^sfc-051]: Superintendencia Financiera de Colombia, Circular Externa 051 de 2007, que adicionó el capítulo XXI de la Circular Básica Contable y Financiera, anexo 1, numeral 2.1.2.1.1, «Cálculo de la duración modificada». Compilación en <https://normativa.colpensiones.gov.co/colpens/docs/circular_superfinanciera_0051_2007.htm>.
+
+
+## Riesgo de precio, riesgo de reinversión e inmunización
+
+Volvamos al balance de la aseguradora. Suponga que la compañía tiene que pagar una obligación dentro de $H$ años y que, para respaldarla, compra hoy bonos. Cuando la tasa cambia después de la compra aparecen dos efectos, y van en direcciones opuestas.
+
+El primero es el **riesgo de precio**. Si la tasa sube, los bonos que todavía no han vencido en la fecha $H$ valen menos, y la compañía tendría que venderlos más baratos para pagar la obligación. El segundo es el **riesgo de reinversión**. Los cupones que se cobran antes de $H$ hay que reinvertirlos, y si la tasa baja, rinden menos de lo previsto. Una subida de tasas perjudica por el primer lado y ayuda por el segundo; una bajada, al revés. Son los dos efectos con que, en el capítulo 6, descompusimos la diferencia entre el rendimiento realizado y el de compra. La pregunta natural es si existe un horizonte en el que los dos se compensen. Bien, existe, y es la duración.
+
+Para verlo, supongamos que todos los flujos se valoran y se reinvierten a una misma tasa plana $i$. El valor de la corriente en el horizonte $H$ es
+
+$$
+W_H(i):=\sum_rCF_r\,(1+i)^{H-t_r}.
+$$
+
+Si $t_r\leq H$, el flujo ya se cobró y se reinvierte hasta $H$; si $t_r>H$, el exponente es negativo y el término es el valor en $H$ de un flujo que todavía no llega. Así, todos los términos quedan en una misma fecha focal, como en el capítulo 2. Es la riqueza $W_H$ del capítulo 6, en el caso en que la tasa de reinversión y la tasa con que se vende el bono en $H$ son la misma $i$. Factorizando $(1+i)^H$, queda $W_H(i)=(1+i)^H\,P(i)$, y derivando su logaritmo,
+
+$$
+\begin{aligned}
+\frac{W_H'(i)}{W_H(i)}
+&= \frac{d}{di}\left[H\ln(1+i)+\ln P(i)\right]
+&& \text{logaritmo de } W_H\\
+&= \frac{H}{1+i}+\frac{P'(i)}{P(i)}
+&& \text{derivando}\\
+&= \frac{H-D_{\mathrm{mac}}(i)}{1+i}
+&& \text{usando } \tfrac{P'(i)}{P(i)}=-v\,D_{\mathrm{mac}}(i).
+\end{aligned}
+$$
+
+::: {.callout-important title="Resultado. El horizonte igual a la duración" icon=false}
+Si todos los flujos de una corriente positiva se valoran y se reinvierten a una misma tasa plana, y el horizonte es $H=D_{\mathrm{mac}}(i_0)$, entonces
+
+$$
+\boxed{
+W_H'(i_0)=0.
+}
+$$
+:::
+
+Este es el resultado que buscábamos. Si $H<D_{\mathrm{mac}}$, la derivada es negativa: una subida de tasas baja el valor en el horizonte, porque domina el efecto de precio. Si $H>D_{\mathrm{mac}}$, la derivada es positiva y domina el efecto de reinversión. En $H=D_{\mathrm{mac}}$, los dos efectos se compensan en primer orden. Eso sí, la palabra «domina» se refiere al comportamiento local dentro de este modelo, y no a cualquier movimiento posible de las tasas. Este es el origen económico de la inmunización por duración.
+
+Veamos esto con el bono del capítulo 6 que el inversionista compró por USD 925: valor nominal 1000, cupón anual del $5\%$, diez años, rendimiento de compra $j=6.0200\%$. Su duración de Macaulay a ese rendimiento es de $8.0208$ años. Suponga que, justo después de la compra, la tasa del mercado salta al $4\%$ o al $8\%$ y se queda allí, y que el inversionista reinvierte los cupones y vende el bono en el horizonte $H$ a esa nueva tasa. Su rendimiento realizado es $(W_H/925)^{1/H}-1$.
+
+```{r}
+#| label: horizonte-duracion
+
+precio_compra_925 <- 925
+rendimiento_925 <- bond_ytm(
+  P = precio_compra_925, face = 1000, c = 0.05, n = 10, k = 1
+)$i_period                                       # j = 6.02 %
+flujos_925 <- c(rep(50, 9), 1050)                # cupones y redención
+
+D_mac_925 <- duration_cash_flow(
+  cf = flujos_925,
+  t = 1:10,                                      # años
+  rate = rendimiento_925,
+  duration = "macaulay",
+  output = "value"
+)
+
+horizontes <- tidyr::expand_grid(
+  H = c(4, D_mac_925, 10),                       # horizonte, en años
+  tasa = c(0.04, rendimiento_925, 0.08)          # tasa después del salto
+) |>
+  dplyr::mutate(
+    precio_a_tasa = purrr::map_dbl(
+      tasa,
+      \(i) pv_flow(cf = flujos_925, t = 1:10, i = i)   # P(i)
+    ),
+    riqueza = (1 + tasa)^H * precio_a_tasa,             # W_H(i)
+    realizado = (riqueza / precio_compra_925)^(1 / H) - 1
+  )
+```
+
+```{r}
+#| label: tabla-horizonte-duracion
+#| echo: false
+#| results: asis
+
+horizontes |>
+  dplyr::transmute(
+    H = sprintf("%.4f", H),
+    tasa = sprintf("%.2f %%", 100 * tasa),
+    realizado = 100 * realizado
+  ) |>
+  tidyr::pivot_wider(names_from = tasa, values_from = realizado) |>
+  dplyr::rename(`Horizonte, en años` = H) |>
+  tabla_resultado(
+    titulo = "Rendimiento realizado, en %, según el horizonte y la tasa",
+    digits = 4,
+    align = c("c", "r", "r", "r")
+  )
+```
+
+Con el horizonte de cuatro años, una subida de tasas le cuesta caro: el rendimiento realizado cae al $4.11\%$, porque el bono se vende barato y apenas hubo tiempo de reinvertir. Con el horizonte de diez años pasa lo contrario: la bajada de tasas lo perjudica, porque todos los cupones se reinvierten al $4\%$. Pero con el horizonte igual a la duración, $8.0208$ años, el rendimiento realizado es al menos el $6.02\%$ de compra en los tres escenarios: los dos efectos se compensan, y lo que sobra es de segundo orden.
+
+Para una obligación única de monto $L$ en el horizonte $H$, el valor presente es $VP_L=L\,v^{H}$ y la duración es $D_L=H$, porque una corriente de un solo pago tiene toda su masa en esa fecha. Así pues, una cartera de activos con
+
+$$
+VP_A=VP_L
+\qquad\text{y}\qquad
+D_A=D_L
+$$
+
+iguala tanto el valor de la obligación como su sensibilidad de primer orden. Recuerde que, como en el examen FM, $D_A$ y $D_L$ son duraciones de Macaulay; cuando activos y obligaciones se valoran con la misma tasa, igualarlas equivale a igualar las duraciones modificadas, porque las dos se multiplican por el mismo factor $v$. Conviene escribir todo esto en términos del **excedente**
+
+$$
+S(i):=VP_A(i)-VP_L(i),
+$$
+
+que será el objeto central del resto del capítulo. La primera condición dice que $S(i_0)=0$; la segunda, como veremos al estudiar las condiciones de Redington, que $S'(i_0)=0$.
+
+### El calce exacto de flujos
+
+Antes de seguir con las derivadas, conviene mencionar la estrategia más directa de todas: comprar activos que paguen exactamente lo mismo que las obligaciones, en las mismas fechas,
+
+$$
+CF_A(t)=CF_L(t)
+\qquad\text{para cada fecha } t.
+$$
+
+Se conoce como **calce exacto de flujos** (*cash-flow matching* o *dedication*). Si los activos reproducen pago a pago las obligaciones, el excedente es cero a cualquier tasa, y no hace falta ninguna medida de sensibilidad. En la práctica casi nunca se puede: rara vez hay en el mercado títulos que paguen justo lo que la aseguradora debe, en las fechas en que lo debe, y armarlos a la medida suele salir caro. La inmunización renuncia a esa coincidencia fecha por fecha y se conforma con igualar el valor y la sensibilidad.
+
+Ahora bien, el calce exacto y el calce por duración no son equivalentes. El primero exige igualdad de pagos en cada fecha; el segundo, solo $VP_A=VP_L$ y $D_A=D_L$ en la tasa de referencia.
+
+
+## Los supuestos del modelo clásico
+
+Antes de formular las condiciones de inmunización conviene precisar qué movimiento de tasas estamos modelando. Hasta aquí, la teoría usa una única tasa efectiva $i$ para valorar todos los flujos,
+
+$$
+P(i)=\sum_tCF_t\,v^{t}.
+$$
+
+En el modelo clásico de este capítulo, activos y obligaciones se valoran con la misma tasa, los flujos contractuales son fijos y un cambio en las condiciones del mercado se representa como un cambio de esa tasa común. Las aproximaciones de Redington, que son locales, requieren además que los cambios sean pequeños alrededor de la tasa de referencia y, con el paso del tiempo, que la cartera se revise y se rebalancee.
+
+### Curva plana y desplazamiento paralelo
+
+Hay dos ideas que se confunden con facilidad. Una **curva plana** describe el nivel de las tasas en una fecha: todas las tasas son iguales, sin importar el plazo, $s_1=s_2=\cdots=s_n=i$. Un **desplazamiento paralelo**, en cambio, describe cómo cambia una curva. Si la estructura inicial de tasas spot es $s_1,s_2,\ldots,s_n$, un desplazamiento paralelo la lleva a
+
+$$
+s_t^{\text{nueva}}=s_t+\Delta s
+\qquad\text{para todos los plazos } t.
+$$
+
+Veamos un ejemplo con Paola, porque la distinción es importante. Suponga que, en lugar de valorar las obligaciones del seguro educativo con una sola tasa del $7\%$, Paola usa la curva de los TES del día: para cada plazo, la tasa spot $s_t$, efectiva anual, de un título que pagara un solo flujo en esa fecha. Los números son hipotéticos, pero tienen la forma usual de la curva colombiana, creciente con el plazo. Una semana después, el comité le pide comparar dos escenarios. En el escenario A, toda la curva sube 50 puntos básicos. En el escenario B, después de una subida inesperada de la tasa de política monetaria, las tasas cortas suben mucho más que las largas.
+
+| Plazo, en años | Curva inicial | Escenario A | $\Delta s_t$ en A | Escenario B | $\Delta s_t$ en B |
+|:---:|---:|---:|---:|---:|---:|
+| 1 | 9.20 % | 9.70 % | 0.50 | 10.00 % | 0.80 |
+| 2 | 9.60 % | 10.10 % | 0.50 | 10.20 % | 0.60 |
+| 4 | 10.30 % | 10.80 % | 0.50 | 10.50 % | 0.20 |
+| 6 | 10.80 % | 11.30 % | 0.50 | 10.90 % | 0.10 |
+
+El escenario A es un desplazamiento paralelo, aunque la curva inicial no es plana: los cuatro cambios son iguales. El B no lo es: los cambios dependen del plazo y la curva se aplana. Con la curva, el valor de las obligaciones es
+
+$$
+P=\sum_tCF_t\,(1+s_t)^{-t},
+$$
+
+una función de cuatro tasas y no de una. Calculemos el valor en los tres casos y comparémoslo con lo que diría la duración.
+
+```{r}
+#| label: curva-tes-escenarios
+
+curva_tes <- seguro_educativo |>
+  dplyr::mutate(
+    s_inicial = c(0.092, 0.096, 0.103, 0.108),     # curva spot inicial
+    s_paralelo = s_inicial + 0.005,                # escenario A
+    s_aplanamiento = c(0.100, 0.102, 0.105, 0.109) # escenario B
+  )
+
+valores_curva <- curva_tes |>
+  dplyr::summarise(
+    dplyr::across(
+      dplyr::starts_with("s_"),
+      \(s) pv_flow(cf = flujo, t = tiempo, i = s)   # una tasa por pago
+    )
+  )
+
+sensibilidad_curva <- curva_tes |>
+  dplyr::summarise(
+    sensibilidad = sum(tiempo * flujo * (1 + s_inicial)^(-tiempo - 1)) /
+      sum(flujo * (1 + s_inicial)^(-tiempo))       # -P'(Delta s) / P
+  ) |>
+  dplyr::pull(sensibilidad)
+
+tir_obligaciones <- irr_flow(
+  cf = c(-valores_curva$s_inicial, curva_tes$flujo),  # iguala el valor
+  t = c(0, curva_tes$tiempo)
+)$irr
+
+D_mod_tir <- duration_cash_flow(
+  cf = curva_tes$flujo,
+  t = curva_tes$tiempo,
+  rate = tir_obligaciones,                          # un único rendimiento
+  duration = "modified",
+  output = "value"
+)
+```
+
+```{r}
+#| label: tabla-curva-tes-escenarios
+#| echo: false
+#| results: asis
+
+tibble::tibble(
+  Escenario = c("Curva inicial", "A: paralelo +50 pb", "B: aplanamiento"),
+  Valor = c(
+    valores_curva$s_inicial,
+    valores_curva$s_paralelo,
+    valores_curva$s_aplanamiento
+  )
+) |>
+  dplyr::mutate(`Cambio, en %` = 100 * (Valor / Valor[1] - 1)) |>
+  tabla_resultado(
+    titulo = "Obligaciones del seguro educativo con la curva de los TES",
+    digits = 4,
+    align = c("l", "r", "r")
+  )
+```
+
+En el escenario A, el valor cae un $1.5698\%$. ¿Qué habría predicho la duración? Hay dos maneras de responder, y no dan lo mismo.
+
+La primera es la del modelo clásico. Paola resume la curva en un solo rendimiento, la tasa interna de retorno que reproduce el valor de hoy, $10.3944\%$; con ella, la duración modificada es $3.2027$, y una subida de 50 puntos básicos de ese rendimiento predice una caída del $3.2027(0.005)=1.6014\%$.
+
+La segunda es derivar el valor respecto del desplazamiento paralelo de la curva. Si todas las tasas spot suben $\Delta s$,
+
+$$
+-\frac{1}{P}\,\frac{dP}{d\Delta s}\Bigr|_{\Delta s=0}
+=\frac{\sum_t t\,CF_t\,(1+s_t)^{-t-1}}{P}
+=3.1790,
+$$
+
+que predice una caída del $1.5895\%$, más cerca de la verdadera; la diferencia que queda es de segundo orden. Las dos sensibilidades se parecen, pero no son la misma: la primera descuenta todos los pagos con una tasa común, y la segunda, cada pago con la tasa de su plazo.
+
+En el escenario B, el valor cae solo un $0.7572\%$, menos de la mitad, aunque las tasas cortas subieron 80 puntos básicos. Ningún número calculado antes del cambio lo predice: depende de cuánto subió cada tasa y de cuánto pesa cada pago. A posteriori se puede decir que la tasa interna de retorno subió $23.79$ puntos básicos, pero para saberlo hubo que valorar las obligaciones con la curva nueva.
+
+::: {.callout-important title="Alcance de la duración clásica" icon=false}
+En este capítulo, la duración y las condiciones de inmunización se deducen con una tasa efectiva común: el valor es una función de una sola variable, $P(i)$, y la duración es su derivada logarítmica. Cuando los flujos se valoran con una curva spot, el valor depende de varias tasas, $P(s_1,\ldots,s_n)$, y hay tres situaciones distintas:
+
+1. Si la curva es plana y se desplaza en paralelo, todo coincide con este capítulo: la tasa común es $i=s$ y su cambio es $\Delta i=\Delta s$.
+2. Si la curva no es plana pero se desplaza en paralelo, la sensibilidad sigue siendo una sola derivada, la del valor frente a $\Delta s$, pero se calcula con la tasa de cada plazo. No es la duración modificada calculada con un único rendimiento, aunque se le parece: $3.1790$ frente a $3.2027$ en el ejemplo.
+3. Si la curva cambia de forma, ningún número la resume: hacen falta las derivadas parciales $\partial P/\partial s_t$, una por plazo.
+
+Una inmunización construida con la duración clásica protege frente al movimiento de la situación 1, de manera aproximada frente al de la 2, y no frente al de la 3. Retomaremos el problema en el capítulo siguiente, con las tasas spot y forward.
+:::
+
+```{r}
+#| label: auditoria-curva-tes
+#| echo: false
+#| results: asis
+
+valor_con <- \(s) sum(curva_tes$flujo * (1 + s)^(-curva_tes$tiempo))
+paso_curva <- 1e-6
+
+tabla_comparacion(
+  magnitud = c(
+    "Valor con la curva inicial",
+    "TIR de las obligaciones",
+    "Duración modificada con la TIR",
+    "Sensibilidad al desplazamiento paralelo"
+  ),
+  analitico = c(
+    valor_con(curva_tes$s_inicial),
+    uniroot(
+      \(r) valor_con(r) - valor_con(curva_tes$s_inicial),
+      interval = c(0, 0.5), tol = 1e-14
+    )$root,
+    sum(curva_tes$tiempo * curva_tes$flujo *
+          (1 + tir_obligaciones)^(-curva_tes$tiempo - 1)) /
+      valor_con(tir_obligaciones),
+    sensibilidad_curva
+  ),
+  paquete = c(
+    valores_curva$s_inicial,
+    tir_obligaciones,
+    D_mod_tir,
+    -(pv_flow(curva_tes$flujo, t = curva_tes$tiempo,
+              i = curva_tes$s_inicial + paso_curva) -
+        pv_flow(curva_tes$flujo, t = curva_tes$tiempo,
+                i = curva_tes$s_inicial - paso_curva)) /
+      (2 * paso_curva * valores_curva$s_inicial)
+  ),
+  digits = 6,
+  titulo = "Auditoría de las sensibilidades con la curva de los TES"
+)
+```
+
+::: {.callout-warning title="Advertencia. El modelo define el riesgo que se neutraliza" icon=false}
+Una estrategia puede estar bien inmunizada frente al movimiento de tasas con que se construyó y seguir expuesta a otros movimientos de la curva. Por eso una conclusión actuarial sobre inmunización siempre se enuncia junto con el modelo en el que se obtuvo.
+:::
+
+
+## Inmunización de Redington
+
+Ya tenemos todo para formular las condiciones de Redington. Sean $VP_A(i)$ y $VP_L(i)$ los valores presentes de los activos y de las obligaciones, calculados con la misma tasa efectiva $i$, y $S(i)=VP_A(i)-VP_L(i)$ el excedente. Diremos que la posición está exactamente financiada en la tasa de referencia $i_0$ cuando $S(i_0)=0$. La pregunta es qué hace falta para que esa igualdad no se rompa en contra de la compañía cuando la tasa se mueve un poco. Estudiemos las derivadas de $S$ una por una.
+
+### Condiciones de la inmunización de Redington
+
+**Primera condición: igualdad de valor presente.** Es la que ya teníamos: $VP_A(i_0)=VP_L(i_0)$, es decir, $S(i_0)=0$. Llamemos $V_0>0$ a ese valor común.
+
+**Segunda condición: igualdad de duración.** Por la definición de la duración modificada y su relación con la de Macaulay, cualquier corriente cumple $VP'(i)=-v\,VP(i)\,D(i)$. Entonces
+
+$$
+S'(i)=VP_A'(i)-VP_L'(i)=-v\left[VP_A(i)\,D_A(i)-VP_L(i)\,D_L(i)\right].
+$$
+
+En $i_0$, con la primera condición, el corchete es $V_0\left[D_A(i_0)-D_L(i_0)\right]$, así que la condición $D_A(i_0)=D_L(i_0)$ da $S'(i_0)=0$. Las dos primeras condiciones hacen que la gráfica del excedente pase por cero y tenga tangente horizontal en $i_0$. Pero una tangente horizontal puede corresponder a un mínimo, a un máximo o a un punto de inflexión; falta la curvatura.
+
+**Tercera condición: curvatura favorable.** Por la definición de la convexidad modificada, $VP''(i)=VP(i)\,C(i)$, y en $i_0$
+
+$$
+S''(i_0)
+=VP_A(i_0)\,C_A(i_0)-VP_L(i_0)\,C_L(i_0)
+=V_0\left[C_A(i_0)-C_L(i_0)\right].
+$$
+
+Como $V_0>0$, $S''(i_0)>0$ si y solo si $C_A(i_0)>C_L(i_0)$.
+
+::: {.callout-important title="Resultado. Condiciones de inmunización de Redington" icon=false}
+Si en la tasa de referencia $i_0$ se cumplen
+
+$$
+\boxed{
+VP_A(i_0)=VP_L(i_0),
+\qquad
+D_A(i_0)=D_L(i_0),
+\qquad
+C_A(i_0)>C_L(i_0),
+}
+$$
+
+o, de manera equivalente, $S(i_0)=0$, $S'(i_0)=0$ y $S''(i_0)>0$, entonces $i_0$ es un mínimo local estricto del excedente: $S(i)>0$ para toda tasa $i\neq i_0$ suficientemente cercana a $i_0$.
+:::
+
+La demostración ya está casi hecha. El excedente es la diferencia de dos funciones de valor, así que es de clase $C^2$; como $S'(i_0)=0$ y $S''(i_0)>0$, el criterio de la segunda derivada garantiza que $i_0$ es un mínimo local estricto de $S$. Y como $S(i_0)=0$, cerca de $i_0$ el excedente es positivo. El teorema de Taylor dice además cuánto: $S(i_0+\Delta i)\approx\frac12\,S''(i_0)\,(\Delta i)^2$, con un error de tercer orden.
+
+La tercera condición tiene una interpretación que no se ve en la fórmula. Con la separación $C_{\mathrm{mac}}=D_{\mathrm{mac}}^2+\sigma^2$ de la sección de la dispersión, cuando las duraciones son iguales solo queda por comparar la dispersión.
+
+::: {.callout-important title="Resultado. La tercera condición de Redington como dispersión" icon=false}
+Si $VP_A(i_0)=VP_L(i_0)$ y $D_A(i_0)=D_L(i_0)$, y $\sigma_A^2$ y $\sigma_L^2$ son las dispersiones de los tiempos de pago de los activos y de las obligaciones, entonces
+
+$$
+\boxed{
+C_A-C_L=v^2\left(\sigma_A^2-\sigma_L^2\right).
+}
+$$
+
+Así, la tercera condición de Redington dice que los activos deben estar más dispersos en el tiempo que las obligaciones, alrededor del mismo centro de gravedad.
+:::
+
+La demostración es una cadena corta. Por el resultado de las dos convexidades, $C_{\mathrm{mod}}=v^2\left(C_{\mathrm{mac}}+D_{\mathrm{mac}}\right)=v^2\left(\sigma^2+D_{\mathrm{mac}}^2+D_{\mathrm{mac}}\right)$, para los activos y para las obligaciones. Restando, los términos con la duración se cancelan porque $D_A=D_L$, y queda $C_A-C_L=v^2\left(\sigma_A^2-\sigma_L^2\right)$, lo cual demuestra el resultado. En particular, si las obligaciones son un solo pago, $\sigma_L^2=0$, y basta que los activos paguen en más de una fecha para que se cumpla la tercera condición.
+
+::: {.callout-warning title="Advertencia. Redington no iguala convexidades" icon=false}
+Si $C_A=C_L$, entonces $S''(i_0)=0$ y el criterio de la segunda derivada no decide nada. La igualdad de convexidades corresponde a otro problema, el de calzar sensibilidades hasta segundo orden, que estudiaremos más adelante. Redington exige la desigualdad estricta $C_A>C_L$.
+:::
+
+### Una obligación y dos bonos cupón cero
+
+Veamos el caso más sencillo posible. Una compañía debe pagar 1 000 000 dentro de cinco años y valora sus obligaciones al $6\%$ efectivo anual. El valor presente de la obligación es
+
+$$
+V_0=1\,000\,000\,v^{5}=747\,258.17,
+\qquad v=1/1.06.
+$$
+
+Como es un solo pago, $D_L=5$, $\sigma_L^2=0$ y la fórmula de la convexidad con un solo flujo da $C_L=5(6)\,v^2=26.6999$.
+
+Suponga que en el mercado hay bonos cupón cero a tres y a siete años, y sean $X_3$ y $X_7$ los valores presentes invertidos en cada uno. Como cada cupón cero es un solo pago, su duración es su plazo, y las dos primeras condiciones de Redington son
+
+$$
+X_3+X_7=747\,258.17,
+\qquad
+3X_3+7X_7=5(747\,258.17).
+$$
+
+Restando tres veces la primera ecuación de la segunda, $4X_7=2(747\,258.17)$, y la solución es $X_3=X_7=373\,629.09$. Falta la tercera condición. La convexidad de los activos es el promedio de las convexidades de los dos cupones cero, ponderado por sus valores:
+
+$$
+C_A
+=\frac12\,3(4)\,v^2+\frac12\,7(8)\,v^2
+=30.2599>26.6999=C_L.
+$$
+
+Las tres condiciones se cumplen. Observe de dónde salió la convexidad adicional. La obligación está concentrada en $t=5$, mientras que los activos están repartidos a ambos lados de esa fecha; el centro de gravedad es el mismo, cinco años, pero los activos están más dispersos. En números, $\sigma_A^2=\frac12(3-5)^2+\frac12(7-5)^2=4$, y el resultado anterior da $C_A-C_L=4\,v^2=3.5600$, que es justamente $30.2599-26.6999$.
+
+
+## La inmunización completa
+
+Redington da una garantía local: el excedente no cae ante cambios pequeños de la tasa. ¿Se puede pedir más? La **inmunización completa** (*full immunization*) busca una garantía para cambios de cualquier tamaño, dentro del mismo modelo clásico.
+
+::: {.callout-note title="Definición. Inmunización completa" icon=false}
+Una posición está **completamente inmunizada** frente a un movimiento de tasas si
+
+$$
+S(i)=VP_A(i)-VP_L(i)\geq0
+$$
+
+para cualquier magnitud del desplazamiento que admita el modelo.
+:::
+
+Se debe tener presente que «cualquier magnitud» no significa «cualquier forma de movimiento de la curva». En el modelo clásico, todas las tasas se mueven juntas.
+
+### Una obligación entre dos activos
+
+Considere una obligación $L$ pagadera en $T_L$ y dos activos de un solo pago, con montos $Z_1$ y $Z_2$, en fechas $T_1<T_L<T_2$. Sean $a=T_L-T_1>0$ y $b=T_2-T_L>0$ las distancias de cada activo a la obligación. En la tasa inicial $i_0$, con $v_0=(1+i_0)^{-1}$, sean $X_1=Z_1\,v_0^{T_1}$ y $X_2=Z_2\,v_0^{T_2}$ los valores presentes de los activos y $V_0=L\,v_0^{T_L}$ el de la obligación. Las condiciones de valor presente y de duración son
+
+$$
+X_1+X_2=V_0,
+\qquad
+T_1X_1+T_2X_2=T_L\,V_0.
+$$
+
+Restando $T_L$ veces la primera ecuación de la segunda, la condición de duración se reordena como $a\,X_1=b\,X_2$, y junto con la primera da
+
+$$
+X_1=\frac{b}{a+b}\,V_0,
+\qquad
+X_2=\frac{a}{a+b}\,V_0.
+$$
+
+Fíjese en la lógica de los pesos, que es la de una balanza: el activo más cercano a la obligación recibe más dinero.
+
+### La garantía para cualquier tasa
+
+Ahora la pregunta es qué le pasa al excedente si la tasa cambia a cualquier otra $i>-1$. Definamos $x=(1+i_0)/(1+i)>0$. Como $Z_1=X_1(1+i_0)^{T_1}$,
+
+$$
+Z_1(1+i)^{-T_1}
+=X_1\left(\frac{1+i_0}{1+i}\right)^{T_1}
+=X_1\,x^{T_1},
+$$
+
+y de la misma manera para el segundo activo y para la obligación. Entonces $VP_A(i)=X_1\,x^{T_1}+X_2\,x^{T_2}$ y $VP_L(i)=V_0\,x^{T_L}$. Dividiendo,
+
+$$
+\begin{aligned}
+\frac{VP_A(i)}{VP_L(i)}
+&= \frac{X_1}{V_0}\,x^{T_1-T_L}+\frac{X_2}{V_0}\,x^{T_2-T_L}
+&& \text{dividiendo por } V_0\,x^{T_L}\\
+&= \frac{b}{a+b}\,x^{-a}+\frac{a}{a+b}\,x^{b}
+&& \text{usando los pesos y las distancias.}
+\end{aligned}
+$$
+
+El lado derecho es un promedio ponderado de los números positivos $x^{-a}$ y $x^{b}$, con pesos positivos que suman uno. Como esas hipótesis se cumplen, la desigualdad entre las medias aritmética y geométrica ponderadas, que es consecuencia de la concavidad del logaritmo, garantiza que
+
+$$
+\frac{VP_A(i)}{VP_L(i)}
+\geq
+\left(x^{-a}\right)^{\frac{b}{a+b}}\left(x^{b}\right)^{\frac{a}{a+b}}
+=x^{\frac{-ab+ab}{a+b}}
+=1,
+$$
+
+con igualdad solo cuando $x^{-a}=x^{b}$, es decir, cuando $x=1$, o sea, $i=i_0$.
+
+::: {.callout-important title="Resultado. Inmunización completa con dos activos" icon=false}
+Si una obligación única en $T_L$ se respalda con dos activos de un solo pago, en fechas $T_1<T_L<T_2$, que igualan su valor presente y su duración en $i_0$, entonces
+
+$$
+\boxed{
+VP_A(i)\geq VP_L(i)
+\qquad\text{para toda } i>-1,
+}
+$$
+
+con igualdad solo en $i=i_0$, siempre que todas las tasas se muevan juntas, como supone el modelo clásico.
+:::
+
+Note muy bien de dónde salió la conclusión: de la función de valor completa, y no de una aproximación de Taylor. Por eso vale para cambios de cualquier tamaño.
+
+### La relación con Redington
+
+La construcción anterior también cumple las condiciones de Redington. Las dos primeras se impusieron; veamos la tercera. Con los pesos $w_1=b/(a+b)$ y $w_2=a/(a+b)$, la condición de duración dice que $w_1T_1+w_2T_2=T_L$, y como las obligaciones son un solo pago, $\sigma_L^2=0$. Por el resultado de la dispersión,
+
+$$
+\begin{aligned}
+\frac{C_A-C_L}{v_0^2}
+&= \sigma_A^2-\sigma_L^2
+&& \text{tercera condición como dispersión}\\
+&= w_1(T_1-T_L)^2+w_2(T_2-T_L)^2
+&& \text{definición de } \sigma^2,\ \sigma_L^2=0\\
+&= w_1\,a^2+w_2\,b^2>0
+&& \text{distancias a la obligación.}
+\end{aligned}
+$$
+
+Así pues, $C_A>C_L$. La inmunización completa con dos activos cumple las tres condiciones de Redington y, además, garantiza algo que Redington no garantiza: un excedente positivo para cualquier tamaño del cambio de la tasa.
+
+### La obligación de cinco años, completamente inmunizada
+
+Volvamos a la obligación de 1 000 000 dentro de cinco años, al $6\%$. Los cupones cero a tres y a siete años están a la misma distancia de la obligación, $a=b=2$, así que la regla de la balanza da $X_1=X_2=V_0/2=373\,629.09$, lo mismo que habíamos obtenido con Redington. Los montos que deben pagar los cupones cero al vencer son
+
+$$
+Z_1=373\,629.09(1.06)^3=444\,998.22,
+\qquad
+Z_2=373\,629.09(1.06)^7=561\,800.00.
+$$
+
+Si la tasa sube al $15\%$, el excedente es $S(0.15)=6\,618.25$, y si baja al $4\%$, es $S(0.04)=596.52$; los dos son positivos, como garantiza el resultado. Note que estos dos números ilustran la garantía, pero no la prueban. La prueba es la desigualdad de las medias; los escenarios solo la hacen visible.
+
+En R, la regla de la balanza cabe en una `tibble` con una fila por activo. Las distancias se invierten para obtener los pesos, y de los pesos salen los valores invertidos y los pagos.
+
+```{r}
+#| label: inmunizacion-completa
+
+obligacion_full <- tibble::tibble(L = 1e6, t = 5)   # pago y fecha
+i_full <- 0.06                                      # tasa efectiva anual
+V0_full <- with(obligacion_full, L * (1 + i_full)^(-t))
+
+calce_full <- tibble::tibble(t = c(3, 7)) |>        # cupones cero
+  dplyr::mutate(
+    distancia = abs(t - obligacion_full$t),         # a y b
+    peso = rev(distancia) / sum(distancia),         # b/(a+b) y a/(a+b)
+    X = peso * V0_full,                             # valor invertido
+    Z = X * (1 + i_full)^t                          # pago al vencer
+  )
+
+excedente_full <- \(i) {
+  pv_flow(cf = calce_full$Z, t = calce_full$t, i = i) -
+    pv_flow(cf = obligacion_full$L, t = obligacion_full$t, i = i)
+}
+
+tibble::tibble(tasa = c(0.04, 0.15)) |>
+  dplyr::mutate(S = purrr::map_dbl(tasa, excedente_full))
+```
+
+El mismo resultado sale con álgebra lineal, sin la regla de la balanza: las dos primeras condiciones de Redington son un sistema de dos ecuaciones con dos incógnitas, $X_1$ y $X_2$, y `solve()` lo resuelve.
+
+```{r}
+#| label: inmunizacion-completa-algebra
+
+sistema_full <- rbind(
+  c(1, 1),                     # valor presente
+  calce_full$t                 # duración: T_1 X_1 + T_2 X_2
+)
+
+X_algebra <- solve(
+  sistema_full,
+  V0_full * c(1, obligacion_full$t)   # V_0 y T_L V_0
+)
+
+X_algebra
+```
+
+```{r}
+#| label: auditoria-pagos-inmunizacion-completa
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c(
+    "Pago del cupón cero en t = 3: fórmula cerrada",
+    "Pago del cupón cero en t = 7: fórmula cerrada",
+    "Valor invertido en t = 3: sistema lineal",
+    "Valor invertido en t = 7: sistema lineal"
+  ),
+  analitico = c(
+    obligacion_full$L * calce_full$peso *
+      (1 + i_full)^(calce_full$t - obligacion_full$t),
+    X_algebra
+  ),
+  paquete = c(calce_full$Z, calce_full$X),
+  digits = 2,
+  titulo = "Inmunización completa: fórmula cerrada, balanza y sistema lineal"
+)
+```
+
+La fórmula cerrada de la tabla, $Z_h=w_h\,L\,(1+i_0)^{T_h-T_L}$, sale de llevar cada valor presente $X_h=w_h\,V_0$ a la fecha de su pago. Observe el balance: la regla de la balanza solo sirve con dos activos alrededor de una obligación, mientras que el sistema lineal se generaliza a cualquier número de activos y de condiciones, como veremos al igualar también la convexidad.
+
+### Auditoría con `tidyactuarial`
+
+La inmunización completa se construyó analíticamente. `tidyactuarial` ofrece una función que impone las dos condiciones de primer orden, y la usaremos para auditarlas.
+
+::: {.callout-note title="Función tidyactuarial: `immunize_duration()`" icon=false}
+`immunize_duration()` calcula las unidades de dos o más activos que igualan el valor presente y la duración de Macaulay de una corriente de obligaciones.
+
+```r
+immunize_duration(L, t, P, D, i, i_type = "effective", m = 1L)
+```
+
+La función `immunize_duration()` funciona mediante los siguientes argumentos:
+
+1. `L` (obligatorio): vector con los pagos de las obligaciones.
+2. `t` (obligatorio): vector con las fechas de esos pagos, en la misma unidad de tiempo de las duraciones.
+3. `P` (obligatorio): precios o valores presentes de los activos disponibles, calculados con la misma tasa.
+4. `D` (obligatorio): duraciones de Macaulay de los activos, en la misma unidad de tiempo de `t`.
+5. `i` (obligatorio): tasa con que se valoran las obligaciones.
+6. `i_type` (opcional): convención de la tasa: `"effective"`, `"nominal_interest"`, `"nominal_discount"` o `"force"`.
+7. `m` (opcional): frecuencia de conversión, cuando la tasa es nominal.
+
+**Salida.** Una `tibble` con la columna `w`, que contiene las **unidades** de cada activo (no los valores invertidos), y las columnas `PV_L`, `D_L`, `PV_A`, `D_A` y `n_assets`.
+
+Con exactamente dos activos, la función usa la solución cerrada del sistema; con tres o más, la solución de norma mínima. Tenga en cuenta que **no impone ninguna condición de convexidad**, admite posiciones negativas y no convierte por sí sola el resultado en una estrategia de Redington ni en una inmunización completa.
+:::
+
+```{r}
+#| label: inmunizacion-completa-paquete
+
+precios_cupon_cero <- 1000 * (1 + i_full)^(-calce_full$t)
+
+auditoria_full <- immunize_duration(
+  L = obligacion_full$L,       # pago de la obligación
+  t = obligacion_full$t,       # fecha de la obligación, en años
+  P = precios_cupon_cero,      # precio de cada cupón cero
+  D = calce_full$t,            # duración de un cupón cero: su plazo
+  i = i_full,                  # tasa de valoración
+  i_type = "effective"         # efectiva anual
+)
+```
+
+```{r}
+#| label: auditoria-inmunizacion-completa
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c(
+    "Valor presente de la obligación",
+    "Duración de la obligación",
+    "Valor presente de los activos",
+    "Duración de los activos",
+    "Valor invertido en el cupón cero a 3 años",
+    "Valor invertido en el cupón cero a 7 años"
+  ),
+  analitico = c(
+    V0_full, obligacion_full$t, V0_full, obligacion_full$t, calce_full$X
+  ),
+  paquete = c(
+    auditoria_full$PV_L[1],
+    auditoria_full$D_L[1],
+    auditoria_full$PV_A[1],
+    auditoria_full$D_A[1],
+    auditoria_full$w * precios_cupon_cero
+  ),
+  digits = 4,
+  titulo = "Auditoría del calce de valor presente y duración"
+)
+```
+
+Las unidades que devuelve la función, multiplicadas por los precios, reproducen los valores invertidos de la regla de la balanza. Lo que la función no dice es que el excedente sea positivo para toda tasa; eso lo demostramos antes, con la condición $T_1<T_L<T_2$ y la desigualdad de las medias.
+
+
+## Igualar valor presente, duración y convexidad
+
+Hay otra construcción posible: reproducir, en la tasa de referencia, las tres magnitudes de las obligaciones, $VP_L$, $D_L$ y $C_L$. Si $X_h$ es el valor invertido en el activo $h$, y $D_h$ y $C_h$ son su duración y su convexidad, el sistema es
+
+$$
+\sum_hX_h=VP_L,
+\qquad
+\sum_hX_h\,D_h=VP_L\,D_L,
+\qquad
+\sum_hX_h\,C_h=VP_L\,C_L.
+$$
+
+Escrito con los valores invertidos como incógnitas, el sistema es lineal, y con tres activos es cuadrado.
+
+::: {.callout-note title="Definición. Calce de valor presente, duración y convexidad" icon=false}
+Un portafolio tiene **calce de valor presente, duración y convexidad** (o calce de segundo orden) con las obligaciones cuando, en la tasa de referencia,
+
+$$
+VP_A=VP_L,
+\qquad
+D_A=D_L,
+\qquad
+C_A=C_L.
+$$
+:::
+
+En términos del excedente, $S(i_0)=S'(i_0)=S''(i_0)=0$, de modo que el desarrollo de Taylor del excedente empieza, en general, en el término de tercer orden. Ahora bien, eso no dice nada sobre el signo de ese término. En términos de dispersión, igualar duración y convexidad es igualar el centro de gravedad y la dispersión $\sigma^2$ de los pagos; lo que decide el signo del término de tercer orden es la asimetría de los pagos alrededor de su centro, como veremos en el problema 2 de la sección de problemas tipo FM.
+
+::: {.callout-warning title="Advertencia. Igualar convexidades no es Redington" icon=false}
+Redington exige $S''(i_0)>0$, y la igualdad de convexidades produce $S''(i_0)=0$. Tampoco igualar las dos primeras derivadas demuestra, por sí solo, una inmunización completa.
+:::
+
+### Un ejemplo con tres activos
+
+Veamos un ejemplo en el que solo conocemos las métricas agregadas de las obligaciones: $VP_L=500$, $D_L=6.4$ y $C_L=49$. Hay tres activos disponibles:
+
+| Activo | Precio | Duración | Convexidad |
+|---|---:|---:|---:|
+| A | 92 | 2.5 | 9 |
+| B | 101 | 6.0 | 39 |
+| C | 78 | 11.0 | 121 |
+
+En términos de los valores invertidos, el sistema es
+
+$$
+\begin{pmatrix}
+1&1&1\\
+2.5&6&11\\
+9&39&121
+\end{pmatrix}
+\begin{pmatrix}
+X_A\\X_B\\X_C
+\end{pmatrix}
+=
+\begin{pmatrix}
+500\\3200\\24\,500
+\end{pmatrix},
+$$
+
+donde $3200=500(6.4)$ y $24\,500=500(49)$. Su solución es $X_A=62.77$, $X_B=353.28$ y $X_C=83.94$. Dividiendo por los precios, las unidades de cada activo son 0.6823, 3.4979 y 1.0762. La estrategia reproduce las sensibilidades de las obligaciones hasta segundo orden alrededor de la tasa inicial. Resolvamos el sistema en R.
+
+```{r}
+#| label: sistema-segundo-orden
+
+activos_tres <- tibble::tibble(
+  activo = c("A", "B", "C"),
+  precio = c(92, 101, 78),
+  D = c(2.5, 6.0, 11.0),                  # duraciones
+  C = c(9, 39, 121)                       # convexidades
+)
+
+matriz_sensibilidades <- rbind(1, activos_tres$D, activos_tres$C)
+objetivo_sensibilidades <- 500 * c(1, 6.4, 49)    # VP_L, VP_L D_L, VP_L C_L
+
+activos_tres <- activos_tres |>
+  dplyr::mutate(
+    X = solve(matriz_sensibilidades, objetivo_sensibilidades),
+    unidades = X / precio
+  )
+
+activos_tres
+```
+
+Aquí la verificación se hace con álgebra lineal, porque solo conocemos las métricas agregadas de las obligaciones y no sus flujos. La función del paquete para este problema necesita la corriente completa de obligaciones, y la usaremos en el caso integrador.
+
+::: {.callout-note title="Función tidyactuarial: `immunize_duration_convexity()`" icon=false}
+`immunize_duration_convexity()` calcula las unidades de tres o más activos que igualan, al mismo tiempo, el valor presente, la duración de Macaulay y la convexidad de una corriente de obligaciones.
+
+```r
+immunize_duration_convexity(L, t, P, D, C, i, i_type = "effective", m = 1L)
+```
+
+La función `immunize_duration_convexity()` funciona mediante los argumentos de `immunize_duration()` y uno más:
+
+1. `C` (obligatorio): convexidades modificadas de los activos, respecto de la tasa efectiva anual y en la misma unidad de tiempo de `t`.
+
+Tenga en cuenta que, para un bono, la convexidad que pide este argumento es $C_{\mathrm{mod},y}$, y no la columna `discrete_convexity_years` de `bond_convexity()`, que es $C_{\mathrm{mod},j}/k^2$. Hay que convertirla con la regla de la cadena de este capítulo.
+
+**Salida.** Una `tibble` con las columnas `w` (unidades de cada activo), `PV_L`, `D_L`, `C_L`, `PV_A`, `D_A`, `C_A` y `n_assets`.
+
+Con tres activos resuelve el sistema cuadrado; con cuatro o más, calcula la solución de norma mínima. La función calza sensibilidades hasta segundo orden: no impone la desigualdad de Redington, no demuestra una inmunización completa y, con más activos que restricciones, tampoco incorpora condiciones de no negatividad, liquidez, costo o regulación.
+:::
+
+
+## La brecha de inmunización
+
+Todas las estrategias anteriores se pueden comparar en la gráfica de una sola función, el excedente $S(i)=VP_A(i)-VP_L(i)$, que también se llama **brecha de inmunización** (*immunization gap*). Su signo dice de inmediato si los activos alcanzan: si $S(i)>0$ hay superávit, si $S(i)=0$ los valores coinciden y si $S(i)<0$ los activos no alcanzan. Y su forma alrededor de $i_0$ distingue las estrategias: $S(i_0)=0$ es la igualdad de valor presente; $S'(i_0)=0$, la igualdad de la sensibilidad de primer orden; $S''(i_0)>0$, la curvatura favorable de Redington, y $S''(i_0)=0$, la igualdad de la sensibilidad de segundo orden.
+
+::: {.callout-important title="La geometría de Redington" icon=false}
+Para una estrategia de Redington, la curva de $S(i)$ alrededor de $i_0$ debe:
+
+1. pasar por cero;
+2. tener tangente horizontal;
+3. tener allí un mínimo local.
+
+Son las condiciones $S(i_0)=0$, $S'(i_0)=0$ y $S''(i_0)>0$, traducidas a la gráfica.
+:::
+
+::: {.callout-note title="Función tidyactuarial: `plot_immunization_gap()`" icon=false}
+`plot_immunization_gap()` calcula y grafica la brecha $VP_A(i)-VP_L(i)$ en una malla de tasas alrededor de una tasa base.
+
+```r
+plot_immunization_gap(
+  L,
+  t,
+  asset_cashflows,
+  w,
+  i,
+  i_type = "effective",
+  m = 1L,
+  delta = 0.01,
+  n_grid = 200L
+)
+```
+
+La función `plot_immunization_gap()` funciona mediante los siguientes argumentos:
+
+1. `L` y `t` (obligatorios): pagos de las obligaciones y sus fechas.
+2. `asset_cashflows` (obligatorio): una lista con un elemento por activo; cada elemento es a su vez una lista con los componentes `cf` (flujos) y `t` (fechas).
+3. `w` (obligatorio): unidades de cada activo, una por elemento de `asset_cashflows`.
+4. `i`, `i_type` y `m`: la tasa base y su convención, como en `immunize_duration()`.
+5. `delta` (opcional): semiamplitud del intervalo de tasas efectivas anuales que se grafica alrededor de la tasa base.
+6. `n_grid` (opcional): número de puntos de la malla.
+
+**Salida.** Un gráfico de `ggplot2`. Sus rótulos vienen en inglés, así que conviene reemplazarlos con `ggplot2::labs()`.
+:::
+
+Veamos la brecha de la obligación de cinco años, completamente inmunizada con los dos cupones cero. Cada activo se describe con su pago y su fecha, y como los montos $Z_1$ y $Z_2$ ya incluyen todo lo invertido, basta una unidad de cada uno. La lista que pide la función se arma directamente desde la `tibble` del calce.
+
+```{r}
+#| label: brecha-inmunizacion-completa
+#| fig-cap: >-
+#|   Brecha de inmunización de la obligación de cinco años, respaldada con
+#|   cupones cero a tres y a siete años.
+
+flujos_activos_full <- purrr::map2(
+  calce_full$Z, calce_full$t,
+  \(pago, fecha) list(cf = pago, t = fecha)   # un elemento por cupón cero
+)
+
+plot_immunization_gap(
+  L = obligacion_full$L,               # pago de la obligación
+  t = obligacion_full$t,               # fecha de la obligación
+  asset_cashflows = flujos_activos_full,
+  w = c(1, 1),                         # una unidad de cada cupón cero
+  i = i_full,                          # tasa base
+  i_type = "effective",                # efectiva anual
+  delta = 0.02                         # dos puntos a cada lado
+) +
+  ggplot2::scale_x_continuous(
+    labels = scales::label_percent(accuracy = 0.1)
+  ) +
+  ggplot2::labs(
+    x = "Tasa efectiva anual",
+    y = "Excedente S(i)",
+    title = "El excedente tiene un mínimo de cero en el 6 %"
+  )
+```
+
+La curva toca el cero en el $6\%$ con tangente horizontal y queda por encima a los dos lados, como piden las tres condiciones.
+
+::: {.callout-warning title="Advertencia. Una gráfica no demuestra una inmunización completa" icon=false}
+`plot_immunization_gap()` evalúa la brecha en una malla finita de tasas. Ver $S(i)\geq0$ en el intervalo graficado no demuestra que la desigualdad se cumpla para todas las tasas. La gráfica es una herramienta de diagnóstico; la garantía tiene que salir de las condiciones de la estrategia y de su demostración.
+:::
+
+
+## Caso integrador: cuatro estrategias para las mismas obligaciones
+
+Ya tenemos todas las herramientas para la segunda parte de la pregunta del comité: ¿se puede escoger el portafolio para que el excedente no caiga? Suponga que la aseguradora tiene que respaldar tres pagos ciertos, en millones de COP:
+
+$$
+\begin{array}{c|ccc}
+t & 3 & 5 & 8\\
+\hline
+L_t & 30\,000 & 40\,000 & 50\,000
+\end{array}
+$$
+
+La tasa efectiva anual de referencia es $i_0=5\%$, y en el mercado hay bonos cupón cero que pagan 1000 al vencimiento, a 2, 5 y 10 años. Paola quiere comparar cuatro estrategias:
+
+1. igualar solo el valor presente;
+2. igualar el valor presente y la duración, con una convexidad insuficiente;
+3. cumplir las condiciones de Redington;
+4. igualar el valor presente, la duración y la convexidad.
+
+Las cuatro se valoran en la misma fecha, con la misma tasa inicial y frente a las mismas obligaciones; las diferencias salen solo de cómo se reparten en el tiempo los activos escogidos.
+
+### Las métricas de las obligaciones
+
+Primero que todo, el valor presente de las obligaciones, con $v=1/1.05$:
+
+$$
+VP_L=30\,000\,v^{3}+40\,000\,v^{5}+50\,000\,v^{8}=91\,098.14.
+$$
+
+Con los pesos de valor presente de los tres pagos, la duración, la convexidad y la dispersión son
+
+$$
+D_L=5.5455\text{ años},
+\qquad
+C_L=36.7184,
+\qquad
+\sigma_L^2=4.1837.
+$$
+
+Para los bonos cupón cero, la duración es el plazo, la convexidad es $t(t+1)\,v^2$ y la dispersión es cero. En R, las tres medidas de las obligaciones salen de una `tibble` con una fila por pago, exactamente como en el seguro educativo; el paquete las audita.
+
+```{r}
+#| label: caso-integrador-obligaciones
+
+i_caso <- 0.05                              # tasa efectiva anual
+
+obligaciones_caso <- tibble::tibble(
+  t = c(3, 5, 8),                           # fechas, en años
+  L = c(30000, 40000, 50000)                # pagos, en millones de COP
+)
+
+metricas_L_caso <- obligaciones_caso |>
+  dplyr::mutate(peso = L * (1 + i_caso)^(-t) / sum(L * (1 + i_caso)^(-t))) |>
+  dplyr::summarise(
+    VP_L = sum(L * (1 + i_caso)^(-t)),
+    D_L = sum(t * peso),
+    C_L = sum(t * (t + 1) * peso) / (1 + i_caso)^2,
+    sigma2_L = sum(peso * (t - D_L)^2)
+  )
+
+activos_caso <- tibble::tibble(t = c(2, 5, 10)) |>   # cupones cero
+  dplyr::mutate(
+    P = 1000 * (1 + i_caso)^(-t),           # precio
+    D = t,                                  # duración: el plazo
+    C = t * (t + 1) / (1 + i_caso)^2        # convexidad modificada
+  )
+```
+
+```{r}
+#| label: auditoria-obligaciones-caso
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c(
+    "Duración de las obligaciones",
+    "Convexidad de las obligaciones"
+  ),
+  analitico = c(metricas_L_caso$D_L, metricas_L_caso$C_L),
+  paquete = c(
+    duration_cash_flow(
+      cf = obligaciones_caso$L, t = obligaciones_caso$t, rate = i_caso,
+      duration = "macaulay", output = "value"
+    ),
+    convexity_cash_flow(
+      cf = obligaciones_caso$L, t = obligaciones_caso$t, rate = i_caso,
+      output = "value"
+    )
+  ),
+  digits = 6,
+  titulo = "Auditoría de las sensibilidades de las obligaciones"
+)
+```
+
+Los bonos disponibles tienen las siguientes métricas:
+
+```{r}
+#| label: tabla-activos-caso
+#| echo: false
+#| results: asis
+
+activos_caso |>
+  dplyr::transmute(
+    `Plazo, en años` = as.character(t),
+    Precio = P,
+    `Duración` = D,
+    `Convexidad modificada` = C
+  ) |>
+  tabla_resultado(
+    titulo = "Bonos cupón cero disponibles al 5 %",
+    digits = 4,
+    align = c("c", "r", "r", "r")
+  )
+```
+
+### Estrategia 1: solo valor presente
+
+Si todo el dinero se invierte en el bono a cinco años, $VP_A=VP_L$, pero $D_A=5\neq5.5455=D_L$. Entonces $S(i_0)=0$ y $S'(i_0)\neq0$. Más aún, por la segunda condición de Redington, $S'(i_0)=-v\,V_0(D_A-D_L)>0$, porque $D_A<D_L$: si las tasas bajan, el excedente se vuelve negativo.
+
+### Estrategia 2: calce de duración con convexidad insuficiente
+
+Usemos ahora los bonos a cinco y a diez años, y sean $X_5$ y $X_{10}$ los valores presentes invertidos en cada uno. Deben cumplir
+
+$$
+X_5+X_{10}=VP_L,
+\qquad
+5X_5+10X_{10}=VP_L\,D_L,
+$$
+
+y la solución es $X_5=81\,159.01$ y $X_{10}=9\,939.13$. La convexidad del portafolio es $C_A=35.1277<36.7184=C_L$, así que
+
+$$
+S(i_0)=0,
+\qquad
+S'(i_0)=0,
+\qquad
+S''(i_0)<0.
+$$
+
+El portafolio iguala el valor y la duración de las obligaciones, pero el excedente tiene un máximo local en $i_0$: cualquier cambio de la tasa, hacia arriba o hacia abajo, lo vuelve negativo. Calzar la duración no basta.
+
+### Estrategia 3: Redington
+
+Usemos ahora los bonos a dos y a diez años. Las condiciones
+
+$$
+X_2+X_{10}=VP_L,
+\qquad
+2X_2+10X_{10}=VP_L\,D_L
+$$
+
+dan $X_2=50\,724.38$ y $X_{10}=40\,373.76$. La convexidad es $C_A=47.2487>36.7184=C_L$, y entonces
+
+$$
+S(i_0)=0,
+\qquad
+S'(i_0)=0,
+\qquad
+S''(i_0)>0.
+$$
+
+::: {.callout-important title="La forma en el tiempo cambia la protección" icon=false}
+Las estrategias 2 y 3 tienen el mismo valor presente y la misma duración. Sin embargo, una tiene menos convexidad que las obligaciones y la otra, más. El centro de gravedad de los activos es el mismo en las dos; lo que cambia es qué tan dispersos están alrededor de él. En la estrategia 2, los bonos a cinco y a diez años tienen una dispersión $\sigma_A^2=2.4300$, menor que la de las obligaciones, $4.1837$; en la estrategia 3, los bonos a dos y a diez años tienen $\sigma_A^2=15.7934$, mucho mayor. Por el resultado de la dispersión, $C_A-C_L=v^2(\sigma_A^2-\sigma_L^2)$ vale $-1.5907$ en la primera y $10.5304$ en la segunda.
+:::
+
+### Estrategia 4: igualar duración y convexidad
+
+Con los tres bonos se puede resolver el sistema completo,
+
+$$
+\begin{pmatrix}
+1&1&1\\
+2&5&10\\
+C_2&C_5&C_{10}
+\end{pmatrix}
+\begin{pmatrix}
+X_2\\X_5\\X_{10}
+\end{pmatrix}
+=
+\begin{pmatrix}
+VP_L\\VP_L\,D_L\\VP_L\,C_L
+\end{pmatrix},
+$$
+
+donde $C_2$, $C_5$ y $C_{10}$ son las convexidades de los tres cupones cero. La solución es $X_2=6\,656.67$, $X_5=70\,508.35$ y $X_{10}=13\,933.13$, y con ella $VP_A=VP_L$, $D_A=D_L$ y $C_A=C_L$, es decir, $S(i_0)=S'(i_0)=S''(i_0)=0$.
+
+### Auditoría con `tidyactuarial`
+
+Las estrategias 2 y 3 se construyen con `immunize_duration()`, y la 4, con `immunize_duration_convexity()`. Las dos primeras son la misma llamada con bonos distintos: la función iguala valor presente y duración en los dos casos, y la diferencia actuarial, la convexidad, hay que revisarla después.
+
+```{r}
+#| label: caso-integrador-calce-duracion
+
+calce_con <- \(bonos) {
+  immunize_duration(
+    L = obligaciones_caso$L,          # pagos de las obligaciones
+    t = obligaciones_caso$t,          # fechas, en años
+    P = activos_caso$P[bonos],        # precios de los bonos escogidos
+    D = activos_caso$D[bonos],        # sus duraciones
+    i = i_caso,                       # tasa de valoración
+    i_type = "effective"              # efectiva anual
+  )
+}
+
+calce_duracion_caso <- calce_con(c(2, 3))   # bonos a 5 y 10 años
+redington_caso <- calce_con(c(1, 3))        # bonos a 2 y 10 años
+
+calce_dc_caso <- immunize_duration_convexity(
+  L = obligaciones_caso$L,
+  t = obligaciones_caso$t,
+  P = activos_caso$P,                 # los tres bonos
+  D = activos_caso$D,
+  C = activos_caso$C,                 # convexidades, respecto de y
+  i = i_caso,
+  i_type = "effective"
+)
+```
+
+```{r}
+#| label: auditoria-caso-integrador
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c(
+    "VP de los activos: calce de duración",
+    "Duración de los activos: calce de duración",
+    "VP de los activos: Redington",
+    "Duración de los activos: Redington",
+    "VP de los activos: duración y convexidad",
+    "Duración de los activos: duración y convexidad",
+    "Convexidad de los activos: duración y convexidad"
+  ),
+  analitico = c(
+    metricas_L_caso$VP_L, metricas_L_caso$D_L,
+    metricas_L_caso$VP_L, metricas_L_caso$D_L,
+    metricas_L_caso$VP_L, metricas_L_caso$D_L, metricas_L_caso$C_L
+  ),
+  paquete = c(
+    calce_duracion_caso$PV_A[1], calce_duracion_caso$D_A[1],
+    redington_caso$PV_A[1], redington_caso$D_A[1],
+    calce_dc_caso$PV_A[1], calce_dc_caso$D_A[1], calce_dc_caso$C_A[1]
+  ),
+  digits = 4,
+  titulo = "Auditoría del caso integrador"
+)
+```
+
+::: {.callout-important title="Qué garantiza `immunize_duration()`" icon=false}
+La misma función produjo una cartera que no cumple Redington, la de la estrategia 2, y otra que sí lo cumple, la de la estrategia 3. La función garantiza el valor presente y la duración; la condición $C_A>C_L$ hay que comprobarla aparte antes de llamar Redington a la estrategia.
+:::
+
+### Las cuatro estrategias bajo tres tasas
+
+Para terminar, evaluemos la brecha de las cuatro estrategias al $3\%$, al $5\%$ y al $7\%$. Cada estrategia queda descrita por las unidades de cada cupón cero que compra; la de solo valor presente pone todo en el bono a cinco años.
+
+```{r}
+#| label: escenarios-caso-integrador
+
+unidades_caso <- tibble::tibble(
+  estrategia = c(
+    "Solo valor presente", "Calce de duración",
+    "Redington", "Duración y convexidad"
+  ),
+  unidades = list(
+    c(0, metricas_L_caso$VP_L / activos_caso$P[2], 0),
+    c(0, calce_duracion_caso$w),
+    c(redington_caso$w[1], 0, redington_caso$w[2]),
+    calce_dc_caso$w
+  )
+)
+
+brecha_caso <- \(unidades, tasa) {
+  pv_flow(cf = 1000 * unidades, t = activos_caso$t, i = tasa) -
+    pv_flow(cf = obligaciones_caso$L, t = obligaciones_caso$t, i = tasa)
+}
+
+escenarios_caso <- tidyr::expand_grid(
+  unidades_caso,
+  tasa = c(0.03, 0.05, 0.07)
+) |>
+  dplyr::mutate(S = purrr::map2_dbl(unidades, tasa, brecha_caso))
+```
+
+```{r}
+#| label: tabla-escenarios-caso-integrador
+#| echo: false
+#| results: asis
+
+escenarios_caso |>
+  dplyr::mutate(
+    S = round(S, 8) + 0,                       # evita mostrar -0.00
+    tasa = sprintf("S(%.0f %%)", 100 * tasa),
+    estrategia = factor(estrategia, levels = unidades_caso$estrategia)
+  ) |>
+  dplyr::select(estrategia, tasa, S) |>
+  tidyr::pivot_wider(names_from = tasa, values_from = S) |>
+  dplyr::rename(Estrategia = estrategia) |>
+  tabla_resultado(
+    titulo = "Brecha de las cuatro estrategias bajo tres tasas",
+    digits = 2,
+    align = c("l", "r", "r", "r")
+  )
+```
+
+Los signos son los que predicen las derivadas. La estrategia que solo iguala el valor presente pierde si la tasa baja y gana si sube, porque su duración es menor que la de las obligaciones. El calce de duración pierde en los dos sentidos: su excedente tiene un máximo en el $5\%$. La estrategia de Redington gana en los dos sentidos, con superávits de 219.36 y 168.42 millones. Y la que iguala duración y convexidad tiene una brecha muy pequeña, de 1.16 y de $-0.84$ millones, cuyo signo depende ya de los términos de tercer orden. El ejercicio 20 extiende esta tabla a una malla de tasas y la convierte en una gráfica.
+
+::: {.callout-warning title="Advertencia. Los escenarios no son demostraciones" icon=false}
+Estos valores ilustran el comportamiento de las estrategias, pero no convierten una propiedad local en una garantía global. Una inmunización completa exige las condiciones de su construcción y su demostración.
+:::
+
+
+## Errores frecuentes
+
+::: {.callout-warning title="Errores frecuentes" icon=false}
+Antes de usar una duración o de confiar en una inmunización, comprobemos:
+
+1. **Duración de Macaulay y duración modificada.** La primera es un tiempo, un promedio de fechas ponderado por valor presente; la segunda es una sensibilidad respecto de una tasa específica. Difieren en el factor $v=(1+i)^{-1}$.
+2. **Convexidad de Macaulay y convexidad modificada.** $C_{\mathrm{mac}}$ es un promedio de cuadrados de tiempos y $C_{\mathrm{mod}}=v^2(C_{\mathrm{mac}}+D_{\mathrm{mac}})$. En el examen FM, "convexidad" sin más es la modificada, y es la que va en la aproximación de Taylor con $\Delta i$.
+3. **Cada sensibilidad con su propia tasa.** $D_{\mathrm{mod},j}$ va con $\Delta j$, y $D_{\mathrm{mod},y}$, con $\Delta y$. Mezclarlas cambia la escala del resultado.
+4. **Cambios en la tasa nominal.** Un cambio de $\Delta y^{(k)}$ en el rendimiento nominal es un cambio de $\Delta y^{(k)}/k$ en el rendimiento por periodo. Con cupones semestrales, 100 puntos básicos nominales son 50 puntos básicos semestrales.
+5. **Periodos y años.** Con $k$ cupones por año, la duración en años es la duración en periodos dividida por $k$.
+6. **$C_{\mathrm{mod},j}/k^2$ no es $C_{\mathrm{mod},y}$.** La columna `discrete_convexity_years` de `bond_convexity()` es la convexidad respecto del rendimiento nominal. Para una aproximación con $\Delta y$ hace falta $C_{\mathrm{mod},y}$.
+7. **La duración no es fija.** Cambia con la tasa, porque $dD_{\mathrm{mac}}/d\delta=-\sigma^2$, y con el paso del tiempo, porque los pagos que salen cambian los pesos de los que quedan.
+8. **La duración no siempre es un plazo promedio.** Con flujos de signos distintos, los pesos pueden ser negativos y la duración puede quedar por fuera de las fechas de pago.
+9. **Flujos que ya se pagaron.** Con la convención *ex-cash-flow*, un pago que cae exactamente en la fecha de valoración se considera hecho y no entra en el cálculo.
+10. **Pesos de un portafolio.** Se calculan con valores de mercado, no con el valor nominal ni con el número de títulos.
+11. **Medidas en bases distintas.** Para agregar sensibilidades, todas tienen que responder al mismo desplazamiento uniforme de los rendimientos y estar en la misma unidad de tiempo.
+12. **Igualdad de valor presente.** Solo garantiza que los activos alcanzan en la tasa inicial; no es una inmunización.
+13. **Calce exacto y calce de duración.** El primero reproduce los pagos fecha por fecha; el segundo iguala el valor y la sensibilidad de primer orden.
+14. **Calce de duración y Redington.** Igualar la duración no garantiza Redington: puede ocurrir $C_A<C_L$, cuando los activos están menos dispersos que las obligaciones.
+15. **Igualdad de convexidades y Redington.** Redington exige $C_A>C_L$, no la igualdad. El calce de segundo orden no es una inmunización de Redington.
+16. **Redington e inmunización completa.** Redington es una condición local; la inmunización completa da una garantía más fuerte dentro de su modelo.
+17. **«Cualquier magnitud» no es «cualquier movimiento».** Una garantía frente a desplazamientos de una tasa común no cubre los cambios no paralelos de la curva.
+18. **Curva plana y desplazamiento paralelo.** La primera describe la forma de la curva; el segundo, cómo cambia. Y la sensibilidad a un desplazamiento paralelo de una curva que no es plana no es la duración calculada con un único rendimiento.
+19. **Una gráfica no es una demostración.** Una malla de escenarios no prueba una desigualdad para todas las tasas.
+20. **El rebalanceo.** El paso del tiempo y los cambios de tasa cambian los valores, los pesos y las sensibilidades; una cartera inmunizada hoy puede dejar de estarlo.
+21. **Qué resuelve cada función.** Antes de confiar en una función, hay que saber qué sistema de ecuaciones impone.
+22. **Redondear a mitad de camino.** La precisión se conserva durante los cálculos; el redondeo se hace al mostrar el resultado.
+:::
+
+::: {.callout-note title="Antes de confiar en una inmunización" icon=false}
+Compruebe, en este orden:
+
+1. los flujos y sus signos;
+2. la fecha de valoración;
+3. la convención de la tasa;
+4. la unidad de tiempo;
+5. el movimiento de tasas que se está modelando;
+6. la condición matemática que se quiere imponer;
+7. si la conclusión es local o global;
+8. una auditoría independiente del cálculo.
+:::
+
+
+## Problemas tipo FM
+
+Los siguientes problemas son originales y están diseñados con una estructura y un nivel de integración semejantes a los de la preparación para el examen FM; no corresponden a preguntas oficiales de la Society of Actuaries. Siguen una progresión: el primero mide qué tan bien funcionan la duración y la convexidad con un solo bono; el segundo construye un calce de segundo orden con varias obligaciones, y el tercero muestra, con dos carteras que se parecen en todo menos en la convexidad, por qué la tercera condición de Redington no es un detalle.
+
+En cada problema seguimos la misma secuencia de los capítulos anteriores:
+
+$$
+\boxed{
+\text{Análisis}
+\longrightarrow
+\text{Resolución}
+\longrightarrow
+\text{Interpretación}
+\longrightarrow
+\text{Verificación computacional}.
+}
+$$
+
+La solución se hace primero a mano; `tidyactuarial` entra después para verificarla y para explorar muchos escenarios a la vez. Los valores monetarios van con dos decimales y las tasas con cuatro.
+
+### Problema 1. ¿Cuánto mejora la convexidad la aproximación del precio?
+
+Un bono de valor nominal USD 1000 paga cupones semestrales a una tasa del $6.50\%$ anual, vence en 12 años y se redime a la par. El rendimiento actual es del $7.20\%$ nominal anual convertible semestralmente. Determine:
+
+a. el precio actual del bono;
+b. la duración de Macaulay, en semestres y en años;
+c. la duración modificada y la convexidad modificada respecto del rendimiento semestral;
+d. el precio exacto si el rendimiento nominal cambia en $-150$, $-100$, $-50$, $+50$, $+100$ y $+150$ puntos básicos;
+e. para cada cambio, la aproximación del precio con la duración sola y con la duración y la convexidad;
+f. los errores absoluto y relativo de cada aproximación, y cómo crecen con el tamaño del cambio;
+g. por qué la aproximación con la duración sola siempre se queda por debajo del precio exacto.
+
+#### Análisis
+
+El cupón es $C=1000(0.065)/2=32.50$, hay $N=24$ semestres y el rendimiento semestral es $j=0.072/2=0.036$. Todas las medidas se calculan respecto de $j$, así que antes de usarlas hay que traducir los cambios, que vienen en la tasa nominal: como $j=y^{(2)}/2$, un cambio de $\Delta y^{(2)}$ es un cambio de $\Delta j=\Delta y^{(2)}/2$. Los seis escenarios son, entonces, $\Delta j=\mp0.0075$, $\mp0.0050$ y $\mp0.0025$.
+
+El plan tiene cuatro pasos. Paso 1: el precio, con la forma de prima y descuento. Paso 2: las medidas, desde sus definiciones. Paso 3: los precios exactos y aproximados de cada escenario. Paso 4: los errores y su orden de magnitud.
+
+#### Resolución
+
+**Paso 1.** Como $C-Rj=32.50-36=-3.50<0$, el bono se compra con descuento. Con $a_{\angl{24}}=15.891021$ al $3.6\%$,
+
+$$
+P=1000-3.50\,a_{\angl{24}}=1000-3.50(15.891021)=944.38.
+$$
+
+**Paso 2.** Con $v=1/1.036$, la duración de Macaulay en semestres es
+
+$$
+D_{\mathrm{mac},j}=\frac{\sum_{r=1}^{24}r\,CF_r\,v^{r}}{P}=16.7951,
+$$
+
+es decir, $D_{\mathrm{mac},y}=16.7951/2=8.3976$ años. La duración y la convexidad modificadas respecto de $j$ son
+
+$$
+D_{\mathrm{mod},j}=\frac{16.7951}{1.036}=16.2115,
+\qquad
+C_{\mathrm{mod},j}=\frac{\sum_{r=1}^{24}r(r+1)\,CF_r\,v^{r+2}}{P}=342.0938.
+$$
+
+**Paso 3.** Para cada escenario, el precio exacto sale de valorar el bono con el nuevo $j$, y las dos aproximaciones son
+
+$$
+P_D=P\left(1-D_{\mathrm{mod},j}\,\Delta j\right),
+\qquad
+P_{D+C}=P\left[1-D_{\mathrm{mod},j}\,\Delta j+\frac12\,C_{\mathrm{mod},j}\,(\Delta j)^2\right].
+$$
+
+Por ejemplo, con una subida de 150 puntos básicos, $\Delta j=0.0075$:
+
+$$
+\begin{aligned}
+P_D&=944.38\left[1-16.2115(0.0075)\right]=829.56,\\
+P_{D+C}&=944.38\left[1-16.2115(0.0075)+\tfrac12(342.0938)(0.0075)^2\right]=838.64,
+\end{aligned}
+$$
+
+frente a un precio exacto de $838.14$. La tabla de la verificación computacional reúne los seis escenarios.
+
+**Paso 4.** Los errores crecen de manera muy distinta. Con la duración sola, el error es de $-1.03$ con una bajada de 50 puntos básicos y de $-9.64$ con una de 150: al triplicar el cambio, el error se multiplica por algo más de nueve. Con la duración y la convexidad, pasa de $-0.02$ a $-0.56$, casi veintisiete veces más. No es casualidad. Por el teorema de Taylor, el error de la aproximación de primer orden es $\frac12P''(\xi)(\Delta j)^2$, de segundo orden, y el de la de segundo orden es $\frac16P'''(\xi)(\Delta j)^3$, de tercer orden; al triplicar $\Delta j$, el primero se multiplica por cerca de $3^2=9$ y el segundo por cerca de $3^3=27$.
+
+Falta la parte g. Por el teorema de Taylor con residuo de Lagrange, existe $\xi$ entre $j$ y $j+\Delta j$ tal que
+
+$$
+P(j+\Delta j)-P_D=\frac12\,P''(\xi)\,(\Delta j)^2.
+$$
+
+Como todos los flujos del bono son positivos, $P''>0$ en todo el dominio, y el lado derecho es positivo para cualquier $\Delta j\neq0$. Así pues, la recta tangente siempre queda por debajo de la curva, suba o baje el rendimiento: la aproximación con la duración sola subestima el precio en todos los escenarios.
+
+#### Interpretación del resultado
+
+La duración es una aproximación de primer orden, y la convexidad, una corrección de segundo orden. Para cambios de 50 puntos básicos, la duración sola se equivoca en un dólar, alrededor del $0.1\%$ del precio, y casi siempre basta. Para cambios de 150 puntos básicos, el error de la duración llega al $1\%$ del precio, mientras que con la convexidad ronda el $0.06\%$. La convexidad importa más cuanto mayor es el cambio de tasa, y para un portafolio que respalda reservas, los cambios grandes son justamente los que preocupan.
+
+#### Verificación con `tidyactuarial`
+
+Este es un problema donde R aporta mucho más que una calculadora: una `tibble` con una fila por escenario permite valorar el bono, aproximar su precio y medir los errores de una sola vez.
+
+```{r}
+#| label: fm-duracion-1
+
+bono_fm1 <- list(
+  face = 1000,                       # valor nominal
+  c = 0.065,                         # tasa cupón anual
+  n = 12,                            # plazo, en años
+  k = 2,                             # cupones semestrales
+  y_type = "nominal_interest",       # rendimiento nominal
+  y_m = 2                            # convertible semestralmente
+)
+y_nominal_fm1 <- 0.072
+
+medidas_fm1 <- dplyr::bind_cols(
+  do.call(bond_duration, c(bono_fm1, y = y_nominal_fm1)),
+  do.call(bond_convexity, c(bono_fm1, y = y_nominal_fm1)) |>
+    dplyr::select(discrete_convexity_periods)
+)
+
+P_fm1 <- dplyr::pull(medidas_fm1, price)
+D_mod_j_fm1 <- dplyr::pull(medidas_fm1, modified_duration_periods_j)
+C_mod_j_fm1 <- dplyr::pull(medidas_fm1, discrete_convexity_periods)
+
+escenarios_fm1 <- tibble::tibble(
+  cambio_pb = c(-150, -100, -50, 50, 100, 150)       # en y^(2)
+) |>
+  dplyr::mutate(
+    delta_j = cambio_pb / 10000 / 2,                  # traducido a j
+    exacto = purrr::map_dbl(
+      cambio_pb,
+      \(cambio) do.call(
+        bond_price, c(bono_fm1, y = y_nominal_fm1 + cambio / 10000)
+      )
+    ),
+    duracion = P_fm1 * (1 - D_mod_j_fm1 * delta_j),
+    duracion_convexidad = P_fm1 *
+      (1 - D_mod_j_fm1 * delta_j + 0.5 * C_mod_j_fm1 * delta_j^2),
+    error_D = duracion - exacto,
+    error_DC = duracion_convexidad - exacto
+  )
+```
+
+```{r}
+#| label: tabla-fm-duracion-1
+#| echo: false
+#| results: asis
+
+escenarios_fm1 |>
+  dplyr::transmute(
+    `Cambio, en pb` = sprintf("%+d", cambio_pb),
+    `Precio exacto` = sprintf("%.2f", exacto),
+    `Solo duración` = sprintf("%.2f", duracion),
+    `Duración y convexidad` = sprintf("%.2f", duracion_convexidad),
+    `Error D` = sprintf("%.2f", error_D),
+    `Error D, en %` = sprintf("%.4f", 100 * error_D / exacto),
+    `Error D+C` = sprintf("%.2f", error_DC),
+    `Error D+C, en %` = sprintf("%.4f", 100 * error_DC / exacto)
+  ) |>
+  tabla_resultado(
+    titulo = "Problema 1: precio exacto, aproximaciones y errores (USD)",
+    align = c("c", rep("r", 7)),
+    max_cols = 8
+  )
+```
+
+```{r}
+#| label: auditoria-fm-duracion-1
+#| echo: false
+#| results: asis
+
+flujos_fm1 <- c(rep(32.5, 23), 1032.5)
+v_fm1 <- 1 / 1.036
+P_formula_fm1 <- sum(flujos_fm1 * v_fm1^(1:24))
+
+tabla_comparacion(
+  magnitud = c(
+    "Precio",
+    "Duración de Macaulay, en semestres",
+    "Duración de Macaulay, en años",
+    "Duración modificada respecto de j",
+    "Convexidad modificada respecto de j"
+  ),
+  analitico = c(
+    P_formula_fm1,
+    sum((1:24) * flujos_fm1 * v_fm1^(1:24)) / P_formula_fm1,
+    sum((1:24) * flujos_fm1 * v_fm1^(1:24)) / P_formula_fm1 / 2,
+    sum((1:24) * flujos_fm1 * v_fm1^(1:24)) / P_formula_fm1 * v_fm1,
+    sum((1:24) * (2:25) * flujos_fm1 * v_fm1^(3:26)) / P_formula_fm1
+  ),
+  paquete = c(
+    P_fm1,
+    medidas_fm1$macaulay_duration_periods,
+    medidas_fm1$macaulay_duration_years,
+    D_mod_j_fm1,
+    C_mod_j_fm1
+  ),
+  digits = 4,
+  titulo = "Auditoría del problema 1"
+)
+```
+
+La gráfica muestra los errores de las dos aproximaciones en una malla fina de cambios. La curva de la duración sola es una parábola hacia abajo, siempre negativa; la de la duración y la convexidad es casi plana cerca de cero y cambia de signo con el cambio, como corresponde a un error de tercer orden.
+
+```{r}
+#| label: grafico-fm-duracion-1
+#| fig-cap: >-
+#|   Problema 1: error de cada aproximación del precio según el cambio en el
+#|   rendimiento nominal.
+
+tibble::tibble(cambio_pb = seq(-300, 300, by = 10)) |>
+  dplyr::mutate(
+    delta_j = cambio_pb / 20000,
+    exacto = purrr::map_dbl(
+      cambio_pb,
+      \(cambio) do.call(
+        bond_price, c(bono_fm1, y = y_nominal_fm1 + cambio / 10000)
+      )
+    ),
+    `Solo duración` = P_fm1 * (1 - D_mod_j_fm1 * delta_j) - exacto,
+    `Duración y convexidad` = P_fm1 *
+      (1 - D_mod_j_fm1 * delta_j + 0.5 * C_mod_j_fm1 * delta_j^2) - exacto
+  ) |>
+  tidyr::pivot_longer(
+    cols = c(`Solo duración`, `Duración y convexidad`),
+    names_to = "aproximacion",
+    values_to = "error"
+  ) |>
+  ggplot2::ggplot(
+    ggplot2::aes(x = cambio_pb, y = error, colour = aproximacion)
+  ) +
+  ggplot2::geom_hline(yintercept = 0, colour = colores_libro[["gris"]]) +
+  ggplot2::geom_line(linewidth = 1) +
+  escala_color_libro(
+    values = colores_libro[c("rojo", "azul")],
+    breaks = c("Solo duración", "Duración y convexidad")
+  ) +
+  ggplot2::labs(
+    x = "Cambio del rendimiento nominal, en puntos básicos",
+    y = "Aproximación menos precio exacto (USD)",
+    colour = NULL,
+    title = "El error de la duración crece con el cuadrado del cambio"
+  )
+```
+
+#### Error frecuente
+
+Insertar el cambio nominal directamente en una duración calculada respecto de la tasa semestral. Con una bajada de 100 puntos básicos, usar $\Delta j=-0.01$ en lugar de $-0.005$ da $944.38\left[1+16.2115(0.01)\right]=1097.48$, frente a un precio exacto de $1025.13$: el error es de más de 70 dólares, unas diecisiete veces el de la aproximación bien hecha. La duración $D_{\mathrm{mod},j}$ está en semestres y responde a $j$; el cambio que se le aplica tiene que estar en la misma escala.
+
+::: {.callout-important title="Resultado" icon=false}
+$P=944.38$, $D_{\mathrm{mac}}=16.7951$ semestres $=8.3976$ años, $D_{\mathrm{mod},j}=16.2115$ y $C_{\mathrm{mod},j}=342.0938$. Con cambios de $\pm150$ puntos básicos, la duración sola se equivoca en $-9.64$ y $-8.58$, y con la convexidad, en $-0.56$ y $0.51$. La duración es la aproximación de primer orden y la convexidad la corrección de segundo orden, y su importancia crece con el tamaño del cambio.
+:::
+
+### Problema 2. Calce de segundo orden con varias obligaciones
+
+Una institución debe pagar 400 000 dentro de 4 años, 600 000 dentro de 8 años y 900 000 dentro de 12 años. La curva de rendimientos es plana, en el $5\%$ efectivo anual. Para respaldar las obligaciones hay tres bonos cupón cero, con vencimientos en 3, 8 y 15 años. Determine los valores nominales que deben comprarse de cada bono para que
+
+$$
+VP_A=VP_L,
+\qquad
+D_A=D_L,
+\qquad
+C_A=C_L.
+$$
+
+Después:
+
+a. verifique las tres condiciones;
+b. calcule el excedente $S(i)=VP_A(i)-VP_L(i)$ al $3\%$, $4\%$, $5\%$, $6\%$ y $7\%$;
+c. grafique $S(i)$;
+d. explique por qué este portafolio es un calce de segundo orden y no una inmunización de Redington.
+
+#### Análisis
+
+Este problema muestra que la duración y la convexidad son propiedades de flujos de caja, no solo de bonos: las obligaciones son una corriente de tres pagos, y se tratan con las mismas definiciones. El recorrido tiene cinco pasos. Paso 1: las tres métricas de las obligaciones. Paso 2: el sistema de ecuaciones. Paso 3: su solución, en valores presentes y en valores nominales. Paso 4: la comprobación. Paso 5: el excedente bajo varias tasas.
+
+La clave del Paso 2 es escoger bien las incógnitas. Sean $X_3$, $X_8$ y $X_{15}$ los **valores presentes** invertidos en cada cupón cero. Como la duración y la convexidad de un portafolio son promedios ponderados por valor presente, las tres condiciones quedan lineales en esas incógnitas. Si se usaran los valores nominales, cada término llevaría su factor de descuento; seguiría siendo lineal, pero menos limpio.
+
+#### Resolución
+
+**Paso 1.** Con $v=1/1.05$,
+
+$$
+VP_L=400\,000\,v^{4}+600\,000\,v^{8}+900\,000\,v^{12}=1\,236\,338.28,
+$$
+
+$$
+D_L=\frac{4(400\,000\,v^{4})+8(600\,000\,v^{8})+12(900\,000\,v^{12})}{VP_L}=8.5567,
+\qquad
+C_L=\frac{v^2\sum_t t(t+1)\,L_t\,v^{t}}{VP_L}=83.6359.
+$$
+
+**Paso 2.** Un cupón cero a $t$ años tiene duración $t$ y convexidad $t(t+1)\,v^2$. Las tres condiciones son
+
+$$
+\begin{aligned}
+X_3+X_8+X_{15}&=VP_L,\\
+3X_3+8X_8+15X_{15}&=D_L\,VP_L,\\
+3(4)X_3+8(9)X_8+15(16)X_{15}&=C_L\,VP_L\,(1.05)^2,
+\end{aligned}
+$$
+
+donde en la tercera ecuación ya multiplicamos los dos lados por $(1.05)^2$ para quitar el factor $v^2$.
+
+**Paso 3.** La solución del sistema es
+
+$$
+X_3=141\,095.32,
+\qquad
+X_8=896\,133.34,
+\qquad
+X_{15}=199\,109.62,
+$$
+
+y los valores nominales, que son lo que pagan los cupones cero al vencer, son
+
+$$
+F_3=X_3(1.05)^{3}=163\,335.47,
+\qquad
+F_8=X_8(1.05)^{8}=1\,323\,997.08,
+\qquad
+F_{15}=X_{15}(1.05)^{15}=413\,934.61.
+$$
+
+**Paso 4.** Por construcción, las tres condiciones se cumplen; la verificación computacional las comprueba con funciones independientes del sistema.
+
+**Paso 5.** Alrededor del $5\%$, el excedente es muy pequeño, porque coinciden el nivel, la primera derivada y la segunda:
+
+$$
+S(3\%)=57.24,
+\quad
+S(4\%)=6.39,
+\quad
+S(5\%)=0,
+\quad
+S(6\%)=-5.11,
+\quad
+S(7\%)=-36.61.
+$$
+
+Fíjese en el patrón de signos: el excedente es positivo cuando las tasas bajan y negativo cuando suben. Es el comportamiento de una función que, cerca de $i_0$, se parece a $(\Delta i)^3$ con coeficiente negativo. Veamos de dónde sale ese signo, sin dejar el nivel matemático del capítulo. Si los pesos de valor presente se ven como probabilidades, igualar valor presente, duración y convexidad es igualar los dos primeros momentos de los tiempos de pago de activos y obligaciones. Entonces, en la tercera derivada del excedente solo sobrevive la diferencia de los terceros momentos centrales, $m_3=\sum_r w_r(u_r-D)^3$, que miden la asimetría de los pagos alrededor de su centro:
+
+$$
+S'''(i_0)=-V_0\,v^3\left(m_{3,A}-m_{3,L}\right),
+\qquad
+S(i_0+\Delta i)\approx\frac16\,S'''(i_0)\,(\Delta i)^3.
+$$
+
+Aquí $m_{3,A}=23.3742$ y $m_{3,L}=-8.6923$: los activos tienen una cola larga hacia el futuro, con el cupón cero a quince años, y las obligaciones no. Por eso $S'''(i_0)<0$, y el excedente cae cuando las tasas suben.
+
+#### Interpretación del resultado
+
+El portafolio reproduce las obligaciones hasta segundo orden alrededor del $5\%$, y por eso la brecha es mínima para cambios pequeños: menos de 7 unidades con un cambio de un punto, frente a obligaciones que valen más de un millón doscientos mil. Pero no es una inmunización de Redington, porque $C_A=C_L$ da $S''(i_0)=0$, y el criterio de la segunda derivada no decide nada. Lo que decide es el término de tercer orden, y su signo puede ser desfavorable, como aquí cuando las tasas suben. Igualar convexidades no garantiza una inmunización global: solo hace coincidir la expansión hasta segundo orden.
+
+#### Verificación con `tidyactuarial`
+
+Las métricas de las obligaciones salen de `duration_cash_flow()` y `convexity_cash_flow()`. El sistema lo resuelve `immunize_duration_convexity()`, y las métricas del portafolio de activos se reconstruyen con `portfolio_duration()` y `portfolio_convexity()`, a partir de las posiciones, para que la comprobación no dependa del sistema.
+
+```{r}
+#| label: fm-calce-segundo-orden
+
+i_fm2 <- 0.05
+obligaciones_fm2 <- tibble::tibble(
+  t = c(4, 8, 12),
+  L = c(400000, 600000, 900000)
+)
+plazos_fm2 <- c(3, 8, 15)                    # cupones cero disponibles
+
+metricas_L_fm2 <- tibble::tibble(
+  VP_L = pv_flow(cf = obligaciones_fm2$L, t = obligaciones_fm2$t, i = i_fm2),
+  D_L = duration_cash_flow(
+    cf = obligaciones_fm2$L, t = obligaciones_fm2$t, rate = i_fm2,
+    duration = "macaulay", output = "value"
+  ),
+  C_L = convexity_cash_flow(
+    cf = obligaciones_fm2$L, t = obligaciones_fm2$t, rate = i_fm2,
+    output = "value"
+  )
+)
+
+calce_fm2 <- immunize_duration_convexity(
+  L = obligaciones_fm2$L,                     # pagos de las obligaciones
+  t = obligaciones_fm2$t,                     # fechas
+  P = 1000 * (1 + i_fm2)^(-plazos_fm2),       # precio por 1000 nominal
+  D = plazos_fm2,                             # duración: el plazo
+  C = plazos_fm2 * (plazos_fm2 + 1) / (1 + i_fm2)^2,   # convexidad
+  i = i_fm2,
+  i_type = "effective"
+)
+
+activos_fm2 <- tibble::tibble(
+  t = plazos_fm2,
+  F = 1000 * calce_fm2$w,                     # valor nominal comprado
+  X = F * (1 + i_fm2)^(-t),                   # valor presente invertido
+  D = t,
+  C = t * (t + 1) / (1 + i_fm2)^2
+)
+
+metricas_A_fm2 <- dplyr::bind_cols(
+  portfolio_duration(activos_fm2, col_P = "X", col_D = "D",
+                     col_portfolio = NULL),
+  portfolio_convexity(activos_fm2, col_P = "X", col_C = "C",
+                      col_portfolio = NULL) |>
+    dplyr::select(C_P)
+)
+
+excedente_fm2 <- \(i) {
+  pv_flow(cf = activos_fm2$F, t = activos_fm2$t, i = i) -
+    pv_flow(cf = obligaciones_fm2$L, t = obligaciones_fm2$t, i = i)
+}
+```
+
+```{r}
+#| label: auditoria-fm-calce-segundo-orden
+#| echo: false
+#| results: asis
+
+v_fm2 <- 1 / 1.05
+VP_L_formula <- sum(obligaciones_fm2$L * v_fm2^obligaciones_fm2$t)
+D_L_formula <- sum(obligaciones_fm2$t * obligaciones_fm2$L *
+                     v_fm2^obligaciones_fm2$t) / VP_L_formula
+C_L_formula <- sum(obligaciones_fm2$t * (obligaciones_fm2$t + 1) *
+                     obligaciones_fm2$L * v_fm2^obligaciones_fm2$t) *
+  v_fm2^2 / VP_L_formula
+X_formula <- solve(
+  rbind(1, plazos_fm2, plazos_fm2 * (plazos_fm2 + 1)),
+  VP_L_formula * c(1, D_L_formula, C_L_formula / v_fm2^2)
+)
+
+tabla_comparacion(
+  magnitud = c(
+    "Valor presente de las obligaciones",
+    "Duración de las obligaciones",
+    "Convexidad de las obligaciones",
+    "Valor nominal del cupón cero a 3 años",
+    "Valor nominal del cupón cero a 8 años",
+    "Valor nominal del cupón cero a 15 años",
+    "Valor presente de los activos",
+    "Duración de los activos",
+    "Convexidad de los activos"
+  ),
+  analitico = c(
+    VP_L_formula, D_L_formula, C_L_formula,
+    X_formula * 1.05^plazos_fm2,
+    VP_L_formula, D_L_formula, C_L_formula
+  ),
+  paquete = c(
+    metricas_L_fm2$VP_L, metricas_L_fm2$D_L, metricas_L_fm2$C_L,
+    activos_fm2$F,
+    metricas_A_fm2$P_total, metricas_A_fm2$D_P, metricas_A_fm2$C_P
+  ),
+  digits = 4,
+  titulo = "Auditoría del problema 2"
+)
+```
+
+```{r}
+#| label: tabla-fm-calce-segundo-orden
+#| echo: false
+#| results: asis
+
+tibble::tibble(tasa = c(0.03, 0.04, 0.05, 0.06, 0.07)) |>
+  dplyr::mutate(
+    S = round(purrr::map_dbl(tasa, excedente_fm2), 8) + 0,
+    tasa = sprintf("%.0f %%", 100 * tasa)
+  ) |>
+  dplyr::rename(Tasa = tasa, `Excedente S(i)` = S) |>
+  tabla_resultado(
+    titulo = "Problema 2: excedente del calce de segundo orden",
+    digits = 2,
+    align = c("c", "r")
+  )
+```
+
+La brecha la grafica `plot_immunization_gap()`, con los cupones cero como activos y una unidad de cada valor nominal.
+
+```{r}
+#| label: grafico-fm-calce-segundo-orden
+#| fig-cap: >-
+#|   Problema 2: brecha del calce de segundo orden. La curva es plana en el
+#|   5 % y cruza el cero, como una cúbica.
+
+plot_immunization_gap(
+  L = obligaciones_fm2$L,
+  t = obligaciones_fm2$t,
+  asset_cashflows = purrr::map2(
+    activos_fm2$F, activos_fm2$t,
+    \(pago, fecha) list(cf = pago, t = fecha)
+  ),
+  w = c(1, 1, 1),                       # una unidad de cada valor nominal
+  i = i_fm2,
+  i_type = "effective",
+  delta = 0.02                          # del 3 % al 7 %
+) +
+  ggplot2::scale_x_continuous(
+    labels = scales::label_percent(accuracy = 0.1)
+  ) +
+  ggplot2::labs(
+    x = "Tasa efectiva anual",
+    y = "Excedente S(i)",
+    title = "Un calce de segundo orden no es Redington"
+  )
+```
+
+#### Error frecuente
+
+Llamar inmunización de Redington a un calce de segundo orden, o suponer que, como coinciden valor, duración y convexidad, el excedente no puede ser negativo. Redington exige $C_A>C_L$ estrictamente, y aquí $C_A=C_L$. La tabla lo muestra: con una subida de dos puntos, el excedente es de $-36.61$.
+
+::: {.callout-important title="Resultado" icon=false}
+$VP_L=1\,236\,338.28$, $D_L=8.5567$ y $C_L=83.6359$. Hay que invertir $X_3=141\,095.32$, $X_8=896\,133.34$ y $X_{15}=199\,109.62$, es decir, comprar valores nominales de $163\,335.47$, $1\,323\,997.08$ y $413\,934.61$. El excedente es positivo si las tasas bajan y negativo si suben, porque lo gobierna el término de tercer orden. Es un calce de segundo orden, no una inmunización de Redington.
+:::
+
+### Problema 3. ¿Igualar la duración es suficiente?
+
+Una compañía debe pagar 700 000 dentro de 3 años y 1 000 000 dentro de 12 años, y valora sus obligaciones al $5\%$ efectivo anual. Considera dos estrategias, ambas con bonos cupón cero: la estrategia A usa bonos a 7 y a 8 años, y la estrategia B, bonos a 1 y a 15 años. En las dos, las cantidades se escogen para que $VP_A=VP_L$ y $D_A=D_L$. Determine:
+
+a. el valor presente, la duración y la convexidad de las obligaciones;
+b. para cada estrategia, los valores presentes y los valores nominales de cada bono;
+c. la convexidad de cada estrategia, y cuál cumple las condiciones de Redington;
+d. el excedente de cada estrategia al $3\%$, $4\%$, $5\%$, $6\%$ y $7\%$, y su gráfica;
+e. por qué dos carteras con igual valor presente e igual duración se comportan de manera opuesta ante cambios de tasa.
+
+#### Análisis
+
+Las dos estrategias van a coincidir en lo que el calce de duración controla, el valor y la duración, así que toda la diferencia estará en la convexidad. Por el resultado de la dispersión, eso es lo mismo que decir que estará en qué tan repartidos en el tiempo están los activos alrededor de la duración común. La estrategia A pone el dinero muy cerca del centro de gravedad; la B lo reparte en los extremos. El plan tiene cuatro pasos. Paso 1: las métricas de las obligaciones. Paso 2: los pesos de cada estrategia. Paso 3: las convexidades. Paso 4: el excedente.
+
+#### Resolución
+
+**Paso 1.** Con $v=1/1.05$,
+
+$$
+VP_L=700\,000\,v^{3}+1\,000\,000\,v^{12}=1\,161\,523.74,
+\qquad
+D_L=\frac{3(700\,000\,v^{3})+12(1\,000\,000\,v^{12})}{VP_L}=7.3146,
+$$
+
+y $C_L=73.5002$. Los pesos de los dos pagos son $0.5206$ y $0.4794$, así que la dispersión de las obligaciones es $\sigma_L^2=0.5206(3-7.3146)^2+0.4794(12-7.3146)^2=20.2156$.
+
+**Paso 2.** Para la estrategia A, los pesos de valor presente $w_7$ y $w_8$ cumplen $w_7+w_8=1$ y $7w_7+8w_8=D_L$, de donde $w_8=D_L-7=0.314623$ y $w_7=0.685377$. Así,
+
+$$
+X_7=0.685377\,VP_L=796\,081.92,
+\qquad
+X_8=0.314623\,VP_L=365\,441.81,
+$$
+
+y los valores nominales son $F_7=X_7(1.05)^7=1\,120\,167.21$ y $F_8=X_8(1.05)^8=539\,924.00$. Para la estrategia B, $w_1+w_{15}=1$ y $w_1+15w_{15}=D_L$ dan $w_{15}=(D_L-1)/14=0.451044$ y $w_1=0.548956$, de donde
+
+$$
+X_1=637\,624.86,
+\quad
+X_{15}=523\,898.87,
+\quad
+F_1=669\,506.11,
+\quad
+F_{15}=1\,089\,148.13.
+$$
+
+**Paso 3.** La convexidad de un portafolio de cupones cero es el promedio de $t(t+1)\,v^2$ con los pesos de valor presente:
+
+$$
+C_A=v^2\left[0.685377(7)(8)+0.314623(8)(9)\right]=55.3596<73.5002=C_L,
+$$
+
+$$
+C_B=v^2\left[0.548956(1)(2)+0.451044(15)(16)\right]=99.1824>73.5002=C_L.
+$$
+
+La estrategia A no cumple Redington; la B sí. Con el resultado de la dispersión se ve por qué: la estrategia A tiene $\sigma_A^2=0.2156$, casi nada, porque sus dos bonos están a un año de distancia, mientras que la B tiene $\sigma_B^2=48.5303$. Y en efecto, $v^2(0.2156-20.2156)=-18.1406=C_A-C_L$ y $v^2(48.5303-20.2156)=25.6822=C_B-C_L$.
+
+**Paso 4.** Llevando los valores nominales al valor presente con cada tasa, los excedentes son los de la tabla de la verificación computacional. En la estrategia A, el excedente es negativo a los dos lados del $5\%$; en la B, positivo a los dos lados.
+
+Falta justificar por qué el signo de la convexidad decide. En $i_0$, las dos estrategias cumplen $S(i_0)=0$, por la igualdad de valor presente, y $S'(i_0)=0$, por la de duración. Por el teorema de Taylor,
+
+$$
+S(i_0+\Delta i)=\frac12\,S''(i_0)\,(\Delta i)^2+O\bigl((\Delta i)^3\bigr),
+\qquad
+S''(i_0)=V_0\,(C_A-C_L).
+$$
+
+Si $C_A>C_L$, $S''(i_0)>0$ e $i_0$ es un mínimo local del excedente: $S(i)\geq0$ cerca de $i_0$. Si $C_A<C_L$, $i_0$ es un máximo local, y cualquier cambio pequeño de la tasa, hacia arriba o hacia abajo, deja a la compañía en déficit.
+
+#### Interpretación del resultado
+
+Las dos carteras valen lo mismo y tienen el mismo centro de gravedad, pero la A concentra los activos alrededor de los 7.31 años, mientras que las obligaciones están repartidas entre los 3 y los 12. Si las tasas bajan, la obligación a 12 años sube de valor más que los activos de la estrategia A, que están más cerca; si suben, la obligación a 3 años pierde menos valor que esos activos. En los dos casos, la compañía queda en déficit. La estrategia B pone activos más allá de los dos extremos de las obligaciones, y le pasa lo contrario. Calzar la duración no basta: la tercera condición de Redington es la que dice de qué lado queda la compañía.
+
+#### Verificación con `tidyactuarial`
+
+Las dos estrategias salen de la misma función, `immunize_duration()`, con bonos distintos, y la convexidad de cada cartera la calcula `portfolio_convexity()` a partir de sus posiciones.
+
+```{r}
+#| label: fm-redington-calce
+
+i_fm3 <- 0.05
+obligaciones_fm3 <- tibble::tibble(t = c(3, 12), L = c(700000, 1000000))
+
+estrategias_fm3 <- tibble::tibble(
+  estrategia = c("A: bonos a 7 y 8 años", "B: bonos a 1 y 15 años"),
+  plazos = list(c(7, 8), c(1, 15))
+) |>
+  dplyr::mutate(
+    calce = purrr::map(
+      plazos,
+      \(t_bonos) immunize_duration(
+        L = obligaciones_fm3$L,
+        t = obligaciones_fm3$t,
+        P = 1000 * (1 + i_fm3)^(-t_bonos),   # precio por 1000 nominal
+        D = t_bonos,                         # duración: el plazo
+        i = i_fm3,
+        i_type = "effective"
+      )
+    ),
+    posiciones = purrr::map2(
+      plazos, calce,
+      \(t_bonos, sol) tibble::tibble(
+        t = t_bonos,
+        F = 1000 * sol$w,                    # valores nominales
+        X = F * (1 + i_fm3)^(-t),            # valores presentes
+        C = t * (t + 1) / (1 + i_fm3)^2      # convexidad de cada bono
+      )
+    ),
+    C_A = purrr::map_dbl(
+      posiciones,
+      \(pos) portfolio_convexity(
+        pos, col_P = "X", col_C = "C", col_portfolio = NULL
+      )$C_P
+    )
+  )
+
+C_L_fm3 <- convexity_cash_flow(
+  cf = obligaciones_fm3$L, t = obligaciones_fm3$t, rate = i_fm3,
+  output = "value"
+)
+
+brechas_fm3 <- tidyr::expand_grid(
+  dplyr::select(estrategias_fm3, estrategia, posiciones),
+  tasa = seq(0.02, 0.08, by = 0.0005)        # malla fina de tasas
+) |>
+  dplyr::mutate(
+    S = purrr::map2_dbl(
+      posiciones, tasa,
+      \(pos, i) pv_flow(cf = pos$F, t = pos$t, i = i) -
+        pv_flow(cf = obligaciones_fm3$L, t = obligaciones_fm3$t, i = i)
+    )
+  )
+```
+
+```{r}
+#| label: auditoria-fm-redington-calce
+#| echo: false
+#| results: asis
+
+v_fm3 <- 1 / 1.05
+VP_L_fm3 <- sum(obligaciones_fm3$L * v_fm3^obligaciones_fm3$t)
+D_L_fm3 <- sum(obligaciones_fm3$t * obligaciones_fm3$L *
+                 v_fm3^obligaciones_fm3$t) / VP_L_fm3
+w8 <- D_L_fm3 - 7
+w15 <- (D_L_fm3 - 1) / 14
+
+tabla_comparacion(
+  magnitud = c(
+    "Convexidad de las obligaciones",
+    "Valor nominal a 7 años (A)",
+    "Valor nominal a 8 años (A)",
+    "Valor nominal a 1 año (B)",
+    "Valor nominal a 15 años (B)",
+    "Convexidad de la estrategia A",
+    "Convexidad de la estrategia B"
+  ),
+  analitico = c(
+    sum(obligaciones_fm3$t * (obligaciones_fm3$t + 1) *
+          obligaciones_fm3$L * v_fm3^obligaciones_fm3$t) * v_fm3^2 /
+      VP_L_fm3,
+    (1 - w8) * VP_L_fm3 * 1.05^7,
+    w8 * VP_L_fm3 * 1.05^8,
+    (1 - w15) * VP_L_fm3 * 1.05,
+    w15 * VP_L_fm3 * 1.05^15,
+    v_fm3^2 * ((1 - w8) * 56 + w8 * 72),
+    v_fm3^2 * ((1 - w15) * 2 + w15 * 240)
+  ),
+  paquete = c(
+    C_L_fm3,
+    estrategias_fm3$posiciones[[1]]$F,
+    estrategias_fm3$posiciones[[2]]$F,
+    estrategias_fm3$C_A
+  ),
+  digits = 4,
+  titulo = "Auditoría del problema 3"
+)
+```
+
+```{r}
+#| label: tabla-fm-redington-calce
+#| echo: false
+#| results: asis
+
+brechas_fm3 |>
+  dplyr::filter(round(tasa, 4) %in% c(0.03, 0.04, 0.05, 0.06, 0.07)) |>
+  dplyr::mutate(
+    S = round(S, 8) + 0,
+    tasa = sprintf("%.0f %%", 100 * tasa)
+  ) |>
+  dplyr::select(tasa, estrategia, S) |>
+  tidyr::pivot_wider(names_from = estrategia, values_from = S) |>
+  dplyr::rename(Tasa = tasa) |>
+  tabla_resultado(
+    titulo = "Problema 3: excedente de las dos estrategias",
+    digits = 2,
+    align = c("c", "r", "r")
+  )
+```
+
+```{r}
+#| label: grafico-fm-redington-calce
+#| fig-cap: >-
+#|   Problema 3: con el mismo valor presente y la misma duración, una
+#|   estrategia tiene un máximo en el 5 % y la otra, un mínimo.
+
+brechas_fm3 |>
+  ggplot2::ggplot(ggplot2::aes(x = tasa, y = S, colour = estrategia)) +
+  ggplot2::geom_hline(yintercept = 0, colour = colores_libro[["gris"]]) +
+  ggplot2::geom_vline(
+    xintercept = i_fm3,
+    linetype = "dotted",
+    colour = colores_libro[["gris"]]
+  ) +
+  ggplot2::geom_line(linewidth = 1) +
+  escala_color_libro(values = colores_libro[c("rojo", "verde")]) +
+  ggplot2::scale_x_continuous(
+    labels = scales::label_percent(accuracy = 0.1)
+  ) +
+  ggplot2::labs(
+    x = "Tasa efectiva anual",
+    y = "Excedente S(i)",
+    colour = NULL,
+    title = "Calzar la duración no basta"
+  )
+```
+
+#### Error frecuente
+
+Dar por inmunizada una cartera porque iguala valor presente y duración. La función `immunize_duration()` produjo las dos estrategias sin protestar, y una de ellas pierde con cualquier cambio de la tasa. La tercera condición se comprueba aparte, y no es un detalle técnico: decide si el $5\%$ es un mínimo o un máximo del excedente.
+
+::: {.callout-important title="Resultado" icon=false}
+$VP_L=1\,161\,523.74$, $D_L=7.3146$ y $C_L=73.5002$. La estrategia A ($F_7=1\,120\,167.21$, $F_8=539\,924.00$) tiene $C_A=55.3596<C_L$ y un máximo local del excedente en el $5\%$; la estrategia B ($F_1=669\,506.11$, $F_{15}=1\,089\,148.13$) tiene $C_A=99.1824>C_L$ y cumple Redington: $VP_A=VP_L$, $D_A=D_L$ y $C_A>C_L$.
+:::
+
+
+## Ejercicios del capítulo
+
+Los ejercicios siguen la progresión
+
+$$
+\text{sensibilidad}
+\longrightarrow
+\text{duración}
+\longrightarrow
+\text{convexidad}
+\longrightarrow
+\text{portafolios}
+\longrightarrow
+\text{inmunización}.
+$$
+
+En todos conviene seguir el mismo orden: identificar los flujos, sus fechas y la tasa; plantear la medida o la condición que se pide; y solo después usar `tidyactuarial` para calcular o auditar.
+
+### Corrientes, duración y convexidad
+
+1. **La duración como promedio.** La aseguradora debe pagar COP 35, 50, 65 y 90 millones dentro de 1, 2.5, 4 y 7 años, y valora esas obligaciones al $6.5\%$ efectivo anual.
+
+   a. Calcule el valor presente y los pesos $w_r$.
+   b. Verifique que $\sum_rw_r=1$.
+   c. Calcule $D_{\mathrm{mac}}$, $D_{\mathrm{mod}}$, $C_{\mathrm{mac}}$ y $C_{\mathrm{mod}}$, y compruebe que $C_{\mathrm{mod}}=v^2(C_{\mathrm{mac}}+D_{\mathrm{mac}})$.
+   d. Audite con `duration_cash_flow()` y `convexity_cash_flow()`.
+   e. Identifique qué pago contribuye más a la duración.
+
+   Valor de control: $P=184.0219$; los pesos son 0.1786, 0.2321, 0.2746 y 0.3147; $D_{\mathrm{mac}}=4.0602$, $D_{\mathrm{mod}}=3.8124$, $C_{\mathrm{mac}}=21.4438$ y $C_{\mathrm{mod}}=22.4858$. El pago a 7 años aporta 2.2030 años de duración.
+
+2. **Cambio de la fecha de valoración.** Considere pagos de 20, 45, 60 y 100 en $t=1,3,5,8$, valorados al $7\%$.
+
+   a. Calcule $P_0$, la duración de Macaulay y la convexidad modificada en $t_0=0$.
+   b. Repita el cálculo justo después del pago de $t=3$.
+   c. Explique por qué, en general, la duración en $t_0=3$ no es la duración en $t_0=0$ menos 3.
+   d. Audite con `valuation_time = 3`.
+
+   Valor de control: en $t_0=0$, $P_0=156.4051$, $D_{\mathrm{mac}}=5.1686$ y $C_{\mathrm{mod}}=33.2389$; en $t_0=3$, $P_3=123.7049$, $D_{\mathrm{mac}}=3.7291$ y $C_{\mathrm{mod}}=17.3226$, y no $5.1686-3=2.1686$.
+
+3. **Flujos con signos distintos.** Una inversión tiene flujos de $-100$, 40, 45 y 50 en $t=1,2,4,6$, y se valora al $8\%$.
+
+   a. Calcule el valor presente, la duración y la convexidad, cuando estén definidas.
+   b. Calcule los pesos de valor presente.
+   c. Explique por qué los pesos pueden perder su interpretación como fracciones de un promedio, y por qué $\sigma^2$ deja de ser una varianza.
+   d. Analice qué pasa si el valor presente es cero para alguna tasa.
+
+   Valor de control: $P=6.2858$; los pesos son $-14.7305$, 5.4557, 5.2621 y 5.0127; $D_{\mathrm{mac}}=47.3053$, muy por fuera de las fechas de pago, y $C_{\mathrm{mod}}=273.5312$. El valor presente es cero con $i=10.4648\%$.
+
+### Bonos y aproximaciones
+
+4. **Rendimiento semestral, rendimiento anual y unidades.** Un bono tiene $F=R=1\,000\,000$, cupón anual del $7.6\%$ pagadero semestralmente, plazo de nueve años y rendimiento efectivo anual del $8.4\%$.
+
+   a. Determine el cupón y el rendimiento semestrales.
+   b. Calcule el precio y la duración de Macaulay, en periodos y en años.
+   c. Calcule $D_{\mathrm{mod},j}$ y $D_{\mathrm{mod},y}$.
+   d. Calcule $C_{\mathrm{mod},j}$ y $C_{\mathrm{mod},j}/k^2$.
+   e. Obtenga $C_{\mathrm{mod},y}$ con la regla de la cadena.
+   f. Audite con `bond_duration()` y `bond_convexity()` las magnitudes que estas funciones devuelven directamente, y verifique $C_{\mathrm{mod},y}$ por separado con `convexity_cash_flow()`.
+
+   Valor de control: $C=38\,000$, $j=4.1153\%$, $P=960\,454.18$, $D_{\mathrm{mac},j}=13.2484$, $D_{\mathrm{mac},y}=6.6242$, $D_{\mathrm{mod},j}=12.7247$, $D_{\mathrm{mod},y}=6.1109$, $C_{\mathrm{mod},j}=207.2896$, $C_{\mathrm{mod},j}/k^2=51.8224$ y $C_{\mathrm{mod},y}=50.6253$.
+
+5. **Duración frente a duración y convexidad.** Para el bono del ejercicio anterior, lleve el rendimiento del $8.4\%$ al $9.0\%$ y luego al $10.4\%$. Compare el precio exacto, la aproximación por duración y la aproximación por duración y convexidad, junto con sus errores.
+
+   Valor de control: al $9.0\%$, el precio exacto es $926\,097.58$, la duración da $925\,238.91$ y la duración con convexidad, $926\,114.13$; al $10.4\%$, son $852\,203.72$, $843\,069.94$ y $852\,794.60$.
+
+6. **Dos aproximaciones.** Un bono tiene un precio de 975.40, una duración de Macaulay de 7.20 años y un rendimiento efectivo anual del $6.8\%$. Si el rendimiento pasa al $7.1\%$, compare la aproximación por duración modificada con la aproximación de Macaulay de primer orden,
+
+   $$
+   P_1\approx P_0\left(\frac{1+y_0}{1+y_1}\right)^{D_0}.
+   $$
+
+   Explique por qué no son la misma aproximación.
+
+   Valor de control: la primera da 955.67 y la segunda, 955.90.
+
+### Portafolios y movimientos de tasas
+
+7. **Peso económico y contribución al riesgo.** Considere el siguiente portafolio:
+
+   | Activo | Títulos | Precio | Duración modificada | Convexidad modificada |
+   |---|---:|---:|---:|---:|
+   | A | 800 | 97.50 | 3.10 | 14.20 |
+   | B | 500 | 104.20 | 6.40 | 52.80 |
+   | C | 250 | 89.60 | 10.20 | 121.50 |
+
+   a. Calcule el valor de mercado y el peso de cada posición.
+   b. Calcule la duración y la convexidad del portafolio.
+   c. Determine la contribución de cada activo a la duración y a la convexidad.
+   d. Explique por qué una posición con poco peso económico puede contribuir mucho a la convexidad.
+   e. Audite con `portfolio_duration()` y `portfolio_convexity()`.
+
+   Valor de control: los valores de mercado son 78 000, 52 100 y 22 400, con pesos 0.5115, 0.3416 y 0.1469; $D^{\mathrm{port}}_{\mathrm{mod}}=5.2703$ y $C^{\mathrm{port}}_{\mathrm{mod}}=43.1481$. La posición C aporta 17.8466 de convexidad con el $14.69\%$ del valor.
+
+8. **Curva plana y desplazamiento paralelo.** Considere las tasas spot iniciales del $4.5\%$, $5.0\%$, $5.6\%$ y $6.1\%$ para plazos de 1, 3, 5 y 10 años. Clasifique cada escenario como desplazamiento paralelo o no paralelo:
+
+   a. $5.0\%$, $5.5\%$, $6.1\%$ y $6.6\%$;
+   b. $5.5\%$, $5.8\%$, $6.2\%$ y $6.4\%$;
+   c. $4.0\%$, $4.5\%$, $5.1\%$ y $5.6\%$.
+
+   Justifique con los cambios $\Delta s_t$ y explique por qué una curva que no es plana puede tener un desplazamiento paralelo. Aclare, además, por qué saber que un cambio es paralelo no basta para que la duración de Macaulay, deducida con una tasa única, sea la medida exacta de la sensibilidad a esa curva.
+
+   Valor de control: a y c son paralelos, con $\Delta s_t=+0.5$ y $-0.5$ puntos; b no lo es.
+
+### Inmunización
+
+9. **Un calce de duración que no cumple Redington.** Unas obligaciones tienen $VP_L=2\,000\,000$, $D_L=6.5$ y $C_L=48$. Hay dos activos disponibles, con $(D,C)$ iguales a $(5,30)$ y $(10,75)$.
+
+   a. Determine los valores invertidos que igualan el valor presente y la duración.
+   b. Calcule la convexidad del portafolio.
+   c. Determine el signo de $S''(i_0)$ y clasifique la estrategia.
+
+   Valor de control: $X_1=1\,400\,000$, $X_2=600\,000$ y $C_A=43.5<48$, así que $S''(i_0)<0$.
+
+10. **Redington.** Una aseguradora debe pagar 1 500 000 dentro de seis años. La tasa es del $5.5\%$ y hay bonos cupón cero a tres y a nueve años.
+
+    a. Determine el valor presente de la obligación y la asignación de los activos.
+    b. Calcule los montos que pagan los cupones cero al vencer.
+    c. Verifique las tres condiciones de Redington, la tercera también con el resultado de la dispersión.
+    d. Calcule el excedente al $4.5\%$ y al $6.5\%$.
+
+    Valor de control: $V_0=1\,087\,868.75$, $X_3=X_9=543\,934.37$, $Z_3=638\,710.25$, $Z_9=880\,681.03$, $C_L=37.7350$, $C_A=45.8211$, $S(4.5\%)=470.18$ y $S(6.5\%)=411.75$.
+
+11. **Inmunización completa.** Una obligación de 800 000 vence dentro de siete años. La tasa inicial es del $6\%$ y hay bonos cupón cero a cuatro y a diez años.
+
+    a. Determine las proporciones de valor presente con la regla de la balanza, sin resolver un sistema.
+    b. Calcule los montos que pagan los cupones cero.
+    c. Compruebe la igualdad de valor presente y de duración.
+    d. Demuestre que $C_A>C_L$.
+    e. Justifique analíticamente por qué $VP_A(i)\geq VP_L(i)$ dentro del modelo.
+    f. Explique por qué la conclusión no cubre un movimiento no paralelo de la curva.
+
+    Valor de control: $V_0=532\,045.69$, $X_4=X_{10}=266\,022.85$, $Z_4=335\,847.71$, $Z_{10}=476\,406.40$, $C_L=49.8398$ y $C_A=57.8498$.
+
+12. **Igualar duración y convexidad.** Unas obligaciones tienen $VP_L=900\,000$, $D_L=7.2$ y $C_L=61$. Hay tres activos con $(P,D,C)$ iguales a $(94,3,14)$, $(103,7,52)$ y $(81,12,139)$.
+
+    a. Plantee el sistema en valores invertidos.
+    b. Determine las inversiones y las unidades.
+    c. Compruebe que $VP_A=VP_L$, $D_A=D_L$ y $C_A=C_L$.
+    d. Explique por qué la estrategia no cumple estrictamente Redington.
+    e. Explique por qué, para auditar con `immunize_duration_convexity()`, haría falta conocer la corriente de obligaciones y no solo sus métricas.
+
+    Valor de control: las inversiones son $157\,215.19$, $581\,012.66$ y $161\,772.15$, y las unidades, 1672.5020, 5640.8996 y 1997.1871.
+
+13. **La brecha de inmunización.** Para una de las estrategias anteriores, calcule $S(i)$ en al menos cinco tasas alrededor de $i_0$, grafíquela con `plot_immunization_gap()` y distinga qué conclusiones salen de la figura y cuáles requieren una demostración.
+
+14. **Verdadero o falso.** Justifique matemáticamente cada afirmación:
+
+    a. Dos portafolios con igual valor presente tienen necesariamente la misma duración.
+    b. Un bono cupón cero tiene una duración de Macaulay igual a su plazo.
+    c. Para una corriente de flujos positivos, $\min_rt_r\leq D_{\mathrm{mac}}\leq\max_rt_r$.
+    d. La duración modificada siempre es mayor que la duración de Macaulay.
+    e. Una curva tiene que ser plana para tener un desplazamiento paralelo.
+    f. Igualar la duración garantiza Redington.
+    g. Igualar las convexidades cumple estrictamente Redington.
+    h. La inmunización completa protege frente a cualquier deformación de la curva.
+    i. Una gráfica con $S(i)\geq0$ en los puntos dibujados demuestra una inmunización completa.
+    j. Una estrategia inmunizada puede requerir rebalanceo.
+    k. Una corriente con flujos de signos distintos puede tener una duración negativa.
+    l. `immunize_duration()` e `immunize_duration_convexity()` resuelven problemas distintos.
+
+    Valor de control: son verdaderas b, c, j, k y l.
+
+15. **Qué información necesita cada estrategia.** Este ejercicio es conceptual y no se resuelve con una fórmula. Considere tres estrategias: I, inmunización de Redington; II, inmunización completa (*full immunization*); III, calce exacto de flujos (*dedication*). Si el monto de una obligación se conoce, pero su fecha de pago no, ¿cuáles de las estrategias se pueden implementar con la información disponible?
+
+    **A.** Solo I. **B.** Solo II. **C.** Solo III. **D.** Ninguna de las tres. **E.** Las tres.
+
+    Para cada estrategia, identifique primero qué información sobre el tiempo necesita: qué hace falta para calcular una duración y una convexidad, qué hace falta para poner activos antes y después de la obligación y qué hace falta para reproducir exactamente los flujos. La dificultad está en reconocer las hipótesis mínimas de cada método.
+
+    Valor de control: D.
+
+### Ejercicios con R: `tidyactuarial` y el tidyverse
+
+Estos ejercicios se resuelven en R. Combinan las funciones de sensibilidad e inmunización de `tidyactuarial` con el tidyverse (`dplyr`, `tidyr`, `purrr` y `ggplot2`) para recorrer muchos escenarios a la vez, armar portafolios y graficar resultados. Como en el resto del capítulo, plantee primero la medida o la condición: el código debe confirmarla y extenderla, no reemplazarla.
+
+16. **La duración a lo largo del contrato.** Retome el seguro educativo del capítulo, al $7\%$.
+
+    a. Con `tibble()` y `purrr::map_dbl()`, calcule $D_{\mathrm{mac}}$ con `duration_cash_flow()` para fechas de valoración de 0 a 5.99 años, cada 0.01.
+    b. Grafique la duración contra la fecha de valoración. Explique por qué, entre dos pagos, la gráfica es una recta de pendiente $-1$, y por qué salta hacia arriba en cada fecha de pago.
+    c. Relacione los saltos con la convención *ex-cash-flow* de la función.
+
+    Valor de control: $D_{\mathrm{mac}}$ vale 3.6512 en $t_0=0$, 3.1512 en $t_0=0.5$, 3.2371 en $t_0=1$, 3.0872 en $t_0=2$ y 2.0000 en $t_0=4$.
+
+    Puede arrancar así:
+
+    ```r
+    library(tidyverse)
+    library(tidyactuarial)
+
+    trayectoria <- tibble(t0 = seq(0, 5.99, by = 0.01)) |>
+      mutate(
+        D_mac = map_dbl(
+          t0,
+          \(fecha) duration_cash_flow(
+            cf = c(120, 160, 220, 300), t = c(1, 2, 4, 6),
+            rate = 0.07, valuation_time = fecha
+          )
+        )
+      )
+    ```
+
+17. **Una familia de bonos.** Considere bonos de valor nominal 1000, cupón semestral del $8\%$ anual y rendimiento del $9\%$ efectivo anual, con plazos de 2, 5, 10, 20 y 30 años.
+
+    a. Guarde los plazos en una `tibble` y, con `purrr::map()`, aplique `bond_duration()` y `bond_convexity()` a cada uno; junte los resultados con `tidyr::unnest()`.
+    b. Calcule $C_{\mathrm{mod},y}$ con la regla de la cadena en una columna nueva.
+    c. Grafique $D_{\mathrm{mac},y}$ y $C_{\mathrm{mod},y}$ contra el plazo.
+    d. Demuestre que, cuando el plazo crece, $D_{\mathrm{mac},y}$ tiende a la duración de una perpetuidad con los mismos cupones, $(1+j)/(jk)$, y compruébelo numéricamente.
+
+    Valor de control: $D_{\mathrm{mac},y}$ vale 1.8866, 4.2025, 6.9764, 9.9215 y 11.1056, y $C_{\mathrm{mod},y}$, 4.6854, 20.0613, 56.7674, 131.2660 y 182.8198; el límite es 11.8557 años.
+
+18. **Dos portafolios en una sola llamada.** Paola compara el portafolio de la aseguradora del capítulo con una alternativa que tiene los mismos tres títulos y el mismo valor total, $90\,045$, pero repartido en 30 000, 30 000 y 30 045.
+
+    a. Arme una sola `tibble` con una fila por posición y una columna `portafolio` que identifique cada portafolio.
+    b. Con `portfolio_duration()` y `portfolio_convexity()`, usando `col_portfolio = "portafolio"`, obtenga las medidas de los dos portafolios en una sola llamada de cada función.
+    c. Estime con la aproximación de segundo orden la pérdida de cada portafolio si los rendimientos suben un punto, y explique la diferencia con el peso de la posición C.
+
+    Valor de control: el portafolio actual tiene $D^{\mathrm{port}}_{\mathrm{mod}}=4.9261$ y $C^{\mathrm{port}}_{\mathrm{mod}}=38.7742$; el alternativo, $5.9351$ y $53.0924$.
+
+19. **Rebalancear una inmunización.** Retome la obligación de 1 000 000 a cinco años, completamente inmunizada al $6\%$ con cupones cero a tres y a siete años.
+
+    a. Un año después, con la tasa todavía en el $6\%$, calcule el valor presente y la duración de los activos y de la obligación. ¿Hace falta rebalancear?
+    b. Suponga ahora que, al cabo de ese año, la tasa salta al $7\%$. Repita el cálculo.
+    c. Con `immunize_duration()`, calcule las nuevas unidades de los cupones cero, que ahora vencen en 2 y 6 años, y compárelas con las que se tienen: 444.9982 y 561.8000 unidades de 1000.
+
+    Valor de control: al $6\%$, $VP_A=VP_L=792\,093.66$ y $D_A=D_L=4$; al $7\%$, $VP_A=763\,029.74$, $VP_L=762\,895.21$ y $D_A=3.9624\neq4$; las nuevas unidades son 436.7194 y 572.4500.
+
+20. **La brecha en una malla de tasas.** Retome las cuatro estrategias del caso integrador.
+
+    a. Con `tidyr::expand_grid()`, combine las cuatro estrategias con una malla de tasas del $2\%$ al $8\%$, cada $0.1$ puntos.
+    b. Calcule el excedente de cada combinación con `pv_flow()` y `purrr::map2_dbl()`.
+    c. Grafique las cuatro brechas con `ggplot2` y la paleta del libro, y marque el $5\%$.
+    d. Identifique en la gráfica qué estrategia tiene un mínimo, cuál un máximo y cuál cambia de signo en el $5\%$, y relacione cada forma con el signo de $S''(i_0)$.
+
+    Valor de control: el calce de duración tiene $S(2\%)=-74.97$ y $S(8\%)=-56.73$, y la estrategia de Redington, $S(2\%)=528.51$ y $S(8\%)=355.50$, en millones de COP.
+
+::: {.callout-note title="Práctica adicional" icon=false}
+Los ejercicios anteriores cubren las estructuras centrales de la duración, la convexidad y la inmunización, y complementan los problemas tipo FM del capítulo.
+
+Para una práctica más extensa se pueden consultar las colecciones de problemas de Marcel B. Finan, *A Basic Course in the Theory of Interest and Derivatives Markets: A Preparation for the Actuarial Exam FM/2*, de Stephen G. Kellison, *The Theory of Interest*, en el capítulo dedicado a la duración, la convexidad y la inmunización, y la nota de estudio FM-24-17 de la Society of Actuaries.
+
+Para preparar el examen FM sirve practicar especialmente la traducción entre tasas por periodo, nominales y efectivas antes de usar una duración; las cuatro medidas $D_{\mathrm{mac}}$, $D_{\mathrm{mod}}$, $C_{\mathrm{mac}}$ y $C_{\mathrm{mod}}$ y sus relaciones; las aproximaciones de primer y segundo orden; y las condiciones de Redington y de la inmunización completa con cupones cero.
+:::
+
+
+## Síntesis del capítulo
+
+Todo el capítulo salió de mirar el valor de una corriente de pagos como una función de la tasa, $P(i)=\sum_rCF_r\,v^{u_r}$. Su primera derivada, normalizada por el valor, es la duración modificada, y reorganizada con los pesos de valor presente da la duración de Macaulay, el centro de gravedad de los pagos, que es a la vez la sensibilidad del valor a la fuerza de interés. Su segunda derivada da la convexidad, que corrige la aproximación lineal: para una corriente de flujos positivos, el valor es decreciente y convexo en la tasa, y la recta tangente siempre queda por debajo. La convexidad de Macaulay se separa en el cuadrado de la duración más la dispersión de los pagos, y esa dispersión es también la velocidad con que baja la duración cuando sube la tasa.
+
+En un bono hay que decidir qué tasa se perturba. Para la duración, el cambio entre $j$, $y^{(k)}$ e $y$ es solo un cambio de escala, pero para la convexidad aparece un término nuevo, y $C_{\mathrm{mod},j}/k^2$, que es la convexidad respecto del rendimiento nominal, no coincide con $C_{\mathrm{mod},y}$. En un portafolio, las medidas se agregan como promedios ponderados por el valor de mercado, siempre que todas respondan al mismo desplazamiento uniforme de los rendimientos.
+
+Para activos y obligaciones, el objeto central es el excedente $S(i)=VP_A(i)-VP_L(i)$. Con el horizonte igual a la duración, los riesgos de precio y de reinversión se compensan en primer orden. Las condiciones de Redington hacen de $i_0$ un mínimo local del excedente, y la tercera dice, en el fondo, que los activos deben estar más dispersos en el tiempo que las obligaciones. La inmunización completa, con una obligación entre dos activos, garantiza un excedente no negativo para cualquier tasa, siempre dentro del modelo de una tasa común. Ninguna de estas conclusiones se separa de sus supuestos: una estrategia de inmunización se enuncia siempre junto con la tasa que se perturba, el movimiento que se modela y la propiedad del excedente que se quiere garantizar.
+
+::: {.callout-important title="Resultado. El mapa de las estrategias" icon=false}
+**Calce de duración:** $S(i_0)=0$ y $S'(i_0)=0$.
+
+**Calce de segundo orden:** $S(i_0)=0$, $S'(i_0)=0$ y $S''(i_0)=0$.
+
+**Redington:** $S(i_0)=0$, $S'(i_0)=0$ y $S''(i_0)>0$.
+
+**Inmunización completa:** $S(i)\geq0$ para cualquier magnitud del desplazamiento que admitan la construcción y el modelo clásico.
+:::
+
+### Identidades fundamentales
+
+Con $v=(1+i)^{-1}$, $\delta=\ln(1+i)$ y los pesos $w_r=CF_r\,v^{u_r}/P(i)$:
+
+| Magnitud | Expresión |
+|---|---|
+| Valor de una corriente | $P(i)=\sum_r CF_r\,v^{u_r}$ |
+| Duración de Macaulay | $D_{\mathrm{mac}}=\sum_r u_r\,w_r=-\dfrac{d\ln P}{d\delta}$ |
+| Duración modificada | $D_{\mathrm{mod}}=-\dfrac{P'(i)}{P(i)}=v\,D_{\mathrm{mac}}$ |
+| Convexidad de Macaulay | $C_{\mathrm{mac}}=\sum_r u_r^2\,w_r=\dfrac{1}{P}\dfrac{d^2P}{d\delta^2}$ |
+| Convexidad modificada | $C_{\mathrm{mod}}=\dfrac{P''(i)}{P(i)}=v^2\left(C_{\mathrm{mac}}+D_{\mathrm{mac}}\right)$ |
+| Dispersión de los pagos | $\sigma^2=C_{\mathrm{mac}}-D_{\mathrm{mac}}^2=\sum_r w_r\left(u_r-D_{\mathrm{mac}}\right)^2=-\dfrac{dD_{\mathrm{mac}}}{d\delta}$ |
+| Aproximación de segundo orden | $\dfrac{\Delta P}{P}\approx-D_{\mathrm{mod}}\,\Delta i+\dfrac12\,C_{\mathrm{mod}}\,(\Delta i)^2$ |
+| Aproximación de Macaulay | $P_1\approx P_0\left(\dfrac{1+i_0}{1+i_1}\right)^{D_{\mathrm{mac}}}$ |
+| Duraciones de un bono | $D_{\mathrm{mac},y}=\dfrac{D_{\mathrm{mac},j}}{k}$, $\ D_{\mathrm{mod},j}=v_j\,D_{\mathrm{mac},j}$, $\ D_{\mathrm{mod},y}=\dfrac{D_{\mathrm{mac},y}}{1+y}$ |
+| Convexidad de un bono respecto de $y$ | $C_{\mathrm{mod},y}=\dfrac{(1+j)^2\,C_{\mathrm{mod},j}+(k-1)\,D_{\mathrm{mac},j}}{k^2(1+y)^2}$ |
+| Portafolio | $D^{\mathrm{port}}_{\mathrm{mod}}=\sum_h w_h\,D_h$, $\ C^{\mathrm{port}}_{\mathrm{mod}}=\sum_h w_h\,C_h$ |
+| Valor en el horizonte | $\dfrac{W_H'(i)}{W_H(i)}=v\left(H-D_{\mathrm{mac}}\right)$ |
+| Redington | $VP_A=VP_L$, $\ D_A=D_L$, $\ C_A>C_L$, con $C_A-C_L=v^2\left(\sigma_A^2-\sigma_L^2\right)$ |
+| Inmunización completa con dos activos | $X_1=\dfrac{b}{a+b}\,VP_L$, $\ X_2=\dfrac{a}{a+b}\,VP_L$ |
+
+## Transición al capítulo siguiente
+
+En este capítulo supusimos que una sola tasa efectiva valora todos los flujos y que, cuando el mercado se mueve, todas las tasas se mueven juntas. Ese marco nos permitió estudiar con precisión la duración, la convexidad y las condiciones clásicas de inmunización, pero no describe todas las maneras en que puede cambiar una estructura de tasas. Ya lo vimos con la curva de los TES: un aplanamiento le quitó a las obligaciones del seguro educativo menos de la mitad de lo que les quitó un desplazamiento paralelo, y ninguna duración calculada con una sola tasa lo anticipaba.
+
+La razón es que la tasa que exige el mercado depende del plazo: un TES a dos años y otro a diez no rinden lo mismo, y no tienen por qué moverse juntos. El problema pasa entonces de una función de una variable, $P=P(i)$, a una función de varias,
+
+$$
+P=P(s_1,s_2,\ldots,s_n),
+$$
+
+donde $s_t$ es la tasa spot asociada al plazo $t$. En el capítulo siguiente, Paola construirá esa curva: estudiaremos las tasas spot y forward, las relaciones de no arbitraje entre tasas de plazos distintos y su uso en la valoración financiera y actuarial.
+
+
