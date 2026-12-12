@@ -34,6 +34,6 @@ quarto render --to html    # el libro queda en _book/
 
 Cada vez que cambia `main`, GitHub Actions compila el libro (`.github/workflows/publicar-libro.yml`) y deja el HTML en la rama `gh-pages`.
 
-## Derechos
+## Licencia
 
-© Julián Mauricio Fajardo. Todos los derechos reservados mientras se define la licencia del libro.
+© 2026 Julián Mauricio Fajardo. El texto del libro se distribuye bajo [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/deed.es) y el código bajo la licencia MIT. Detalles en [`LICENSE.md`](LICENSE.md).
