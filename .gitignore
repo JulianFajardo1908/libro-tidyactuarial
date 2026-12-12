@@ -41,3 +41,11 @@ trabajo/
 .env
 *.pem
 *.key
+
+# PDF del tomo 1 (perfil pdf): la salida no se versiona; la portada en PDF sí
+_book-pdf/
+/*.tex
+!portada/portada-tomo1.pdf
+
+/.quarto/
+**/*.quarto_ipynb

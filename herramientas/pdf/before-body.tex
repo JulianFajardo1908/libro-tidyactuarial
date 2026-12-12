@@ -1,0 +1,32 @@
+% Páginas preliminares del PDF del tomo 1: portada, portadilla, página legal.
+\frontmatter
+\includepdf[pages=1,fitpaper=false,noautoscale=false]{portada/portada-tomo1.pdf}
+\thispagestyle{empty}\null\cleardoublepage
+\begin{titlepage}
+\centering
+\vspace*{3cm}
+{\color{librorojo}\sffamily\small\addfontfeatures{LetterSpace=12}TOMO I · TEORÍA DEL INTERÉS\par}
+\vspace{1cm}
+{\color{librotinta}\Huge Matemática actuarial\\[0.2em] con R y tidyactuarial\par}
+\vspace{1.2cm}
+{\color{librooro}\rule{0.5\textwidth}{0.6pt}\par}
+\vspace{1.2cm}
+{\sffamily\large\addfontfeatures{LetterSpace=6}JULIÁN MAURICIO FAJARDO\par}
+\vfill
+{\small Versión del $date$\par}
+\end{titlepage}
+\thispagestyle{empty}
+\null\vfill
+{\small
+\noindent\textit{Matemática actuarial con R y tidyactuarial. Tomo I: Teoría del interés.}\\
+© 2026 Julián Mauricio Fajardo.\par
+\medskip
+\noindent Versión del $date$.\par
+\medskip
+\noindent Texto: licencia Creative Commons Atribución-NoComercial-SinDerivadas 4.0 Internacional (CC BY-NC-ND 4.0). Código de R: licencia MIT.\par
+\medskip
+\noindent Edición web: \url{https://julianfajardo1908.github.io/libro-tidyactuarial/}\\
+Paquete: \url{https://CRAN.R-project.org/package=tidyactuarial}\par
+\medskip
+\noindent Compilado con R, Quarto y tidyactuarial 0.2.1.\par}
+\cleardoublepage

@@ -1,0 +1,49 @@
+# Perfil «pdf»: PDF descargable del tomo 1 en 17 × 24 cm, con la portada.
+# Se usa con:  quarto render --profile pdf --to pdf
+# Solo agrega opciones de PDF; no cambia el HTML ni _quarto.yml.
+# Requiere LaTeX (lualatex) con las fuentes Alegreya, Alegreya Sans e IBM Plex Mono,
+# y portada/portada-tomo1.pdf. Instrucciones en herramientas/pdf/LEEME.md.
+project:
+  output-dir: _book-pdf
+
+book:
+  subtitle: "Tomo I · Teoría del interés"
+  output-file: "matematica-actuarial-con-r-tomo1"
+
+format:
+  pdf:
+    pdf-engine: lualatex
+    documentclass: scrbook
+    classoption: [twoside, open=right, headings=small, numbers=noenddot]
+    geometry:
+      - paperwidth=17cm
+      - paperheight=24cm
+      - top=2.2cm
+      - bottom=2.4cm
+      - inner=2.3cm
+      - outer=1.9cm
+      - headsep=0.6cm
+    fontsize: 10pt
+    linestretch: 1.08
+    mainfont: Alegreya
+    mainfontoptions: [Numbers=Lining]
+    sansfont: Alegreya Sans
+    monofont: IBM Plex Mono
+    monofontoptions: [Scale=0.88]
+    mathfont: TeX Gyre Pagella Math
+    colorlinks: true
+    linkcolor: "libroazul"
+    urlcolor: "libroazul"
+    number-sections: true
+    toc: true
+    toc-depth: 2
+    toc-title: "Índice"
+    top-level-division: chapter
+    fig-pos: "H"
+    code-block-bg: "#F4F6F9"
+    code-block-border-left: "#1F4E79"
+    include-in-header: herramientas/pdf/cabecera.tex
+    filters:
+      - herramientas/pdf/ajustar-pdf.lua
+    template-partials:
+      - herramientas/pdf/before-body.tex
