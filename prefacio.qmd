@@ -1,0 +1,57 @@
+# Prefacio {.unnumbered}
+
+Este libro recoge buena parte de mi experiencia como estudiante, profesor y estudioso de la actuaría. Mi formación como matemático, complementada con una Maestría en Ciencias Matemáticas y una Maestría en Actuaría y Finanzas de la Universidad Nacional de Colombia, me ha permitido descubrir la riqueza de esta disciplina y apasionarme por sus fundamentos matemáticos, estadísticos y financieros, así como por sus numerosas aplicaciones.
+
+Durante aproximadamente ocho años he tenido la oportunidad de impartir cursos de actuaría en programas de pregrado y posgrado, particularmente en áreas como la teoría del interés, las contingencias de vida y la teoría del riesgo. También he orientado cursos de analítica de datos con aplicaciones a la actuaría, las inversiones en renta variable y los derivados financieros. Cada una de estas experiencias ha ampliado mi perspectiva profesional y me ha exigido estudiar nuevos métodos, actualizar mis conocimientos y reconsiderar constantemente mi manera de enseñar.
+
+Una de las experiencias más enriquecedoras de mi labor docente ha sido encontrarme con estudiantes de formaciones muy diversas. Algunos poseen sólidos conocimientos matemáticos y estadísticos; otros se acercan por primera vez a los conceptos actuariales, motivados por sus intereses académicos o profesionales. Esta diversidad me ha llevado a reflexionar sobre cómo presentar la matemática actuarial de una manera comprensible, sin renunciar al rigor y al formalismo que caracterizan nuestra formación como matemáticos.
+
+A lo largo de mi formación universitaria, mi experiencia docente y mi preparación para los exámenes profesionales de la Society of Actuaries (SOA), he tenido la oportunidad de estudiar numerosos textos y manuales de matemática actuarial. De ellos he aprendido mucho y reconozco el enorme valor académico de obras clásicas como la de Bowers y sus colaboradores. Sin embargo, desde mi experiencia, no siempre ha sido sencillo encontrar un texto en español que ofrezca una introducción a la disciplina con suficiente profundidad matemática, sin llegar al grado de especialización de los grandes tratados actuariales.
+
+De esta inquietud surge, en buena medida, la motivación para escribir *Matemática Actuarial con R y tidyactuarial*.
+
+El libro es el resultado de las notas de clase que he recopilado durante estos años de docencia, de numerosos ejercicios resueltos durante mi formación y preparación profesional, y de las reflexiones que han acompañado mi manera de estudiar y enseñar la actuaría. Transformar este material en una obra organizada y coherente ha supuesto un gran reto y un esfuerzo considerable. Desde el principio me propuse que fuera un texto comprensible, pero sin reducir la exigencia matemática ni el nivel académico que considero necesario en la formación de un actuario.
+
+## R y el nacimiento de tidyactuarial {.unnumbered}
+
+Una de mis grandes afinidades académicas es la programación en R. Siempre me ha parecido un lenguaje amigable, intuitivo y elegante. Particularmente, encuentro en la filosofía de tidyverse y en su esquema de programación mediante pipes una manera sencillamente hermosa de organizar los procedimientos computacionales.
+
+A mi juicio, esta forma de programar guarda una estrecha relación con nuestra manera de pensar: enlazamos ideas, aplicamos transformaciones y construimos, paso a paso, un objeto o un resultado a partir de otros. Esta correspondencia entre el razonamiento matemático y la construcción de procedimientos computacionales fue una de las principales fuentes de inspiración para desarrollar `tidyactuarial`.
+
+Durante varios años utilicé herramientas computacionales actuariales disponibles en R, entre ellas el paquete `lifecontingencies`, cuyos aportes reconozco y valoro. A partir de esa experiencia, y atendiendo a las necesidades que fui identificando como estudiante y profesor, surgió el interés por construir un paquete propio, orientado a los contenidos fundamentales de la matemática actuarial y a su integración natural con el ecosistema tidyverse.
+
+Quise desarrollar una herramienta que fuera *tidy-friendly*, es decir, que pudiera incorporarse de manera natural a los flujos de trabajo mediante pipes, al procesamiento de tablas y a la evaluación sistemática de modelos financieros y actuariales. También concebí `tidyactuarial` como una calculadora actuarial profesional, útil tanto para obtener resultados como para contrastar y verificar los procedimientos analíticos desarrollados por sus usuarios.
+
+La construcción del paquete ha representado un proceso de aprendizaje continuo, acompañado de numerosas revisiones, auditorías, correcciones y optimizaciones. En este proceso he contado con el apoyo de herramientas de inteligencia artificial, tanto para el desarrollo computacional como para determinadas labores de investigación y revisión. No obstante, he procurado asumir personalmente la responsabilidad de analizar los procedimientos matemáticos, verificar sus resultados y revisar cuidadosamente las implementaciones.
+
+El libro y el paquete son, por tanto, dos proyectos estrechamente relacionados. Su propósito común es favorecer el estudio y la aplicación de la matemática actuarial mediante la integración del razonamiento matemático y la computación reproducible.
+
+## Enfoque y propósito de la obra {.unnumbered}
+
+Uno de los principios que he querido mantener a lo largo de este texto es que la herramienta computacional no sustituya el razonamiento matemático. Por el contrario, debe apoyarlo, complementarlo y facilitar la verificación de sus resultados.
+
+Por esta razón, he procurado desarrollar las deducciones matemáticas de manera formal, justificando los procedimientos y presentando las soluciones analíticas paso a paso. Muchos de los ejemplos y ejercicios tienen un nivel de exigencia semejante al de los problemas que se encuentran en los materiales de preparación para los exámenes actuariales de la SOA.
+
+Una parte importante del trabajo ha consistido en contrastar los resultados obtenidos analíticamente con aquellos producidos mediante `tidyactuarial`. Estas comparaciones constituyen ejercicios de auditoría matemática y computacional que, además de contribuir a la revisión del paquete y del manuscrito, permiten al lector reconocer la correspondencia entre las fórmulas actuariales y su implementación en R.
+
+También he querido incorporar problemas contextualizados en situaciones cercanas a nuestra realidad colombiana. He procurado que sus enunciados sean breves y familiares para el lector, pero que conserven la riqueza matemática y actuarial de los procedimientos necesarios para resolverlos.
+
+La obra está dirigida principalmente a estudiantes de pregrado en matemáticas, estadística y disciplinas afines, así como a estudiantes de posgrado y profesionales interesados en la formación actuarial. Espero que también constituya un recurso complementario para quienes se preparan para los exámenes FM y FAM de la SOA y para otros exámenes profesionales con contenidos relacionados.
+
+Una motivación especialmente importante para mí ha sido escribir esta obra en español. Quienes somos hispanohablantes conocemos las exigencias adicionales que puede representar estudiar conceptos matemáticos complejos en una lengua diferente de la nuestra. Considero que disponer de un texto introductorio de matemática actuarial en nuestra lengua materna puede favorecer la comprensión y apropiación de sus conceptos, así como ampliar el acceso a esta disciplina.
+
+Espero, asimismo, que el libro resulte útil para otros profesores que, al igual que yo, disfrutan enseñando actuaría y buscan integrar las herramientas computacionales en sus cursos sin sacrificar la profundidad matemática.
+
+## Al lector {.unnumbered}
+
+Soy consciente de que esta primera edición puede contener errores. Aunque he dedicado un esfuerzo considerable a revisar los desarrollos matemáticos, los ejercicios y sus correspondientes implementaciones computacionales, reconozco que siempre habrá aspectos susceptibles de corrección y perfeccionamiento.
+
+Por ello, agradeceré sinceramente a los lectores que compartan sus observaciones, sugerencias y reportes de errores mediante el repositorio de GitHub asociado a la obra. Sus aportes serán de gran valor para continuar mejorando tanto el libro como `tidyactuarial`.
+
+Mi mayor deseo es que este texto sirva a quienes sienten curiosidad por la actuaría, a quienes disfrutan estudiándola y a quienes, como yo, han llegado a apasionarse por ella. Espero que encuentren en estas páginas una base teórica sólida, una herramienta computacional útil y un recurso amigable que les permita comprender, explorar y apreciar la belleza de los conceptos matemáticos que sustentan esta disciplina.
+
+Si esta obra contribuye a que sus lectores disfruten del aprendizaje y descubran las numerosas posibilidades del apasionante mundo de la actuaría y sus aplicaciones, habrá cumplido uno de sus propósitos más importantes.
+
+**Julián Mauricio Fajardo Patiño**
+
+Bogotá, Colombia.

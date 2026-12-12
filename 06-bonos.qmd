@@ -1,0 +1,3523 @@
+---
+title: "Bonos"
+---
+
+```{r}
+#| label: setup-bonos
+#| include: false
+#| message: false
+#| warning: false
+
+source("R/configuracion-libro.R")
+
+options(
+  libro_digits_numero = 4,
+  libro_digits_tabla = 4,
+  libro_digits_comparacion = 6,
+  libro_max_cols = 6
+)
+```
+
+```{r}
+#| label: control-funciones-bonos
+#| include: false
+
+funciones_requeridas <- c(
+  "a_angle",
+  "s_angle",
+  "amort_schedule",
+  "bond_cash_flows",
+  "bond_price",
+  "bond_ytm",
+  "bond_book_value",
+  "bond_callable_price",
+  "accrued_interest",
+  "pv_flow",
+  "irr_flow",
+  "plot_cash_flow",
+  "solve_value"
+)
+
+funciones_faltantes <- funciones_requeridas[
+  !funciones_requeridas %in%
+    getNamespaceExports("tidyactuarial")
+]
+
+if (length(funciones_faltantes) > 0) {
+  stop(
+    "Faltan funciones requeridas en tidyactuarial: ",
+    paste(funciones_faltantes, collapse = ", ")
+  )
+}
+```
+
+::: {.hidden}
+$$
+\def\angl#1{\enclose{actuarial}{#1}}
+$$
+:::
+
+## Propósito del capítulo
+
+Al final del capítulo anterior, la aseguradora de Paola tomó un crédito y constituyó un fondo de amortización para pagarlo. Ahora le toca estar del otro lado. Las reservas técnicas de la compañía, el dinero que respalda las indemnizaciones y las rentas que pagará en el futuro, no pueden quedarse quietas en una cuenta: hay que invertirlas, y buena parte de esa inversión va a títulos de deuda. Esta semana el comité de inversiones le pasó a Paola dos propuestas. La primera es un TES, un título de deuda pública que paga un cupón anual fijo. La segunda es un bono corporativo de COP 5000 millones de valor nominal, con cupones semestrales del $7.2\%$ anual, que vence en ocho años y que el emisor puede rescatar antes.
+
+Paola es contadora de formación y trabaja en el área actuarial de la compañía, así que las preguntas del comité le llegan por los dos lados: el del cálculo financiero y el de los estados financieros. Son las de siempre en renta fija. ¿Cuánto vale hoy un bono que promete esos cupones y esa redención, si la compañía exige un rendimiento del $8.5\%$? Si el mercado lo ofrece por COP 4850 millones, ¿qué rendimiento implica ese precio? Mientras la aseguradora lo conserve, ¿con qué valor debe aparecer en sus estados financieros cada semestre? Si se compra entre dos fechas de cupón, ¿qué parte del precio corresponde al cupón que ya se causó? Y si el emisor puede redimirlo antes del vencimiento, ¿cuánto es lo máximo que se debe pagar, y quién gana y quién pierde cuando lo redime?
+
+Ninguna de estas preguntas exige una idea nueva. Un bono es un préstamo visto desde el acreedor: el inversionista entrega hoy un precio y recibe a cambio cupones periódicos y una redención final. En el capítulo 3 aprendimos a valorar los cupones, que forman una anualidad cierta, y en el capítulo 5 aprendimos a seguir un saldo en el tiempo. En este capítulo juntaremos las dos cosas. Primero describiremos los flujos de un bono y deduciremos su precio, con cuatro formas equivalentes de escribirlo. Luego invertiremos la pregunta para obtener, a partir del precio, el rendimiento al vencimiento, que en general solo se puede calcular numéricamente. Después estudiaremos el valor en libros y la amortización de la prima o del descuento, el rendimiento que de verdad obtiene quien vende el bono antes de tiempo, el precio entre fechas de cupón y, por último, los bonos rescatables. Como en los capítulos anteriores, primero va la matemática; las funciones de bonos de `tidyactuarial` entran después para reproducir y auditar cada resultado.
+
+::: {.callout-important title="Dos tasas que no se deben confundir" icon=false}
+Todo bono lleva dos tasas. La **tasa cupón** (*coupon rate*) está escrita en el contrato y fija cuánto dinero paga el bono. El **rendimiento** (*yield*) es la tasa con que se descuentan esos pagos y fija cuánto vale el bono hoy. La primera no cambia durante la vida del bono; la segunda cambia todos los días. Casi todos los errores de valoración de bonos empiezan por confundirlas.
+:::
+
+
+## Perspectiva histórica
+
+Prestarle dinero a un gobierno a cambio de pagos periódicos es una práctica muy antigua, y también lo es la idea de venderle ese derecho a otra persona. Desde el siglo XII, la República de Venecia financió sus guerras con préstamos forzosos, los *prestiti*, que pagaban un interés nominal del $5\%$ anual sobre su valor facial, en dos cuotas semestrales. El Estado no solía redimirlos, pero sus tenedores los podían vender en el mercado. En 1285 se cotizaban al $75\%$ de su valor facial, así que quien los compraba recibía una renta del $6\tfrac{2}{3}\%$ sobre lo que pagaba, más la esperanza de que algún día el Estado los redimiera.[^lewin-prestiti] Ahí está, siete siglos antes de las calculadoras financieras, la relación que estudiaremos en este capítulo: el cupón lo fija el contrato, el precio lo fija el mercado y, cuando el precio baja, el rendimiento sube.
+
+Algunos de esos títulos han sobrevivido hasta hoy. En 1648, el Hoogheemraadschap Lekdijk Bovendams, una junta de aguas holandesa, emitió un bono para financiar obras en un dique, con un interés del $5\%$ a perpetuidad; durante el mismo siglo XVII el interés se redujo al $3.5\%$ y luego al $2.5\%$. La Universidad de Yale lo adquirió en 2003, y en 2015 cobró doce años de intereses: EUR 136.20.[^yale-bono] En Inglaterra, el Banco de Inglaterra emitió en 1751 los primeros *consols*, y al año siguiente Henry Pelham consolidó en un solo título la deuda redimible del gobierno. Los consols pagaron un cupón del $3\%$ hasta 1888, no tenían fecha de vencimiento y los últimos se redimieron el 5 de julio de 2015.[^consols]
+
+Las nuevas repúblicas americanas entraron al mercado de bonos casi al mismo tiempo que nacieron. En 1822, Francisco Antonio Zea, enviado de la Gran Colombia en Europa, contrató un empréstito de dos millones de libras esterlinas al $6\%$ de interés anual; los contratistas tomaron los bonos con un descuento de alrededor del $20\%$ sobre su valor nominal. El empréstito fue luego repudiado por el Congreso colombiano y terminó en disputas ante los tribunales de Londres.[^zea] Dicho con el lenguaje de este capítulo, fue un bono colocado muy por debajo de la par: el cupón del $6\%$ se calculaba sobre dos millones de libras, pero la república recibió bastante menos.
+
+Hoy, el principal emisor de bonos en Colombia es el Gobierno Nacional, con los títulos de tesorería (TES), que emite el Ministerio de Hacienda y administra el Banco de la República, y que usualmente pagan un cupón anual fijo.[^tes] Para una aseguradora son una inversión natural, porque sus pagos están fijados de antemano y sus plazos se parecen a los de las obligaciones que debe respaldar.
+
+El tratamiento que seguiremos, con el precio como valor presente, sus formas equivalentes, el valor en libros, el precio entre fechas de cupón y los bonos rescatables, es el de los textos clásicos de teoría del interés; en particular, el de Kellison.[^kellison-bonos]
+
+[^lewin-prestiti]: C. G. Lewin, «The emergence of compound interest», *British Actuarial Journal*, vol. 24, 2019, e34. <https://doi.org/10.1017/S1357321719000254>.
+
+[^yale-bono]: «A living artifact from the Dutch Golden Age: Yale's 367-year-old water bond still pays interest», *YaleNews*, 22 de septiembre de 2015. <https://news.yale.edu/2015/09/22/living-artifact-dutch-golden-age-yale-s-367-year-old-water-bond-still-pays-interest>.
+
+[^consols]: Véase la entrada «Consol (bond)» de Wikipedia: <https://en.wikipedia.org/wiki/Consol_(bond)>.
+
+[^zea]: Carlos Marichal, *Historia de la deuda externa de América Latina*, Alianza Editorial, 1988, capítulo 1; y Clímaco Calderón, *Elementos de Hacienda Pública*, capítulo VI, en la edición digitalizada por el Banco de la República: <https://repositorio.banrep.gov.co/bitstreams/163fd2c9-6959-415e-9a37-abfe8d7e87de/download>.
+
+[^tes]: Banco de la República, glosario, «Títulos de tesorería (TES)». <https://www.banrep.gov.co/es/glosario/tes>.
+
+[^kellison-bonos]: Stephen G. Kellison, *The Theory of Interest*, 3.ª ed., McGraw-Hill/Irwin, 2009, capítulo 6, «Bonds and other securities».
+
+
+## Notación y convenciones
+
+En este capítulo usamos la notación compacta de `tidyactuarial` para los bonos, que es también la de los argumentos de sus funciones. Al diseñar el paquete se procuró que esa notación coincidiera con la que se usa en la teoría de bonos, de modo que una fórmula del texto y una llamada en R se lean casi igual: $F$ es `face`, $c$ es `c`, $R$ es `R`. La unidad de tiempo de las fórmulas es el **periodo de cupón**: un bono con $k$ cupones por año y $n$ años de plazo tiene $N=nk$ periodos, y todas las anualidades se calculan a la tasa $j$ por periodo de cupón, como hicimos en el capítulo 3 con $j_k$.
+
+| Símbolo | Significado | Símbolo | Significado |
+|---|---|---|---|
+| $F$ | Valor nominal o facial | $c$ | Tasa cupón anual |
+| $k$ | Cupones por año | $n$ | Plazo, en años |
+| $N=nk$ | Número de cupones | $C=Fc/k$ | Cupón por periodo |
+| $R$ | Valor de redención | $P$ | Precio en una fecha de cupón |
+| $y$ | Rendimiento efectivo anual | $j=(1+y)^{1/k}-1$ | Rendimiento efectivo por periodo de cupón |
+| $v=(1+j)^{-1}$ | Factor de descuento por periodo | $y^{(k)}=kj$ | Rendimiento nominal anual convertible $k$ veces |
+| $B_r$ | Valor en libros después del cupón $r$ | $I_r$, $A_r$ | Interés ganado y amortización de la prima en el periodo $r$ |
+| $K=Rv^N$ | Valor presente de la redención | $G=C/j$ | Monto base |
+| $j_{\mathrm{rein}}$ | Tasa de reinversión de los cupones, por periodo | $j_{\mathrm{real}}$ | Rendimiento realizado, por periodo |
+| $\tau$ | Fracción del periodo de cupón transcurrida | $CC$ | Cupón corrido |
+| $W_H$ | Riqueza del inversionista al vender después del cupón $H$ | $P_{\text{rescatable}}$ | Precio máximo de un bono rescatable |
+
+Fíjese en que aquí $R$ es la redención y no una cuota, como en el capítulo anterior; usamos esa letra porque es el nombre del argumento `R` en las funciones del paquete. Mientras no se diga otra cosa, los cupones son vencidos, la redención se paga junto con el último cupón y el bono se valora en una fecha de cupón, justo después de pagado el cupón de esa fecha.
+
+¿Por qué expresamos el rendimiento como tasa efectiva anual, si en muchos textos se cotiza como tasa nominal? Bien, por dos razones: así se negocian los TES en Colombia, como veremos al final de la sección del rendimiento, y esa es la convención por defecto de las funciones de bonos de `tidyactuarial` (`y_type = "effective"`). Cuando un problema dé el rendimiento como tasa nominal, lo diremos explícitamente y lo convertiremos, como en los problemas tipo FM.
+
+Hay dos detalles de software que conviene tener presentes desde ya. En todas las funciones de bonos de `tidyactuarial`, el argumento `n` es el plazo en **años**, como en `a_angle()`, y no el número de pagos, como en `amort_schedule()`: un bono semestral a diez años se escribe `n = 10, k = 2`. Además, el rendimiento se puede suministrar de dos maneras: como tasa anual, con `y`, `y_type` y `y_m` (este último es nuestra $m$), o directamente como tasa efectiva por periodo de cupón, con `y_effective_per_period`. Si se dan las dos, manda la segunda.
+
+
+## Los flujos de un bono
+
+Empecemos por el contrato. ¿Qué hace falta saber de un bono para calcular su precio? Cuánto paga, cada cuánto, durante cuánto tiempo y con cuánto se redime. Todo eso lo fija el contrato, y la definición siguiente le pone nombre a cada dato.
+
+::: {.callout-note title="Definición. Bono con cupones nivelados" icon=false}
+Un **bono con cupones nivelados** (*level coupon bond*) es un contrato en el que el **emisor** (*issuer*) se obliga a pagarle al **tenedor** del bono (*bondholder*):
+
+1. un **cupón** (*coupon*) $C:=Fc/k$ al final de cada uno de los $N=nk$ periodos de cupón, donde $F$ es el **valor nominal** (*face value* o *par value*) y $c$ la **tasa cupón** anual;
+2. un **valor de redención** (*redemption value*) $R$ en la fecha de **vencimiento** (*maturity date*), junto con el último cupón.
+
+Cuando $R=F$, se dice que el bono se **redime a la par**.
+:::
+
+Desde la fecha de emisión, la línea de tiempo del bono es la siguiente:
+
+$$
+\begin{array}{c|cccccc}
+\text{Periodo} & 1 & 2 & 3 & \cdots & N-1 & N \\
+\hline
+\text{Flujo} & C & C & C & \cdots & C & C+R
+\end{array}
+$$
+
+Observe que el cupón se calcula sobre el valor nominal, no sobre la redención ni sobre el precio. Si un bono de valor nominal 1000 paga un $8\%$ anual en cupones semestrales, cada cupón es de $1000(0.08)/2=40$, cualquiera que sea el precio que se pague por él y aunque se redima en 1050.
+
+Veamos el bono que nos acompañará en buena parte del capítulo: valor nominal 1000, tasa cupón del $8\%$ anual pagadera en cupones semestrales, plazo de diez años y redención a la par. Son $N=20$ cupones de 40 y, en el semestre 20, la redención de 1000. Para construir ese calendario en R usaremos `bond_cash_flows()`.
+
+::: {.callout-note title="Función tidyactuarial: `bond_cash_flows()`" icon=false}
+`bond_cash_flows()` construye el calendario de flujos de un bono con cupones nivelados.
+
+```r
+bond_cash_flows(face, c, n, k = 1L, R = NULL, tol = 1e-10, check = TRUE)
+```
+
+La función `bond_cash_flows()` funciona mediante los siguientes argumentos:
+
+1. `face` (obligatorio): valor nominal $F$.
+2. `c` (obligatorio): tasa cupón anual, como proporción (`0.08` para el $8\%$).
+3. `n` (obligatorio): plazo, en años. Es necesario que $nk$ sea entero, ya que la función no admite periodos irregulares.
+4. `k` (opcional): número de cupones por año. Por defecto, `1`.
+5. `R` (opcional): valor de redención. Si se omite, se toma igual a `face`.
+6. `tol` (opcional): tolerancia con que se comprueba que $nk$ es entero.
+7. `check` (opcional): si es `TRUE`, valida los argumentos antes de calcular.
+
+**Salida.** Una `tibble` con una fila por flujo. Las columnas que usaremos son `period`, el número del periodo de cupón; `t`, el tiempo del pago en años, y `cf`, su monto. En la fecha de vencimiento, el último cupón y la redención aparecen en filas separadas.
+:::
+
+```{r}
+#| label: flujos-bono-base
+
+valor_nominal <- 1000      # F
+tasa_cupon <- 0.08         # c, tasa cupón anual
+plazo_anios <- 10          # n, plazo en años
+cupones_anio <- 2          # k, cupones semestrales
+redencion <- 1000          # R, redención a la par
+rendimiento <- 0.09        # y, rendimiento efectivo anual exigido
+
+flujos_base <- bond_cash_flows(
+  face = valor_nominal,    # valor nominal
+  c = tasa_cupon,          # tasa cupón anual
+  n = plazo_anios,         # plazo, en años
+  k = cupones_anio,        # cupones por año
+  R = redencion            # valor de redención
+)
+```
+
+```{r}
+#| label: tabla-flujos-bono-base
+#| echo: false
+#| results: asis
+
+flujos_base |>
+  dplyr::select(t, cf) |>
+  dplyr::slice(c(1, 2, dplyr::n() - 2, dplyr::n() - 1, dplyr::n())) |>
+  dplyr::rename(`Tiempo, en años` = t, Flujo = cf) |>
+  tabla_resultado(
+    titulo = "Bono base: primeros y últimos flujos",
+    digits = 2,
+    align = c("r", "r")
+  )
+```
+
+Suponga ahora que el mercado le exige a este bono un rendimiento del $9\%$ efectivo anual. El diagrama de flujos muestra la estructura completa; el subtítulo ya anticipa el precio que deduciremos enseguida.
+
+```{r}
+#| label: diagrama-bono-base
+#| fig-cap: >-
+#|   Bono base: veinte cupones semestrales de 40 y redención de 1000 al
+#|   final del año 10.
+
+vp_flujos_base <- flujos_base |>
+  dplyr::summarise(
+    vp = pv_flow(cf = cf, t = t, i = rendimiento)   # VP al 9 %
+  ) |>
+  dplyr::pull(vp)
+
+plot_cash_flow(
+  C = flujos_base$cf,                    # flujos para el inversionista
+  t = flujos_base$t,                     # tiempo, en años
+  i = rendimiento,                       # rendimiento efectivo anual
+  title = "Bono base",                   # título del diagrama
+  subtitle = sprintf(                    # rendimiento y valor presente
+    "Rendimiento = 9 %% E.A.  |  VP = %.2f",
+    vp_flujos_base
+  ),
+  x_label = "Tiempo, en años",           # eje horizontal
+  amount_label = "Flujo para el inversionista"
+)
+```
+
+## El precio de un bono
+
+### Un caso pequeño, a mano
+
+Antes de cualquier fórmula general, veamos un bono tan pequeño que se puede valorar con lápiz y papel. Suponga un bono de valor nominal 1000, con cupón anual del $6\%$, que vence en tres años y se redime a la par, y suponga que el mercado exige un rendimiento del $8\%$ efectivo anual. ¿Cuánto se debe pagar hoy por él?
+
+Primero que todo, los flujos: 60 al final de los años 1 y 2, y $60+1000=1060$ al final del año 3. Lo justo es pagar hoy lo que valen esos tres flujos al $8\%$:
+
+$$
+\begin{aligned}
+P
+&= \frac{60}{1.08}+\frac{60}{1.08^2}+\frac{1060}{1.08^3}\\
+&= 55.5556+51.4403+841.4622\\
+&= 948.4581.
+\end{aligned}
+$$
+
+Hay dos cosas que conviene notar. La primera es que el precio quedó por debajo del valor nominal. El bono paga un $6\%$ sobre 1000, pero el mercado quiere ganar un $8\%$; la única forma de que un $6\%$ sobre 1000 rinda un $8\%$ es pagar menos de 1000. La segunda es que, si separamos el último flujo en cupón y redención, el precio es una anualidad de tres cupones más un pago único:
+
+$$
+P
+=
+60\,a_{\angl{3}}+1000\,v^3
+=
+60(2.5771)+1000(0.7938)
+=
+948.4581.
+$$
+
+Ese es exactamente el camino que seguiremos en general. Comprobemos las dos cuentas con `pv_flow()`, que ya conocemos del capítulo 2, y con `a_angle()`.
+
+```{r}
+#| label: caso-pequeno-bono
+
+precio_pequeno_flujos <- pv_flow(
+  cf = c(60, 60, 1060),        # dos cupones y cupón más redención
+  t = 1:3,                     # tiempo, en años
+  i = 0.08                     # rendimiento efectivo anual
+)
+
+precio_pequeno_anualidad <-
+  60 * a_angle(n = 3, i = 0.08) +    # tres cupones
+  1000 * 1.08^(-3)                   # redención
+```
+
+```{r}
+#| label: auditoria-caso-pequeno-bono
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c(
+    "Suma de los tres flujos",
+    "Anualidad de cupones más redención"
+  ),
+  analitico = rep(60 / 1.08 + 60 / 1.08^2 + 1060 / 1.08^3, 2),
+  paquete = c(precio_pequeno_flujos, precio_pequeno_anualidad),
+  digits = 4,
+  titulo = "El bono pequeño por dos caminos"
+)
+```
+
+### La fórmula del precio
+
+El caso pequeño se generaliza sin esfuerzo. El precio que le garantiza al comprador un rendimiento $j$ por periodo es el valor presente, a esa tasa, de todo lo que el bono promete pagar.
+
+::: {.callout-important title="Resultado. Precio de un bono" icon=false}
+Un bono con $N$ cupones de monto $C$ y redención $R$, valorado en una fecha de cupón a un rendimiento efectivo $j$ por periodo, tiene precio
+
+$$
+\boxed{
+P
+=
+C\,a_{\angl{N}}+R\,v^{N}
+=
+C\,\frac{1-v^{N}}{j}+R\,v^{N}.
+}
+$$
+:::
+
+La deducción repite la del caso pequeño:
+
+$$
+\begin{aligned}
+P
+&= \sum_{r=1}^{N}C\,v^{r}+R\,v^{N}
+&& \text{valor presente de cada flujo}\\
+&= C\left(v+v^{2}+\cdots+v^{N}\right)+R\,v^{N}
+&& \text{factorizando } C\\
+&= C\,a_{\angl{N}}+R\,v^{N}
+&& \text{definición de } a_{\angl{N}}\\
+&= C\,\frac{1-v^{N}}{j}+R\,v^{N}
+&& \text{fórmula cerrada, } j\neq0.
+\end{aligned}
+$$
+
+Con $C=Fc/k$ y $N=nk$, la fórmula queda escrita con los datos del contrato:
+
+$$
+P
+=
+\frac{Fc}{k}\,a_{\angl{nk}}+R\,v^{nk}.
+$$
+
+El primer término es el valor presente de los cupones, que forman una anualidad cierta; el segundo es el valor presente de la redención, un pago único. El contrato fija $C$, $R$ y $N$, y el mercado fija $j$. Así pues, para un bono dado el precio es una función de una sola variable, el rendimiento, y buena parte de este capítulo y del siguiente consiste en estudiar esa función.
+
+### El bono base
+
+Volvamos al bono base, con rendimiento del $9\%$ efectivo anual. Fíjese en la tasa: los cupones son semestrales, así que se descuentan con la tasa semestral equivalente al $9\%$ efectivo anual,
+
+$$
+j=(1.09)^{1/2}-1=0.044030651,
+$$
+
+y no con $9\%/2=4.5\%$. Con $N=20$,
+
+$$
+a_{\angl{20}}
+=
+\frac{1-(1.044030651)^{-20}}{0.044030651}
+=
+13.117889
+$$
+
+y $v^{20}=(1.044030651)^{-20}=0.422410807$, de modo que el precio es
+
+$$
+\begin{aligned}
+P
+&= 40(13.117889)+1000(0.422410807)\\
+&= 524.715562+422.410807\\
+&= 947.126369.
+\end{aligned}
+$$
+
+Ahora bien, ¿de dónde saldría ese $4.5\%$? De leer el $9\%$ como nominal anual convertible semestralmente, que es como se cotizan los bonos en el mercado estadounidense y en muchos problemas del examen FM. Tomado así, la tasa semestral sí sería $4.5\%$ y el precio saldría de $934.96$. Pero un $9\%$ nominal equivale a un $(1.045)^2-1=9.2025\%$ efectivo anual: es otro rendimiento, no el que exige la aseguradora. La diferencia, $12.17$ por cada 1000 de valor nominal, no viene de un error de aritmética sino de leer mal la convención de la tasa. Reproduzcamos en R el cálculo con el $9\%$ efectivo anual, primero sin funciones de bonos.
+
+```{r}
+#| label: precio-base-analitico
+
+cupon <- valor_nominal * tasa_cupon / cupones_anio            # C = 40
+n_cupones <- plazo_anios * cupones_anio                       # N = 20
+tasa_semestral <- (1 + rendimiento)^(1 / cupones_anio) - 1    # j
+descuento_semestral <- 1 / (1 + tasa_semestral)               # v
+
+factor_cupones <- (1 - descuento_semestral^n_cupones) / tasa_semestral
+vp_cupones <- cupon * factor_cupones
+vp_redencion <- redencion * descuento_semestral^n_cupones
+
+precio_base <- vp_cupones + vp_redencion
+```
+
+```{r}
+#| label: tabla-componentes-precio-base
+#| echo: false
+#| results: asis
+
+tibble::tibble(
+  Magnitud = c(
+    "Rendimiento por semestre j",
+    "Factor de anualidad a_20",
+    "Valor presente de los cupones",
+    "Valor presente de la redención",
+    "Precio del bono"
+  ),
+  Valor = c(
+    tasa_semestral,
+    factor_cupones,
+    vp_cupones,
+    vp_redencion,
+    precio_base
+  )
+) |>
+  tabla_resultado(
+    titulo = "Componentes del precio del bono base",
+    digits = 6,
+    align = c("l", "r")
+  )
+```
+
+Para el mismo cálculo, `tidyactuarial` ofrece `bond_price()`.
+
+::: {.callout-note title="Función tidyactuarial: `bond_price()`" icon=false}
+`bond_price()` calcula el precio de un bono con cupones nivelados en una fecha de cupón, a partir de su rendimiento.
+
+```r
+bond_price(
+  face,
+  c,
+  n,
+  k = 1L,
+  y_effective_per_period = NULL,
+  y = NULL,
+  y_type = "effective",
+  y_m = 1L,
+  R = NULL,
+  tol = 1e-10,
+  check = TRUE
+)
+```
+
+La función `bond_price()` funciona mediante los siguientes argumentos:
+
+1. `face` (obligatorio): valor nominal $F$.
+2. `c` (obligatorio): tasa cupón anual, como proporción.
+3. `n` (obligatorio): plazo, en años. Es necesario que $nk$ sea entero.
+4. `k` (opcional): número de cupones por año. Por defecto, `1`.
+5. `y_effective_per_period` (condicional): rendimiento efectivo por periodo de cupón, $j$. Si se suministra, tiene prioridad sobre `y`, `y_type` y `y_m`.
+6. `y` (condicional): rendimiento anual. Hay que suministrar este argumento o el anterior.
+7. `y_type` (opcional): convención del rendimiento anual: `"effective"`, `"nominal_interest"`, `"nominal_discount"` o `"force"`.
+8. `y_m` (opcional): frecuencia de conversión, cuando el rendimiento anual es nominal.
+9. `R` (opcional): valor de redención. Si se omite, se toma igual a `face`.
+10. `tol` (opcional): tolerancia con que se comprueba que $nk$ es entero.
+11. `check` (opcional): si es `TRUE`, valida los argumentos.
+
+**Salida.** Un número: el precio del bono en una fecha de cupón. El manual lo llama precio sucio; en una fecha de cupón, justo después del pago, no hay cupón causado y el precio sucio coincide con el limpio. Volveremos sobre esta distinción en la sección del precio entre fechas de cupón.
+:::
+
+Calculemos el precio de las dos maneras que admite la función, con el rendimiento anual y con el semestral, y agreguemos un tercer camino: el valor presente de los flujos de `bond_cash_flows()` con `pv_flow()`.
+
+```{r}
+#| label: precio-base-paquete
+
+precio_base_anual <- bond_price(
+  face = valor_nominal,           # valor nominal
+  c = tasa_cupon,                 # tasa cupón anual
+  n = plazo_anios,                # plazo, en años
+  k = cupones_anio,               # cupones semestrales
+  y = rendimiento,                # rendimiento anual
+  y_type = "effective",           # efectivo anual
+  R = redencion                   # redención
+)
+
+precio_base_semestral <- bond_price(
+  face = valor_nominal,
+  c = tasa_cupon,
+  n = plazo_anios,
+  k = cupones_anio,
+  y_effective_per_period = tasa_semestral,   # rendimiento semestral
+  R = redencion
+)
+```
+
+```{r}
+#| label: auditoria-precio-base
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c(
+    "Precio con rendimiento anual",
+    "Precio con rendimiento semestral",
+    "Precio como VP de bond_cash_flows()"
+  ),
+  analitico = rep(precio_base, 3),
+  paquete = c(
+    precio_base_anual,
+    precio_base_semestral,
+    vp_flujos_base
+  ),
+  digits = 6,
+  titulo = "Auditoría del precio del bono base"
+)
+```
+
+Los tres caminos coinciden en todas las cifras mostradas. Observe el balance: a mano tuvimos que convertir la tasa y calcular un factor de anualidad y un factor de descuento; con `bond_price()` basta una llamada. Eso sí, la llamada solo es correcta si sabemos qué significa cada argumento, y en particular qué tasa estamos pasando en `y` y con qué convención.
+
+### Cuatro formas de escribir el precio
+
+La fórmula $P=C\,a_{\angl{N}}+R\,v^N$ es la más natural para deducir el precio, pero no siempre es la más cómoda. En los textos y en los exámenes aparecen otras tres formas de escribirla, y cada una responde mejor a una pregunta distinta. Son la misma ecuación de valor reorganizada, no métodos distintos.
+
+La primera reorganización usa una identidad del capítulo 3: $1=j\,a_{\angl{N}}+v^N$. Multiplicada por $R$, dice que la redención es el valor presente de unos "intereses" $Rj$ por periodo más la propia redención al final: $R=Rj\,a_{\angl{N}}+R\,v^N$. Restándola del precio, el término $R\,v^N$ se cancela:
+
+$$
+P-R
+=
+\left(C\,a_{\angl{N}}+R\,v^N\right)-\left(Rj\,a_{\angl{N}}+R\,v^N\right)
+=
+(C-Rj)\,a_{\angl{N}}.
+$$
+
+La segunda usa el **monto base** $G=C/j$, que es el capital cuyos intereses al rendimiento $j$ son exactamente el cupón. Como $C\,a_{\angl{N}}=(C/j)(1-v^N)=G-G\,v^N$,
+
+$$
+P=G+(R-G)\,v^N.
+$$
+
+La tercera usa el valor presente de la redención, $K=R\,v^N$. Como $C\,a_{\angl{N}}=\dfrac{C}{j}\left(1-v^N\right)=\dfrac{C}{Rj}\left(R-K\right)$,
+
+$$
+P=K+\frac{C}{Rj}\,(R-K).
+$$
+
+::: {.callout-important title="Resultado. Formas equivalentes del precio" icon=false}
+Con $K=R\,v^N$ y $G=C/j$, el precio de un bono se puede escribir de cuatro maneras equivalentes:
+
+$$
+\boxed{
+\begin{aligned}
+P &= C\,a_{\angl{N}}+R\,v^{N} && \text{forma básica}\\
+P &= R+(C-Rj)\,a_{\angl{N}} && \text{forma de prima y descuento}\\
+P &= G+(R-G)\,v^{N} && \text{forma del monto base}\\
+P &= K+\frac{C}{Rj}\,(R-K) && \text{fórmula de Makeham}
+\end{aligned}
+}
+$$
+:::
+
+Cada forma tiene su uso. La de prima y descuento dice de inmediato si el bono vale más o menos que su redención, y cuánto. La del monto base sirve para comparar bonos que pagan el mismo cupón pero se redimen en montos o fechas distintas: todos parten de $G$ y se corrigen por la diferencia entre la redención y $G$. La fórmula de Makeham, que así se conoce en los textos actuariales, brilla cuando el bono se redime por partes, como veremos enseguida.[^kellison-formas] Para el bono base, $C-Rj=40-44.0307=-4.0307$, $G=908.4581$ y $K=422.4108$, y las cuatro formas dan el mismo precio:
+
+[^kellison-formas]: Stephen G. Kellison, *The Theory of Interest*, 3.ª ed., McGraw-Hill/Irwin, 2009, capítulo 6.
+
+```{r}
+#| label: formas-precio-base
+#| echo: false
+#| results: asis
+
+monto_base_G <- cupon / tasa_semestral                    # G = C / j
+vp_redencion_K <- redencion * descuento_semestral^n_cupones   # K
+
+tibble::tibble(
+  Forma = c("Básica", "Prima y descuento", "Monto base", "Makeham"),
+  Precio = c(
+    cupon * factor_cupones + vp_redencion_K,
+    redencion + (cupon - redencion * tasa_semestral) * factor_cupones,
+    monto_base_G + (redencion - monto_base_G) * descuento_semestral^n_cupones,
+    vp_redencion_K +
+      cupon / (redencion * tasa_semestral) * (redencion - vp_redencion_K)
+  )
+) |>
+  dplyr::mutate(
+    `Diferencia con bond_price()` = abs(Precio - precio_base_anual)
+  ) |>
+  tabla_resultado(
+    titulo = "Cuatro formas del precio del bono base",
+    digits = 6,
+    align = c("l", "r", "r")
+  )
+```
+
+### Un bono que se redime por partes
+
+La fórmula de Makeham parece la menos natural de las cuatro, pero tiene una virtud que las otras no tienen: solo necesita el valor presente de las redenciones. Veamos para qué sirve. Un **bono serial** (*serial bond*) no se redime de una vez, sino por partes, en fechas distintas. Suponga que una empresa emite un bono de valor nominal 3000 que se redime a la par en tres partes de 1000, al final de los años 4, 6 y 8, y que cada parte paga, mientras está viva, un cupón anual del $7\%$ sobre su valor nominal. ¿Cuánto vale al $8\%$ efectivo anual?
+
+La idea es ver el bono serial como tres bonos de valor nominal 1000: uno a 4 años, otro a 6 y otro a 8. Para la parte $s$, la fórmula de Makeham dice $P_s=K_s+\dfrac{C_s}{R_s\,j}\,(R_s-K_s)$, y como en todas las partes la razón entre cupón y redención es la misma, $C_s/R_s=0.07$, la suma se simplifica:
+
+$$
+\begin{aligned}
+P
+&= \sum_sP_s
+&& \text{tres bonos}\\
+&= \sum_sK_s+\frac{0.07}{j}\sum_s\left(R_s-K_s\right)
+&& \text{misma razón } C_s/R_s\\
+&= K+\frac{0.07}{j}\,(3000-K)
+&& \text{con } K=\textstyle\sum_sK_s,
+\end{aligned}
+$$
+
+donde $K=1000\left(v^4+v^6+v^8\right)$ es el valor presente de todas las redenciones. Así pues, basta un solo valor presente; no hace falta valorar los cupones parte por parte, que con muchas partes sería tedioso. Al $8\%$, $K=1905.47$ y
+
+$$
+P=1905.47+\frac{0.07}{0.08}\,(3000-1905.47)=2863.18.
+$$
+
+Comprobémoslo sumando los precios de las tres partes, cada una calculada con `bond_price()`.
+
+```{r}
+#| label: bono-serial
+
+partes_serial <- tibble::tibble(
+  plazo = c(4, 6, 8),                  # años hasta cada redención
+  redencion_parte = c(1000, 1000, 1000)
+)
+
+K_serial <- partes_serial |>
+  dplyr::summarise(K = sum(redencion_parte * 1.08^(-plazo))) |>
+  dplyr::pull(K)
+
+precio_makeham <- K_serial + 0.07 / 0.08 * (3000 - K_serial)
+
+precio_partes <- partes_serial |>
+  dplyr::mutate(
+    precio = purrr::map2_dbl(
+      plazo, redencion_parte,
+      \(plazo_s, redencion_s) bond_price(
+        face = redencion_s,            # valor nominal de la parte
+        c = 0.07,                      # cupón anual del 7 %
+        n = plazo_s,                   # plazo de la parte, en años
+        k = 1,                         # cupón anual
+        y = 0.08                       # rendimiento efectivo anual
+      )
+    )
+  ) |>
+  dplyr::pull(precio) |>
+  sum()
+```
+
+```{r}
+#| label: auditoria-bono-serial
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = "Precio del bono serial",
+  analitico = precio_makeham,
+  paquete = precio_partes,
+  digits = 6,
+  titulo = "Fórmula de Makeham frente a la suma de las tres partes"
+)
+```
+
+### Prima, par y descuento
+
+Ahora la pregunta natural es: ¿cuándo vale un bono más que su redención y cuándo menos? Bien, la forma de prima y descuento lo responde casi sin trabajo.
+
+::: {.callout-note title="Definición. Bono con prima, a la par y con descuento" icon=false}
+Se dice que un bono se compra **con prima** (*at a premium*) si $P>R$, **a la par** (*at par*) si $P=R$ y **con descuento** (*at a discount*) si $P<R$. La diferencia $P-R$, cuando es positiva, se llama **prima**; cuando es negativa, su valor absoluto $R-P$ se llama **descuento**.
+:::
+
+::: {.callout-important title="Resultado. Cuándo hay prima y cuándo descuento" icon=false}
+Para un bono valorado a un rendimiento $j>-1$,
+
+$$
+\boxed{
+\begin{aligned}
+P>R &\iff C>Rj,\\
+P=R &\iff C=Rj,\\
+P<R &\iff C<Rj.
+\end{aligned}
+}
+$$
+
+En particular, si el bono se redime a la par ($R=F$), la comparación es entre la tasa cupón por periodo, $c/k$, y el rendimiento por periodo, $j$.
+:::
+
+La demostración es inmediata. Por la forma de prima y descuento, $P-R=(C-Rj)\,a_{\angl{N}}$, y $a_{\angl{N}}=v+\cdots+v^N$ es una suma de términos positivos. Así, $P-R$ tiene el mismo signo que $C-Rj$. Si además $R=F$, entonces $C-Rj=F\left(c/k-j\right)$, y el signo es el de $c/k-j$, lo cual demuestra el resultado.
+
+¿Por qué tiene sentido? Si el bono paga por periodo más de lo que el mercado exige sobre la redención, el comprador tiene que pagar algo más por él, y esa prima es justamente el valor presente del exceso. Eso sí, la comparación debe hacerse en la misma escala de tiempo. El bono base paga $c/k=4\%$ por semestre, así que cotiza a la par cuando $j=4\%$, es decir, cuando el rendimiento efectivo anual es
+
+$$
+y_{\text{par}}=(1.04)^2-1=8.16\%,
+$$
+
+y no cuando es del $8\%$. Con $y=8\%$ efectivo, el rendimiento semestral es $j=3.923\%<4\%$, y el bono cotiza con una pequeña prima: su precio es $1010.53$.
+
+Veamos tres escenarios para el bono base: rendimientos efectivos anuales del $7\%$, del $8.16\%$ y del $9\%$.
+
+```{r}
+#| label: escenarios-prima-par-descuento
+
+escenarios_base <- tibble::tibble(
+  escenario = c("Con prima", "A la par", "Con descuento"),
+  y = c(
+    0.07,                                       # menor que el de par
+    (1 + tasa_cupon / cupones_anio)^cupones_anio - 1,   # el de par
+    0.09                                        # mayor que el de par
+  )
+) |>
+  dplyr::mutate(
+    j = (1 + y)^(1 / cupones_anio) - 1,         # rendimiento semestral
+    precio_formula = cupon * (1 - (1 + j)^(-n_cupones)) / j +
+      redencion * (1 + j)^(-n_cupones),
+    precio_paquete = purrr::map_dbl(
+      y,
+      \(y_escenario) bond_price(
+        face = valor_nominal,                   # valor nominal
+        c = tasa_cupon,                         # tasa cupón anual
+        n = plazo_anios,                        # plazo, en años
+        k = cupones_anio,                       # cupones semestrales
+        y = y_escenario,                        # rendimiento anual
+        y_type = "effective",                   # efectivo anual
+        R = redencion                           # redención
+      )
+    )
+  )
+```
+
+```{r}
+#| label: tabla-escenarios-base
+#| echo: false
+#| results: asis
+
+escenarios_base |>
+  dplyr::transmute(
+    Escenario = escenario,
+    `Rendimiento anual` = y,
+    `Rendimiento semestral` = j,
+    `Cupón semestral / F` = tasa_cupon / cupones_anio,
+    Precio = precio_formula
+  ) |>
+  tabla_resultado(
+    titulo = "Bono base: prima, par y descuento",
+    digits = 6,
+    align = c("l", "r", "r", "r", "r")
+  )
+```
+
+```{r}
+#| label: auditoria-escenarios-base
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = escenarios_base$escenario,
+  analitico = escenarios_base$precio_formula,
+  paquete = escenarios_base$precio_paquete,
+  digits = 6,
+  titulo = "Auditoría de los tres escenarios"
+)
+```
+
+Como siempre, la gráfica da una idea mucho más clara de lo que está pasando aquí. Calculemos el precio del bono base para rendimientos entre el $2\%$ y el $16\%$.
+
+```{r}
+#| label: curva-precio-rendimiento
+#| fig-cap: >-
+#|   Precio del bono base según el rendimiento efectivo anual. La línea
+#|   punteada marca el valor nominal.
+
+curva_precio <- tibble::tibble(
+  y = seq(0.02, 0.16, by = 0.0025)          # rendimientos efectivos
+) |>
+  dplyr::mutate(
+    precio = purrr::map_dbl(
+      y,
+      \(y_escenario) bond_price(
+        face = valor_nominal,
+        c = tasa_cupon,
+        n = plazo_anios,
+        k = cupones_anio,
+        y = y_escenario,                    # rendimiento anual
+        R = redencion
+      )
+    )
+  )
+
+curva_precio |>
+  ggplot2::ggplot(ggplot2::aes(x = 100 * y, y = precio)) +
+  ggplot2::geom_line(linewidth = 0.9, colour = colores_libro[["azul"]]) +
+  ggplot2::geom_point(
+    data = escenarios_base,                 # los tres escenarios
+    ggplot2::aes(x = 100 * y, y = precio_formula, colour = escenario),
+    size = 3
+  ) +
+  ggplot2::geom_hline(
+    yintercept = valor_nominal,
+    linetype = "dashed",
+    colour = colores_libro[["gris"]]
+  ) +
+  escala_color_libro(
+    values = colores_libro[c("verde", "oro", "rojo")],
+    breaks = c("Con prima", "A la par", "Con descuento")
+  ) +
+  ggplot2::labs(
+    x = "Rendimiento efectivo anual, en %",
+    y = "Precio",
+    colour = NULL,
+    title = "El precio baja cuando el rendimiento sube",
+    subtitle = "Bono de 10 años, cupón semestral del 8 % anual"
+  )
+```
+
+La curva muestra dos cosas. La primera ya la sabíamos: el precio baja cuando el rendimiento sube, y cruza el valor nominal justo en el rendimiento de par. La segunda es nueva: la curva no es una recta, sino que se dobla hacia arriba. Una subida de cuatro puntos, del $2\%$ al $6\%$, le quita al precio $386.63$; la misma subida, del $12\%$ al $16\%$, le quita solo $158.93$. En la sección siguiente demostraremos que esta forma no es casualidad, y en el capítulo siguiente la aprovecharemos con el nombre de convexidad.
+
+
+## Del precio al rendimiento
+
+Hasta aquí, el rendimiento era un dato y el precio era la incógnita. En el mercado casi siempre ocurre al revés: lo que se observa es el precio. Suponga que el bono base se ofrece hoy por 960. ¿Qué rendimiento obtiene quien lo compre a ese precio y lo conserve hasta el vencimiento? Esa tasa tiene nombre propio.
+
+::: {.callout-note title="Definición. Rendimiento al vencimiento" icon=false}
+El **rendimiento al vencimiento** (*yield to maturity*) de un bono comprado al precio $P$ en una fecha de cupón es la tasa $j>-1$ por periodo de cupón que satisface
+
+$$
+P
+=
+C\,a_{\angl{N}}+R\,v^{N}
+=
+\sum_{r=1}^{N}C(1+j)^{-r}+R(1+j)^{-N}.
+$$
+
+Se suele reportar de tres maneras equivalentes: como tasa efectiva por periodo, $j$; como tasa nominal anual convertible $k$ veces, $y^{(k)}=kj$; o como tasa efectiva anual, $y=(1+j)^k-1$.
+:::
+
+Desde el punto de vista del comprador, el bono es la corriente $-P$ hoy y $C,C,\ldots,C+R$ después. La ecuación de la definición dice que el valor presente neto de esa corriente es cero. Así pues, el rendimiento al vencimiento es la tasa interna de retorno de los flujos del bono, por periodo de cupón, bajo dos supuestos que conviene no olvidar: que el emisor paga todo lo prometido y que el comprador conserva el bono hasta el vencimiento. Volveremos sobre el segundo supuesto cuando el inversionista venda antes de tiempo.
+
+### Existencia y unicidad
+
+Antes de buscar la tasa, la pregunta natural es si existe y si es única. Una ecuación de grado $N$ en $v$ podría tener varias raíces, o ninguna. Sin embargo, para un bono la respuesta es la mejor posible.
+
+::: {.callout-important title="Resultado. El rendimiento al vencimiento existe y es único" icon=false}
+Si $C\geq0$, $R>0$ y $P>0$, la ecuación
+
+$$
+f(j)=\sum_{r=1}^{N}C(1+j)^{-r}+R(1+j)^{-N}-P=0
+$$
+
+tiene exactamente una solución $j^{*}>-1$. Además, $f$ es estrictamente decreciente y estrictamente convexa en $(-1,\infty)$, y $j^{*}>0$ si y solo si $P<NC+R$.
+:::
+
+Veamos la demostración en tres pasos. Escribamos $CF_r$ para el flujo del periodo $r$, es decir, $CF_r=C$ si $r<N$ y $CF_N=C+R$. Todos los $CF_r$ son mayores o iguales que cero, y $CF_N>0$.
+
+**Paso 1.** $f$ tiene a lo sumo una raíz. En $(-1,\infty)$, cada término $(1+j)^{-r}$ es continuo y derivable, y
+
+$$
+\begin{aligned}
+f'(j) &= -\sum_{r=1}^{N}r\,CF_r\,(1+j)^{-r-1}<0
+&& \text{porque } CF_N>0,\\
+f''(j) &= \sum_{r=1}^{N}r(r+1)\,CF_r\,(1+j)^{-r-2}>0
+&& \text{por la misma razón.}
+\end{aligned}
+$$
+
+Así, $f$ es estrictamente decreciente y estrictamente convexa. Una función estrictamente decreciente no puede tomar dos veces el mismo valor, así que corta el eje a lo sumo una vez.
+
+**Paso 2.** $f$ tiene al menos una raíz. Cuando $j\to-1^{+}$, el término $CF_N(1+j)^{-N}$ crece sin cota, de modo que $f(j)\to+\infty$. Cuando $j\to\infty$, todos los términos de la suma tienden a cero, y $f(j)\to-P<0$. Como $f$ es continua y toma valores positivos y negativos, el teorema del valor intermedio garantiza que existe un $j^{*}$ con $f(j^{*})=0$.
+
+**Paso 3.** $j^{*}>0$ si y solo si $P<NC+R$. En $j=0$, todos los descuentos valen uno y $f(0)=NC+R-P$. Como $f$ es decreciente, la raíz está a la derecha de cero exactamente cuando $f(0)>0$, es decir, cuando $P<NC+R$: el rendimiento es positivo cuando lo que se paga es menos que la suma simple de todo lo que se va a recibir.
+
+Fíjese en que este resultado explica la gráfica de la sección anterior: el precio, como función del rendimiento, es $f+P$, y por eso es decreciente y convexo. La gráfica estaba en términos del rendimiento efectivo anual $y$ y no de $j$, pero el mismo argumento vale, porque cada término $(1+y)^{-r/k}$ también es decreciente y convexo en $y$.
+
+### Cómo se calcula el rendimiento
+
+Ya sabemos que el rendimiento existe y que es único. Ahora hay que calcularlo, y aquí aparece la dificultad: cuando hay más de un cupón no existe una fórmula para despejar $j$, porque la ecuación es un polinomio de grado $N$ en $v$. Necesitamos un método que se acerque a la raíz paso a paso. En los capítulos anteriores usamos `solve_value()`, que busca un cambio de signo y lo refina. Aquí usaremos el método de Newton-Raphson, y no por el método en sí: lo que nos interesa es que, para el precio de un bono, su convergencia está garantizada, y la garantía sale precisamente de la convexidad que acabamos de demostrar.
+
+La idea es reemplazar la curva $f$ por su recta tangente en una aproximación $j_s$ y tomar como nueva aproximación el punto donde la tangente corta el eje:
+
+$$
+j_{s+1}=j_s-\frac{f(j_s)}{f'(j_s)},
+\qquad s=0,1,2,\ldots
+$$
+
+Para la derivada podemos usar la forma de suma del paso 1, o derivar la forma cerrada término a término. Por la regla del cociente,
+
+$$
+\frac{d}{dj}\left[\frac{1-(1+j)^{-N}}{j}\right]
+=
+\frac{jN(1+j)^{-N-1}-\left[1-(1+j)^{-N}\right]}{j^{2}},
+$$
+
+y, por la regla de la cadena, $\dfrac{d}{dj}\left[R(1+j)^{-N}\right]=-NR(1+j)^{-N-1}$. Así,
+
+$$
+f'(j)
+=
+C\,\frac{jN(1+j)^{-N-1}-\left[1-(1+j)^{-N}\right]}{j^{2}}
+-NR(1+j)^{-N-1}.
+$$
+
+Las dos expresiones de $f'$ son la misma función para $j\neq0$. La cerrada es cómoda a mano; en el código usaremos la de suma, que se escribe en una línea a partir de los flujos de `bond_cash_flows()`.
+
+::: {.callout-important title="Resultado. Convergencia de Newton-Raphson para el rendimiento" icon=false}
+Si el punto de partida cumple $j_0<j^{*}$, es decir, si el precio calculado con $j_0$ es mayor que el precio observado, los iterados de Newton-Raphson crecen y convergen a $j^{*}$:
+
+$$
+\boxed{
+j_0<j_1<j_2<\cdots\leq j^{*},
+\qquad
+\lim_{s\to\infty}j_s=j^{*}.
+}
+$$
+
+Si se parte de $j_0>j^{*}$, el primer iterado ya cae a la izquierda de $j^{*}$, siempre que no se salga del dominio $j>-1$, y desde ahí vale lo anterior.
+:::
+
+La demostración usa las dos propiedades del resultado anterior. Como $f$ es convexa, su gráfica queda por encima de cualquier recta tangente: para todo $x>-1$,
+
+$$
+f(x)\geq f(j_s)+f'(j_s)\,(x-j_s).
+$$
+
+Tomando $x=j^{*}$, donde $f(j^{*})=0$, obtenemos
+
+$$
+\begin{aligned}
+0 &\geq f(j_s)+f'(j_s)\,(j^{*}-j_s)
+&& \text{convexidad en } x=j^{*}\\
+0 &\leq \frac{f(j_s)}{f'(j_s)}+(j^{*}-j_s)
+&& \text{dividiendo entre } f'(j_s)<0\\
+j^{*} &\geq j_s-\frac{f(j_s)}{f'(j_s)}=j_{s+1}
+&& \text{despejando } j^{*}.
+\end{aligned}
+$$
+
+Así, todo iterado a partir del primero queda a la izquierda de $j^{*}$, sin importar desde dónde se arranque; esto prueba la segunda parte. Para la primera, si $j_s<j^{*}$, entonces $f(j_s)>0$, porque $f$ es decreciente, y como $f'(j_s)<0$, el cociente $f(j_s)/f'(j_s)$ es negativo y $j_{s+1}>j_s$. La sucesión es creciente y está acotada por $j^{*}$, así que el teorema de convergencia monótona garantiza que tiene un límite $L\leq j^{*}$. Pasando al límite en la iteración, con $f$ y $f'$ continuas y $f'(L)\neq0$, queda $L=L-f(L)/f'(L)$, es decir, $f(L)=0$; por la unicidad, $L=j^{*}$.
+
+En la práctica hay un punto de partida natural: $j_0=c/k$, la tasa cupón por periodo. Para un bono redimible a la par, el precio con esa tasa es exactamente $F$; si el bono se ofrece con descuento, el precio observado es menor que $F$ y la condición $j_0<j^{*}$ se cumple automáticamente. Hay otro punto de partida que sirve para cualquier bono, la aproximación del vendedor de bonos (*bond salesman's method*),
+
+$$
+j\approx\frac{C+(R-P)/N}{(P+R)/2},
+$$
+
+que reparte la ganancia de capital $R-P$ por igual entre los $N$ periodos y divide el ingreso de cada periodo por el promedio entre lo que se paga y lo que se recibe al final.[^kellison-vendedor] Para el bono base a 960 da $j\approx(40+2)/980=4.2857\%$, ya muy cerca de la raíz. Eso sí, con ella no está garantizado que $j_0<j^{*}$; si cae a la derecha, el resultado de convergencia dice que el primer iterado corrige el lado.
+
+[^kellison-vendedor]: Stephen G. Kellison, *The Theory of Interest*, 3.ª ed., McGraw-Hill/Irwin, 2009, capítulo 6, sección sobre la determinación del rendimiento de un bono.
+
+Veamos el bono base ofrecido por 960. Partimos de $j_0=0.04$, la tasa cupón semestral; con ella el precio sería 1000, mayor que 960, así que el resultado garantiza que los iterados crecen hacia la raíz. En el código, `precio_en(j)` es el precio del bono a la tasa $j$, calculado con los flujos de `bond_cash_flows()`, y `pendiente_en(j)` es su derivada en la forma de suma.
+
+```{r}
+#| label: newton-rendimiento
+
+precio_observado <- 960                          # precio de mercado
+
+precio_en <- \(j) with(flujos_base, sum(cf * (1 + j)^(-period)))
+pendiente_en <- \(j) {
+  with(flujos_base, -sum(period * cf * (1 + j)^(-period - 1)))
+}
+
+iteraciones_newton <- tibble::tibble(iteracion = 0:4) |>
+  dplyr::mutate(
+    j = purrr::accumulate(
+      iteracion[-1],
+      \(j, s) j - (precio_en(j) - precio_observado) / pendiente_en(j),
+      .init = tasa_cupon / cupones_anio           # j_0 = c / k
+    ),
+    f_j = purrr::map_dbl(j, precio_en) - precio_observado
+  )
+
+j_newton <- dplyr::last(iteraciones_newton$j)
+```
+
+```{r}
+#| label: tabla-newton-rendimiento
+#| echo: false
+#| results: asis
+
+iteraciones_newton |>
+  dplyr::mutate(
+    iteracion = as.character(iteracion),
+    f_j = formatC(f_j, format = "e", digits = 3)
+  ) |>
+  dplyr::rename(
+    `Iteración s` = iteracion,
+    `Rendimiento j_s` = j,
+    `f(j_s)` = f_j
+  ) |>
+  tabla_resultado(
+    titulo = "Newton-Raphson para el bono base ofrecido por 960",
+    digits = 12,
+    align = c("c", "r", "r")
+  )
+```
+
+Observe que los iterados crecen, como garantiza el resultado, y que el número de cifras correctas casi se duplica en cada paso: los errores son $3.0\times10^{-3}$, $7.9\times10^{-5}$ y $5.5\times10^{-8}$. Esa es la convergencia cuadrática que hace tan popular al método. El rendimiento es
+
+$$
+\begin{aligned}
+j &= 0.043022582,\\
+y^{(2)} &= 2j=8.6045\%,\\
+y &= (1.043022582)^{2}-1=8.7896\%.
+\end{aligned}
+$$
+
+Pagar 960 en lugar de 947.13 por el mismo bono baja el rendimiento del $9\%$ al $8.79\%$ efectivo anual: $12.87$ más en el precio cuestan unos 21 puntos básicos de rendimiento.
+
+Observe con cuidado el código anterior y trate de determinar qué hace cada línea. La clave está en `purrr::accumulate()`, que aplica la misma regla de Newton-Raphson partiendo de $j_0$. Luego cambie el precio observado por 1040, un precio con prima. Ahora $j_0=0.04$ queda a la derecha de la raíz, y verá que el primer iterado cae a la izquierda de ella y que desde ahí los iterados crecen, tal como dice la segunda parte del resultado de convergencia.
+
+### El rendimiento con `bond_ytm()`
+
+`tidyactuarial` calcula el rendimiento al vencimiento con `bond_ytm()`. La función no usa Newton-Raphson sino `uniroot()`, que trabaja con un intervalo que encierra la raíz; el resultado de existencia y unicidad garantiza que ese intervalo existe.
+
+::: {.callout-note title="Función tidyactuarial: `bond_ytm()`" icon=false}
+`bond_ytm()` calcula el rendimiento al vencimiento de un bono con cupones nivelados a partir de su precio en una fecha de cupón.
+
+```r
+bond_ytm(
+  P,
+  face,
+  c,
+  n,
+  k = 1L,
+  R = NULL,
+  interval = NULL,
+  tol = 1e-12,
+  maxiter = 1000,
+  check = TRUE
+)
+```
+
+La función `bond_ytm()` funciona mediante los siguientes argumentos:
+
+1. `P` (obligatorio): precio observado del bono en una fecha de cupón.
+2. `face` (obligatorio): valor nominal $F$.
+3. `c` (obligatorio): tasa cupón anual, como proporción.
+4. `n` (obligatorio): plazo, en años. Debe ser positivo y $nk$ debe ser entero.
+5. `k` (opcional): número de cupones por año. Por defecto, `1`.
+6. `R` (opcional): valor de redención. Si se omite, se toma igual a `face`.
+7. `interval` (opcional): intervalo creciente para el rendimiento **por periodo**, con ambos extremos mayores que $-1$. Si se omite, la función lo construye y lo amplía hasta encerrar la raíz.
+8. `tol` (opcional): tolerancia sobre el rendimiento que se le pasa a `uniroot()`. No es una tolerancia en pesos.
+9. `maxiter` (opcional): número máximo de iteraciones.
+10. `check` (opcional): si es `TRUE`, valida los argumentos.
+
+**Salida.** Una `tibble` de una fila con las columnas `price` (el precio suministrado), `i_period` (el rendimiento $j$ por periodo), `j_nominal` (la tasa nominal $kj$; con $k=2$ es el llamado rendimiento equivalente de bono), `i_effective_annual` (el rendimiento efectivo anual $y$) y `k`.
+
+Note que, a diferencia de `bond_price()`, esta función no tiene argumentos `y_type` ni `y_m`, porque el rendimiento es la salida. Las tres convenciones vienen juntas en la tabla, y hay que escoger la que se reporta.
+:::
+
+Auditemos el resultado de Newton-Raphson por tres caminos más: `bond_ytm()`; `irr_flow()`, que trata el bono como una corriente general con el precio negativo en $t=0$; y `solve_value()` aplicado a `bond_price()`, que invierte la función de precio. Como controles adicionales, reconstruimos el precio con el rendimiento encontrado y le pasamos a `bond_ytm()` el precio de 947.126369 que calculamos al $9\%$: debe devolver exactamente el $9\%$.
+
+```{r}
+#| label: rendimiento-paquete
+
+rendimiento_960 <- bond_ytm(
+  P = precio_observado,          # precio de mercado
+  face = valor_nominal,          # valor nominal
+  c = tasa_cupon,                # tasa cupón anual
+  n = plazo_anios,               # plazo, en años
+  k = cupones_anio,              # cupones semestrales
+  R = redencion                  # redención
+)
+
+tir_960 <- flujos_base |>
+  dplyr::summarise(
+    tir = irr_flow(
+      cf = c(-precio_observado, cf),   # el comprador paga hoy
+      t = c(0, t)                      # tiempo, en años
+    )$irr
+  ) |>
+  dplyr::pull(tir)
+
+j_solve_value <- solve_value(
+  fn = bond_price,                       # función que se invierte
+  solve_for = "y_effective_per_period",  # incógnita: j
+  target = precio_observado,             # precio que se iguala
+  args = list(
+    face = valor_nominal,
+    c = tasa_cupon,
+    n = plazo_anios,
+    k = cupones_anio,
+    R = redencion
+  ),
+  interval = c(0.001, 0.2),              # j entre 0.1 % y 20 %
+  output = "value"                       # devuelve solo la raíz
+)
+
+precio_reconstruido <- bond_price(
+  face = valor_nominal,
+  c = tasa_cupon,
+  n = plazo_anios,
+  k = cupones_anio,
+  y_effective_per_period = rendimiento_960$i_period,
+  R = redencion
+)
+
+rendimiento_947 <- bond_ytm(
+  P = precio_base,               # precio calculado al 9 %
+  face = valor_nominal,
+  c = tasa_cupon,
+  n = plazo_anios,
+  k = cupones_anio,
+  R = redencion
+)
+```
+
+```{r}
+#| label: auditoria-rendimiento
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c(
+    "j por semestre (bond_ytm)",
+    "y^(2) nominal (bond_ytm)",
+    "y efectivo anual (bond_ytm)",
+    "y efectivo anual (irr_flow)",
+    "j por semestre (solve_value)",
+    "Precio reconstruido",
+    "y implícito en 947.126369"
+  ),
+  analitico = c(
+    j_newton,
+    cupones_anio * j_newton,
+    (1 + j_newton)^cupones_anio - 1,
+    (1 + j_newton)^cupones_anio - 1,
+    j_newton,
+    precio_observado,
+    rendimiento
+  ),
+  paquete = c(
+    rendimiento_960$i_period,
+    rendimiento_960$j_nominal,
+    rendimiento_960$i_effective_annual,
+    tir_960,
+    j_solve_value,
+    precio_reconstruido,
+    rendimiento_947$i_effective_annual
+  ),
+  digits = c(9, 9, 9, 9, 9, 6, 9),
+  titulo = "Auditoría del rendimiento al vencimiento"
+)
+```
+
+Los cuatro caminos (Newton-Raphson, `bond_ytm()`, `irr_flow()` y `solve_value()`) llegan al mismo rendimiento, y el precio reconstruido es exactamente 960. Observe el balance: Newton-Raphson a mano exige derivar y repetir el cálculo cuatro o cinco veces, mientras que `bond_ytm()` lo hace en una llamada y entrega las tres convenciones a la vez. A cambio, el desarrollo analítico nos dio algo que la función no dice: que la raíz existe, que es única y por qué el método converge.
+
+::: {.callout-warning title="Advertencia. El rendimiento se reporta con su convención" icon=false}
+Un mismo bono tiene, a la vez, un rendimiento de $4.3023\%$ semestral, de $8.6045\%$ nominal anual convertible semestralmente y de $8.7896\%$ efectivo anual. Las tres cifras describen la misma inversión. Comparar el $8.6045\%$ nominal de un bono con el $8.7896\%$ efectivo de otro, sin convertir, hace parecer distinto lo que es igual. Por eso un rendimiento siempre se reporta junto con su convención.
+:::
+
+::: {.callout-note title="En Colombia: los TES se negocian por su tasa efectiva anual" icon=false}
+En la colocación de TES de largo plazo del Ministerio de Hacienda, quien ofrece no indica un precio sino una tasa de interés efectiva anual (o un margen, en los títulos indexados). El precio se deduce de esa tasa: es el valor presente, por cada 100 de valor nominal, del principal y los cupones, descontados al rendimiento correspondiente. Los días se cuentan con base 365/365, y febrero cuenta siempre 28 días, incluso en los años bisiestos.[^res-4490] Es la misma convención de este capítulo: un rendimiento efectivo anual $y$ y el tiempo medido en años de 365 días. Así pues, cuando en Colombia se dice que un TES "está al $11\%$", se habla de un rendimiento efectivo anual, y no de un $11\%$ nominal convertible semestralmente, como se cotizan los bonos del Tesoro de los Estados Unidos.
+:::
+
+[^res-4490]: Ministerio de Hacienda y Crédito Público, Resolución 4490 de 2017 (29 de diciembre), artículo 5, numerales 10 y 11, y artículo 6, numeral 6.1, literal b. <https://www.cancilleria.gov.co/sites/default/files/Normograma/docs/pdf/resolucion_minhacienda_4490_2017.pdf>.
+
+
+## Valor en libros y amortización de la prima
+
+Suponga que la aseguradora compró el bono base al $9\%$ y piensa conservarlo hasta el vencimiento. Cinco años después, ¿con qué valor debe registrarlo? El precio de mercado de ese día no sirve, porque depende del rendimiento de ese día y la compañía no piensa vender. Lo que necesita es un valor que siga, a la tasa a la que compró, la deuda que el emisor todavía tiene con ella. Es el mismo problema del capítulo 5: un bono es un préstamo del inversionista al emisor, y su **valor en libros** (*book value*) es el saldo de ese préstamo.
+
+::: {.callout-note title="Definición. Valor en libros" icon=false}
+El **valor en libros** de un bono comprado a un rendimiento $j$, justo después del pago del cupón $r$, es el valor presente a esa misma tasa de los flujos que faltan:
+
+$$
+B_r
+:=
+C\,a_{\angl{N-r}}+R\,v^{N-r},
+\qquad r=0,1,\ldots,N-1.
+$$
+
+En particular, $B_0=P$. Por convención, $B_N=R$ denota el valor justo antes de la redención.
+:::
+
+Esta es la forma **prospectiva**, que mira los flujos que faltan. Como en el capítulo 5, hay una forma **retrospectiva**, que toma el precio, lo acumula y le resta los cupones ya cobrados, y las dos coinciden.
+
+::: {.callout-important title="Resultado. Valor en libros prospectivo y retrospectivo" icon=false}
+Para $r=0,1,\ldots,N$,
+
+$$
+\boxed{
+B_r
+=
+C\,a_{\angl{N-r}}+R\,v^{N-r}
+=
+P(1+j)^{r}-C\,s_{\angl{r}},
+}
+$$
+
+y el valor en libros cumple la recurrencia $B_r=B_{r-1}(1+j)-C$, con $B_0=P$.
+:::
+
+La demostración tiene tres pasos, y conviene hacerlos en orden.
+
+**Paso 1.** Para $0\leq r\leq N$, $(1+j)^r a_{\angl{N}}-s_{\angl{r}}=a_{\angl{N-r}}$, una identidad entre anualidades. Con las fórmulas cerradas del capítulo 3,
+
+$$
+\begin{aligned}
+(1+j)^{r}a_{\angl{N}}-s_{\angl{r}}
+&= (1+j)^{r}\,\frac{1-v^{N}}{j}-\frac{(1+j)^{r}-1}{j}
+&& \text{fórmulas cerradas}\\
+&= \frac{(1+j)^{r}-v^{N-r}-(1+j)^{r}+1}{j}
+&& \text{usando } (1+j)^{r}v^{N}=v^{N-r}\\
+&= \frac{1-v^{N-r}}{j}=a_{\angl{N-r}}
+&& \text{simplificando.}
+\end{aligned}
+$$
+
+**Paso 2.** Las dos formas del valor en libros son iguales. Sustituyendo el precio por su fórmula en la forma retrospectiva,
+
+$$
+\begin{aligned}
+P(1+j)^{r}-C\,s_{\angl{r}}
+&= \left(C\,a_{\angl{N}}+R\,v^{N}\right)(1+j)^{r}-C\,s_{\angl{r}}
+&& \text{sustituyendo } P\\
+&= C\left[(1+j)^{r}a_{\angl{N}}-s_{\angl{r}}\right]+R\,v^{N-r}
+&& \text{agrupando los términos en } C\\
+&= C\,a_{\angl{N-r}}+R\,v^{N-r}
+&& \text{identidad anterior.}
+\end{aligned}
+$$
+
+**Paso 3.** El valor en libros cumple $B_r=B_{r-1}(1+j)-C$. La recurrencia sale de la forma retrospectiva:
+
+$$
+\begin{aligned}
+B_r-(1+j)B_{r-1}
+&= \left[P(1+j)^{r}-C\,s_{\angl{r}}\right]-(1+j)\left[P(1+j)^{r-1}-C\,s_{\angl{r-1}}\right]
+&& \text{forma retrospectiva}\\
+&= -C\left[s_{\angl{r}}-(1+j)\,s_{\angl{r-1}}\right]
+&& \text{cancelando } P(1+j)^{r}\\
+&= -C
+&& \text{usando } s_{\angl{r}}=1+(1+j)\,s_{\angl{r-1}}.
+\end{aligned}
+$$
+
+Fíjese en que la recurrencia es exactamente la del saldo de un préstamo con cuota $C$. Todo lo que aprendimos en el capítulo 5 sobre el saldo de un préstamo vale entonces para el bono, con una sola diferencia: su saldo no termina en cero, sino en la redención $R$. Lo aprovecharemos enseguida.
+
+### El bono base después de cinco años
+
+Veamos el valor en libros del bono base después de cinco años, justo después del décimo cupón. Quedan $N-r=20-10=10$ cupones, así que
+
+$$
+\begin{aligned}
+B_{10}
+&= 40\,a_{\angl{10}}+1000\,v^{10}\\
+&= 40(7.950566)+1000(0.649931)\\
+&= 318.022656+649.931386\\
+&= 967.954042.
+\end{aligned}
+$$
+
+El bono se compró por 947.13 y se redimirá por 1000; a mitad de camino, su valor en libros ya subió a 967.95. Para este cálculo, `tidyactuarial` ofrece `bond_book_value()`.
+
+::: {.callout-note title="Función tidyactuarial: `bond_book_value()`" icon=false}
+`bond_book_value()` calcula el valor en libros de un bono con cupones nivelados en una o varias fechas de cupón.
+
+```r
+bond_book_value(
+  face,
+  c,
+  n,
+  t,
+  k = 1L,
+  y_effective_per_period = NULL,
+  y = NULL,
+  y_type = "effective",
+  y_m = 1L,
+  R = NULL,
+  tol = 1e-10,
+  check = TRUE,
+  tidy = FALSE
+)
+```
+
+La función `bond_book_value()` funciona mediante los siguientes argumentos:
+
+1. `face`, `c`, `n` y `k`: los mismos de `bond_price()`; `n` es el plazo total, en años, contado desde la emisión.
+2. `t` (obligatorio): fecha o fechas de valoración, en años desde la emisión. Es necesario que cada $tk$ sea entero, ya que la función solo valora en fechas de cupón.
+3. `y_effective_per_period`, `y`, `y_type` y `y_m`: el rendimiento de compra, con las mismas reglas de `bond_price()`.
+4. `R` (opcional): valor de redención. Si se omite, se toma igual a `face`.
+5. `tol` (opcional): tolerancia con que se comprueba que $nk$ y $tk$ son enteros.
+6. `check` (opcional): si es `TRUE`, valida los argumentos.
+7. `tidy` (opcional): `FALSE` devuelve un vector numérico con un valor en libros por cada `t`; `TRUE` devuelve una `tibble` con cantidades intermedias.
+
+Tenga en cuenta la última fecha: la función interpreta cada `t` como un instante inmediatamente posterior a los pagos de esa fecha. Por eso, en `t = 0` devuelve el precio, pero en `t = n` devuelve 0, porque el último cupón y la redención ya se pagaron. Nuestro $B_N=R$ es el valor un instante antes de la redención.
+:::
+
+```{r}
+#| label: valor-libros-base
+
+cupones_cobrados <- 10                       # r, cupones ya cobrados
+
+libros_prospectivo <-
+  cupon * (1 - descuento_semestral^(n_cupones - cupones_cobrados)) /
+  tasa_semestral +
+  redencion * descuento_semestral^(n_cupones - cupones_cobrados)
+
+libros_retrospectivo <-
+  precio_base * (1 + tasa_semestral)^cupones_cobrados -
+  cupon * ((1 + tasa_semestral)^cupones_cobrados - 1) / tasa_semestral
+
+libros_paquete <- bond_book_value(
+  face = valor_nominal,                      # valor nominal
+  c = tasa_cupon,                            # tasa cupón anual
+  n = plazo_anios,                           # plazo total, en años
+  t = cupones_cobrados / cupones_anio,       # 5 años desde la emisión
+  k = cupones_anio,                          # cupones semestrales
+  y = rendimiento,                           # rendimiento de compra
+  y_type = "effective",                      # efectivo anual
+  R = redencion                              # redención
+)
+```
+
+```{r}
+#| label: auditoria-valor-libros-base
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c(
+    "Valor en libros prospectivo B_10",
+    "Valor en libros retrospectivo B_10"
+  ),
+  analitico = c(libros_prospectivo, libros_retrospectivo),
+  paquete = rep(libros_paquete, 2),
+  digits = 6,
+  titulo = "Auditoría del valor en libros del bono base"
+)
+```
+
+### La composición del cupón
+
+En el capítulo 5 vimos que cada cuota de un préstamo se divide en intereses y abono a capital. Con un bono pasa lo mismo con cada cupón. Durante el periodo $r$, el valor en libros $B_{r-1}$ gana intereses al rendimiento de compra; ese es el ingreso que realmente obtiene el inversionista en el periodo. El cupón puede ser mayor o menor que ese ingreso, y la diferencia ajusta el valor en libros.
+
+::: {.callout-note title="Definición. Interés ganado y amortización de la prima" icon=false}
+En el periodo $r$, el **interés ganado** es $I_r:=j\,B_{r-1}$ y la **amortización de la prima** (*amortization of premium*) es
+
+$$
+A_r:=C-I_r=B_{r-1}-B_r.
+$$
+
+Si $A_r<0$, el valor en libros sube, y se habla de **acumulación del descuento** (*accumulation of discount*).
+:::
+
+Ahora la pregunta natural es si hay una fórmula para $A_r$, como la había para el abono a capital de una cuota nivelada. Bien, la hay, y tiene la misma forma.
+
+::: {.callout-important title="Resultado. Composición del cupón" icon=false}
+Para $r=1,\ldots,N$,
+
+$$
+\boxed{
+\begin{aligned}
+A_r &= (C-Rj)\,v^{N-r+1}, & A_{r+1} &= (1+j)\,A_r,\\
+\sum_{r=1}^{N}A_r &= P-R, & \sum_{r=1}^{N}I_r &= NC-(P-R).
+\end{aligned}
+}
+$$
+:::
+
+Veamos la demostración. Aplicando la forma de prima y descuento a un bono al que le quedan $N-r+1$ periodos, $B_{r-1}-R=(C-Rj)\,a_{\angl{N-r+1}}$. Entonces
+
+$$
+\begin{aligned}
+A_r
+&= B_{r-1}-B_r
+&& \text{definición}\\
+&= (B_{r-1}-R)-(B_r-R)
+&& \text{sumando y restando } R\\
+&= (C-Rj)\left(a_{\angl{N-r+1}}-a_{\angl{N-r}}\right)
+&& \text{prima y descuento}\\
+&= (C-Rj)\,v^{N-r+1}
+&& \text{restando las anualidades.}
+\end{aligned}
+$$
+
+De ahí, $A_{r+1}/A_r=v^{N-r}/v^{N-r+1}=1+j$. La suma es telescópica: $\sum A_r=B_0-B_N=P-R$. Y como $I_r=C-A_r$, la suma de los intereses ganados es $NC-(P-R)$, con lo cual queda demostrado el resultado.
+
+¿Qué significa esto para el inversionista? Si el bono se compró con prima, $C>Rj$, cada cupón trae una parte de devolución de esa prima, el interés ganado es menor que el cupón y el valor en libros baja hacia la redención. Si se compró con descuento, $A_r<0$: el interés ganado es mayor que el cupón y el valor en libros sube. En los dos casos, el inversionista gana en total los cupones menos la prima, o los cupones más el descuento.
+
+### Un cronograma de la prima
+
+Veamos el cronograma completo de un bono con prima. Suponga que la aseguradora hubiera comprado el bono base cuando el mercado exigía un $7\%$ efectivo anual. Ya sabemos que el precio es $1079.902523$, así que la prima es $79.902523$ y debe amortizarse en los veinte semestres. Con $j=0.034408$, $C-Rj=40-34.4080=5.5920$, y la primera amortización es
+
+$$
+A_1=5.5920\,v^{20}=2.8427.
+$$
+
+Construyamos el cronograma con la recurrencia del valor en libros.
+
+```{r}
+#| label: cronograma-prima
+
+rendimiento_prima <- 0.07                          # rendimiento de compra
+tasa_semestral_prima <- (1 + rendimiento_prima)^(1 / cupones_anio) - 1
+
+precio_prima <- bond_price(
+  face = valor_nominal,                            # valor nominal
+  c = tasa_cupon,                                  # tasa cupón anual
+  n = plazo_anios,                                 # plazo, en años
+  k = cupones_anio,                                # cupones semestrales
+  y = rendimiento_prima,                           # rendimiento anual
+  R = redencion                                    # redención
+)
+
+valores_libros <- purrr::accumulate(
+  .x = seq_len(n_cupones),                         # semestres 1 a 20
+  .f = \(saldo, r) saldo * (1 + tasa_semestral_prima) - cupon,
+  .init = precio_prima                             # B_0 = P
+)
+
+cronograma_prima <- tibble::tibble(
+  semestre = seq_len(n_cupones),
+  libros_inicial = head(valores_libros, -1),       # B_{r-1}
+  interes = tasa_semestral_prima * libros_inicial, # I_r = j B_{r-1}
+  cupon = cupon,                                   # C
+  amortizacion = cupon - interes,                  # A_r = C - I_r
+  libros_final = tail(valores_libros, -1)          # B_r
+)
+```
+
+```{r}
+#| label: tabla-cronograma-prima
+#| echo: false
+#| results: asis
+
+cronograma_prima |>
+  dplyr::slice(c(1:3, 18:20)) |>
+  dplyr::mutate(
+    semestre = as.character(semestre),
+    # round(...) + 0 evita mostrar residuos de redondeo como -0
+    libros_final = round(libros_final, 10) + 0
+  ) |>
+  dplyr::rename(
+    Semestre = semestre,
+    `Valor en libros inicial` = libros_inicial,
+    `Interés ganado` = interes,
+    `Cupón` = cupon,
+    `Amortización de la prima` = amortizacion,
+    `Valor en libros final` = libros_final
+  ) |>
+  tabla_resultado(
+    titulo = "Bono base comprado al 7 %: primeras y últimas filas",
+    digits = 4,
+    align = c("c", "r", "r", "r", "r", "r")
+  )
+```
+
+Observe la última fila: el valor en libros termina exactamente en 1000, la redención. Las amortizaciones crecen semestre a semestre, de $2.8427$ a $5.4059$, como la progresión geométrica de razón $1+j$ que demostramos.
+
+Ahora bien, si la recurrencia es la del saldo de un préstamo con cuota igual al cupón, ¿no podría construir este cronograma `amort_schedule()`, que ya conocemos del capítulo 5? Sí: al fin y al cabo, conocemos el monto, la tasa y el plazo. Basta darle el precio como principal y el cupón como cuota. La única diferencia con un préstamo es que el saldo final no es cero sino la redención, y la función lo respeta.
+
+```{r}
+#| label: cronograma-prima-paquete
+
+cronograma_paquete <- amort_schedule(
+  principal = precio_prima,          # el precio hace de préstamo
+  n = n_cupones,                     # 20 semestres, no 10 años
+  i = rendimiento_prima,             # rendimiento de compra, anual
+  k = cupones_anio,                  # periodos semestrales
+  payment = cupon                    # la cuota es el cupón
+)
+```
+
+En su salida, la columna `interest` es el interés ganado $I_r$, `principal` es la amortización de la prima $A_r$ y `ob_end` es el valor en libros $B_r$. Auditemos el cronograma contra las fórmulas, contra `amort_schedule()` y contra `bond_book_value()`, que puede valorar todas las fechas de cupón en una sola llamada.
+
+```{r}
+#| label: auditoria-cronograma-prima-calculo
+
+libros_fechas <- bond_book_value(
+  face = valor_nominal,
+  c = tasa_cupon,
+  n = plazo_anios,
+  t = seq_len(n_cupones - 1) / cupones_anio,   # semestres 1 a 19
+  k = cupones_anio,
+  y = rendimiento_prima,                       # rendimiento de compra
+  R = redencion
+)
+
+diferencia_amort <- (cronograma_prima$libros_final -
+  cronograma_paquete$ob_end) |>
+  abs() |>
+  max()
+
+diferencia_libros <- (cronograma_prima$libros_final[-n_cupones] -
+  libros_fechas) |>
+  abs() |>
+  max()
+```
+
+```{r}
+#| label: auditoria-cronograma-prima
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c(
+    "Suma de las amortizaciones (P - R)",
+    "Primera amortización (C - Rj) v^20",
+    "Última amortización (C - Rj) v",
+    "Interés ganado total NC - (P - R)",
+    "Mayor diferencia con amort_schedule()",
+    "Mayor diferencia con bond_book_value()"
+  ),
+  analitico = c(
+    precio_prima - redencion,
+    (cupon - redencion * tasa_semestral_prima) *
+      (1 + tasa_semestral_prima)^(-n_cupones),
+    (cupon - redencion * tasa_semestral_prima) *
+      (1 + tasa_semestral_prima)^(-1),
+    n_cupones * cupon - (precio_prima - redencion),
+    0,
+    0
+  ),
+  paquete = c(
+    sum(cronograma_paquete$principal),
+    cronograma_paquete$principal[1],
+    cronograma_paquete$principal[n_cupones],
+    sum(cronograma_paquete$interest),
+    diferencia_amort,
+    diferencia_libros
+  ),
+  digits = 6,
+  titulo = "Auditoría del cronograma de la prima"
+)
+```
+
+Observe el balance: la recurrencia propia deja ver la identidad $B_r=B_{r-1}(1+j)-C$ en cada paso, y `amort_schedule()` produce lo mismo en una llamada. Con la función, comparar dos compras del mismo bono es inmediato. La gráfica muestra las dos trayectorias del valor en libros: la del bono comprado con prima, al $7\%$, y la del bono comprado con descuento, al $9\%$.
+
+```{r}
+#| label: grafico-valor-libros
+#| fig-cap: >-
+#|   Valor en libros del bono base comprado con prima (7 %) y con
+#|   descuento (9 %).
+
+libros_por_tasa <- \(rendimiento_compra, etiqueta) {
+  precio_compra <- bond_price(
+    face = valor_nominal, c = tasa_cupon, n = plazo_anios,
+    k = cupones_anio, y = rendimiento_compra
+  )
+  amort_schedule(
+    principal = precio_compra, n = n_cupones, i = rendimiento_compra,
+    k = cupones_anio, payment = cupon
+  ) |>
+    dplyr::transmute(semestre = period, libros = ob_end) |>
+    dplyr::add_row(semestre = 0, libros = precio_compra, .before = 1) |>
+    dplyr::mutate(compra = etiqueta)
+}
+
+dplyr::bind_rows(
+  libros_por_tasa(0.07, "Con prima, al 7 %"),
+  libros_por_tasa(0.09, "Con descuento, al 9 %")
+) |>
+  ggplot2::ggplot(
+    ggplot2::aes(x = semestre / cupones_anio, y = libros, colour = compra)
+  ) +
+  ggplot2::geom_line(linewidth = 1) +
+  ggplot2::geom_hline(
+    yintercept = redencion,
+    colour = colores_libro[["gris"]],
+    linetype = "dashed"
+  ) +
+  escala_color_libro(values = colores_libro[c("oro", "azul")]) +
+  ggplot2::labs(
+    x = "Tiempo, en años",
+    y = "Valor en libros",
+    colour = NULL,
+    title = "El valor en libros converge a la redención"
+  )
+```
+
+### Paola registra el bono corporativo
+
+Volvamos a la tercera pregunta del comité: si la aseguradora compra el bono corporativo y lo conserva, ¿con qué valor debe aparecer en sus estados financieros cada semestre? Paola, que es contadora, sabe que la pregunta tiene dos caras: cuánto dinero entra cada semestre y cuánto ingreso se reconoce en el estado de resultados. No son lo mismo, y el valor en libros es lo que las concilia.
+
+Suponga que la compañía compra el bono al precio que le da el $8.5\%$ efectivo anual. El cupón semestral es $C=5000(0.072)/2=180$ millones, hay $N=16$ semestres y la tasa semestral es $j=(1.085)^{1/2}-1=4.1633\%$. Con ella, el precio es
+
+$$
+P=180\,a_{\angl{16}}+5000\,v^{16}=4675.71
+$$
+
+millones. El bono se compra con un descuento de 324.29 millones, porque paga por semestre un $3.6\%$ de su valor nominal y el mercado exige un $4.1633\%$.
+
+Veamos el primer semestre paso a paso. El valor en libros de 4675.71 gana intereses al rendimiento de compra:
+
+$$
+I_1=0.041633(4675.71)=194.67.
+$$
+
+Ese es el ingreso que la aseguradora reconoce en el estado de resultados. Pero el emisor solo paga el cupón, 180. La diferencia, $194.67-180=14.67$, es un ingreso ganado que todavía no se cobra, y se suma al valor del bono en el balance:
+
+$$
+B_1=4675.71+14.67=4690.38.
+$$
+
+En el lenguaje de la sección anterior, $A_1=C-I_1=-14.67$: la amortización es negativa, es decir, el descuento se acumula. ¿Cuándo se cobra ese ingreso? Al vencimiento, cuando el emisor pague 5000 por un bono que costó 4675.71. Semestre a semestre, el valor en libros sube hasta la redención, y en total se reconocen $16(180)+324.29=3204.29$ millones de ingreso: los cupones más el descuento.
+
+Construyamos el registro completo con `amort_schedule()`, como acabamos de aprender.
+
+```{r}
+#| label: registro-bono-corporativo
+
+valor_nominal_corp <- 5000         # millones de COP
+tasa_cupon_corp <- 0.072           # tasa cupón anual
+plazo_corp <- 8                    # vencimiento, en años
+cupones_anio_corp <- 2             # cupones semestrales
+rendimiento_corp <- 0.085          # rendimiento exigido, efectivo anual
+cupon_corp <- valor_nominal_corp * tasa_cupon_corp / cupones_anio_corp
+semestres_corp <- plazo_corp * cupones_anio_corp
+tasa_semestral_corp <- (1 + rendimiento_corp)^(1 / cupones_anio_corp) - 1
+
+precio_corp <- bond_price(
+  face = valor_nominal_corp,       # valor nominal
+  c = tasa_cupon_corp,             # tasa cupón anual
+  n = plazo_corp,                  # plazo, en años
+  k = cupones_anio_corp,           # cupones semestrales
+  y = rendimiento_corp             # rendimiento efectivo anual
+)
+
+registro_corp <- amort_schedule(
+  principal = precio_corp,         # costo de compra
+  n = semestres_corp,              # 16 semestres
+  i = rendimiento_corp,            # rendimiento de compra, anual
+  k = cupones_anio_corp,           # periodos semestrales
+  payment = cupon_corp             # el cupón cobrado
+)
+```
+
+```{r}
+#| label: tabla-registro-bono-corporativo
+#| echo: false
+#| results: asis
+
+registro_corp |>
+  dplyr::slice(c(1:3, 14:16)) |>
+  dplyr::transmute(
+    Semestre = as.character(period),
+    `Valor en libros inicial` = ob_start,
+    `Ingreso por intereses` = interest,
+    `Cupón cobrado` = payment,
+    `Acumulación del descuento` = -principal,
+    `Valor en libros final` = round(ob_end, 10) + 0
+  ) |>
+  tabla_resultado(
+    titulo = "Registro del bono corporativo (millones de COP)",
+    digits = 2,
+    align = c("c", "r", "r", "r", "r", "r")
+  )
+```
+
+Ahora bien, ¿por qué no repartir el descuento en partes iguales, $324.29/16=20.27$ millones por semestre? Ese método, la amortización lineal (*straight-line method*), es tentador por lo simple. El problema es que entonces el ingreso de cada semestre sería siempre $180+20.27=200.27$, mientras el valor en libros crece: la tasa que el bono rendiría sobre su valor en libros bajaría semestre a semestre, del $4.2832\%$ al $4.0217\%$. El método de la tasa efectiva, en cambio, reconoce cada semestre exactamente el $4.1633\%$ del valor en libros, que es el rendimiento al que se compró el bono.
+
+```{r}
+#| label: comparacion-metodos-registro
+
+descuento_lineal <- (valor_nominal_corp - precio_corp) / semestres_corp
+
+metodos_registro <- registro_corp |>
+  dplyr::transmute(
+    semestre = period,
+    libros_efectivo = ob_start,                       # B_{r-1}
+    tasa_efectivo = interest / ob_start,              # I_r / B_{r-1}
+    libros_lineal = precio_corp + (period - 1) * descuento_lineal,
+    tasa_lineal = (cupon_corp + descuento_lineal) / libros_lineal
+  )
+```
+
+```{r}
+#| label: tabla-metodos-registro
+#| echo: false
+#| results: asis
+
+metodos_registro |>
+  dplyr::slice(c(1, 8, 16)) |>
+  dplyr::transmute(
+    Semestre = as.character(semestre),
+    `Libros, tasa efectiva` = libros_efectivo,
+    `Rendimiento, tasa efectiva` = 100 * tasa_efectivo,
+    `Libros, lineal` = libros_lineal,
+    `Rendimiento, lineal` = 100 * tasa_lineal
+  ) |>
+  tabla_resultado(
+    titulo = "Rendimiento semestral sobre el valor en libros inicial, en %",
+    digits = 4,
+    align = c("c", "r", "r", "r", "r")
+  )
+```
+
+La gráfica compara las dos trayectorias. Las dos empiezan en el precio y terminan en la redención, pero el método lineal adelanta el reconocimiento del descuento. Después de tres años, por ejemplo, registra el bono por $4675.71+6(20.27)=4797.32$ millones, frente a un valor en libros de $B_6=4773.39$ con la tasa efectiva: $23.93$ millones de más.
+
+```{r}
+#| label: grafico-metodos-registro
+#| fig-cap: >-
+#|   Valor en libros del bono corporativo con el método de la tasa efectiva
+#|   y con la amortización lineal del descuento.
+
+metodos_registro |>
+  dplyr::transmute(
+    semestre = semestre - 1,
+    `Tasa efectiva` = libros_efectivo,
+    `Lineal` = libros_lineal
+  ) |>
+  dplyr::add_row(
+    semestre = semestres_corp,
+    `Tasa efectiva` = valor_nominal_corp,
+    `Lineal` = valor_nominal_corp
+  ) |>
+  tidyr::pivot_longer(
+    cols = -semestre,
+    names_to = "metodo",
+    values_to = "libros"
+  ) |>
+  ggplot2::ggplot(
+    ggplot2::aes(x = semestre / 2, y = libros, colour = metodo)
+  ) +
+  ggplot2::geom_line(linewidth = 1) +
+  escala_color_libro(values = colores_libro[c("rojo", "azul")]) +
+  ggplot2::labs(
+    x = "Tiempo, en años",
+    y = "Millones de COP",
+    colour = NULL,
+    title = "Dos maneras de llevar el descuento a los libros"
+  )
+```
+
+```{r}
+#| label: auditoria-registro-bono-corporativo
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c(
+    "Ingreso del primer semestre j P",
+    "Acumulación del primer semestre (C - Rj) v^16",
+    "Valor en libros después de 3 años",
+    "Ingreso total NC - (P - R)"
+  ),
+  analitico = c(
+    tasa_semestral_corp * precio_corp,
+    -(cupon_corp - valor_nominal_corp * tasa_semestral_corp) *
+      (1 + tasa_semestral_corp)^(-semestres_corp),
+    registro_corp$ob_end[6],
+    semestres_corp * cupon_corp - (precio_corp - valor_nominal_corp)
+  ),
+  paquete = c(
+    registro_corp$interest[1],
+    -registro_corp$principal[1],
+    bond_book_value(
+      face = valor_nominal_corp, c = tasa_cupon_corp, n = plazo_corp,
+      t = 3, k = cupones_anio_corp, y = rendimiento_corp
+    ),
+    sum(registro_corp$interest)
+  ),
+  digits = 6,
+  titulo = "Auditoría del registro del bono corporativo"
+)
+```
+
+::: {.callout-warning title="Advertencia. Valor en libros y precio de mercado" icon=false}
+Ninguna de estas trayectorias es una proyección del precio de mercado. El valor en libros usa el rendimiento de compra durante toda la vida del bono; el precio de mercado usa el rendimiento de cada día. Si las tasas suben después de la compra, el precio de mercado cae por debajo del valor en libros, aunque el emisor siga pagando todo lo prometido.
+:::
+
+::: {.callout-note title="En Colombia: inversiones para mantener hasta el vencimiento" icon=false}
+Las entidades vigiladas por la Superintendencia Financiera, entre ellas las aseguradoras, clasifican sus inversiones en títulos de deuda según la intención con que las tienen. Para las que se clasifican **para mantener hasta el vencimiento**, la Circular Básica Contable y Financiera establece que se valoran en forma exponencial, a partir de la tasa interna de retorno calculada en el momento de la compra.[^cbcf-612] Es exactamente el método de la tasa efectiva de esta sección, y no el lineal: el valor presente de los flujos que faltan, descontados al rendimiento de compra. Las inversiones negociables, en cambio, se valoran con precios de mercado.
+:::
+
+[^cbcf-612]: Superintendencia Financiera de Colombia, Circular Básica Contable y Financiera (Circular Externa 100 de 1995), capítulo I-1, numeral 6.1.2. <https://www.superfinanciera.gov.co/publicaciones/15466>. La Carta Circular 047 de 2025 de la misma Superintendencia remite a ese numeral para la valoración de los títulos indexados al IBR clasificados para mantener hasta el vencimiento.
+
+
+## Vender antes del vencimiento: el rendimiento realizado
+
+Hasta aquí supusimos que el inversionista conserva el bono hasta el vencimiento. Pero un bono se puede vender cualquier día, y la aseguradora lo hace cuando necesita liquidez o cuando cambia su estrategia. ¿Qué rendimiento obtiene entonces? El rendimiento al vencimiento ya no responde la pregunta, porque supone justamente que el bono se conserva.
+
+Para medir lo que de verdad se ganó hay que precisar qué pasó con los cupones. Lo que el inversionista tiene en la fecha de venta es el precio que le pagan más los cupones que cobró, con los intereses que estos ganaron desde que los recibió. Esa cantidad se compara con lo que pagó al comprar.
+
+::: {.callout-note title="Definición. Rendimiento realizado" icon=false}
+Suponga que un inversionista compra un bono al precio $P$, cobra $H$ cupones, los reinvierte a una tasa $j_{\mathrm{rein}}$ por periodo y vende el bono justo después del cupón $H$ al precio $P_H$. Su **riqueza** en la fecha de venta es
+
+$$
+W_H:=P_H+C\,s_{\angl{H}\,j_{\mathrm{rein}}},
+$$
+
+y su **rendimiento realizado** (*realized yield*) por periodo es la tasa que hace crecer el precio de compra hasta esa riqueza:
+
+$$
+P\,(1+j_{\mathrm{real}})^{H}=W_H,
+\qquad
+j_{\mathrm{real}}=\left(\frac{W_H}{P}\right)^{1/H}-1.
+$$
+:::
+
+La pregunta natural es cuándo el rendimiento realizado coincide con el rendimiento de compra. Bien, la respuesta está en la forma retrospectiva del valor en libros.
+
+::: {.callout-important title="Resultado. Cuándo se realiza el rendimiento de compra" icon=false}
+Si un bono se compra al rendimiento $j$, sus cupones se reinvierten a esa misma tasa $j$ y se vende justo después del cupón $H$ por su valor en libros $B_H$, entonces
+
+$$
+\boxed{
+W_H=B_H+C\,s_{\angl{H}\,j}=P\,(1+j)^{H},
+\qquad
+j_{\mathrm{real}}=j.
+}
+$$
+
+En particular, si se conserva hasta el vencimiento y los cupones se reinvierten a $j$, el rendimiento realizado es el rendimiento al vencimiento.
+:::
+
+La demostración es una línea. La forma retrospectiva dice que $B_H=P(1+j)^H-C\,s_{\angl{H}}$, todo a la tasa $j$; pasando el último término al otro lado, $B_H+C\,s_{\angl{H}}=P(1+j)^H$. Si $H=N$, $B_N=R$, y la riqueza al vencimiento es $R+C\,s_{\angl{N}}=P(1+j)^N$.
+
+Este resultado dice algo importante del rendimiento al vencimiento: supone, sin decirlo, que el bono se conserva hasta el final y que cada cupón se reinvierte a ese mismo rendimiento. Si alguna de las dos cosas falla, el rendimiento realizado se aparta del de compra, y la diferencia se separa en dos partes. Restando la riqueza efectiva $W_H=P_H+C\,s_{\angl{H}\,j_{\mathrm{rein}}}$ de la que daría el resultado anterior,
+
+$$
+P(1+j)^{H}-W_H
+=
+\underbrace{\left(B_H-P_H\right)}_{\text{efecto del precio}}
++
+\underbrace{C\left(s_{\angl{H}\,j}-s_{\angl{H}\,j_{\mathrm{rein}}}\right)}_{\text{efecto de la reinversión}}.
+$$
+
+El primer término es lo que se pierde por vender por debajo del valor en libros, que ocurre cuando las tasas del mercado subieron después de la compra. El segundo es lo que se pierde por reinvertir los cupones a una tasa menor que la de compra. Cualquiera de los dos puede ser negativo, es decir, una ganancia.
+
+Veamos un ejemplo. Un inversionista compra por USD 925 un bono de valor nominal USD 1000, con cupón anual del $5\%$, que vence en 10 años y se redime a la par. Su rendimiento al vencimiento es la raíz de $925=50\,a_{\angl{10}}+1000\,v^{10}$, $j=6.0200\%$. Justo después del cuarto cupón vende el bono por USD 960, y durante esos cuatro años reinvirtió los cupones al $4\%$ efectivo anual. Empecemos por la riqueza en la fecha de venta:
+
+$$
+W_4=960+50\,s_{\angl{4}\,0.04}=960+50(4.2465)=1172.32.
+$$
+
+Entonces el rendimiento realizado es
+
+$$
+j_{\mathrm{real}}=\left(\frac{1172.32}{925}\right)^{1/4}-1=6.1027\%,
+$$
+
+un poco más que el $6.02\%$ de compra. ¿Por qué? El valor en libros después del cuarto cupón es $B_4=50\,a_{\angl{6}}+1000\,v^{6}=949.88$, así que el inversionista vendió por $10.12$ más de lo que valía el bono en sus libros: el efecto del precio le favorece, porque el rendimiento del mercado bajó entre la compra y la venta. Pero reinvirtió al $4\%$ en lugar del $6.02\%$, y eso le cuesta $50\left(s_{\angl{4}\,j}-s_{\angl{4}\,0.04}\right)=6.47$. La ganancia por precio pesa más que la pérdida por reinversión, y el rendimiento realizado queda por encima del de compra.
+
+```{r}
+#| label: rendimiento-realizado
+
+precio_compra_ej <- 925                     # USD
+rendimiento_compra_ej <- bond_ytm(
+  P = precio_compra_ej,                     # precio de compra
+  face = 1000,                              # valor nominal
+  c = 0.05,                                 # cupón anual
+  n = 10,                                   # plazo, en años
+  k = 1                                     # un cupón por año
+)$i_period
+
+libros_venta_ej <- bond_book_value(
+  face = 1000, c = 0.05, n = 10,
+  t = 4,                                    # después del cuarto cupón
+  k = 1,
+  y_effective_per_period = rendimiento_compra_ej
+)
+
+riqueza_venta_ej <- 960 +                   # precio de venta
+  50 * s_angle(n = 4, i = 0.04)             # cupones reinvertidos al 4 %
+
+rendimiento_realizado_ej <- (riqueza_venta_ej / precio_compra_ej)^(1 / 4) - 1
+
+efecto_precio_ej <- libros_venta_ej - 960
+efecto_reinversion_ej <- 50 * (
+  s_angle(n = 4, i = rendimiento_compra_ej) - s_angle(n = 4, i = 0.04)
+)
+```
+
+```{r}
+#| label: auditoria-rendimiento-realizado
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c(
+    "Rendimiento realizado (irr_flow sobre la riqueza)",
+    "Brecha P(1 + j)^4 - W_4",
+    "Riqueza si se reinvierte a j y se vende a B_4"
+  ),
+  analitico = c(
+    rendimiento_realizado_ej,
+    efecto_precio_ej + efecto_reinversion_ej,
+    precio_compra_ej * (1 + rendimiento_compra_ej)^4
+  ),
+  paquete = c(
+    irr_flow(cf = c(-precio_compra_ej, riqueza_venta_ej), t = c(0, 4))$irr,
+    precio_compra_ej * (1 + rendimiento_compra_ej)^4 - riqueza_venta_ej,
+    libros_venta_ej + 50 * s_angle(n = 4, i = rendimiento_compra_ej)
+  ),
+  digits = 6,
+  titulo = "Rendimiento realizado y su descomposición (USD)"
+)
+```
+
+La última fila de la tabla es el resultado anterior con números: si el inversionista hubiera reinvertido al $6.02\%$ y vendido por el valor en libros, habría tenido exactamente $925(1.0602)^4$.
+
+Hay una tercera tasa que conviene distinguir. La tasa interna de retorno de la corriente que el inversionista cobró ($-925$ hoy, cuatro cupones de 50 y el precio de venta de 960) es del $6.2669\%$. Esa tasa es un rendimiento realizado, pero con un supuesto escondido: que los cupones se reinvierten a esa misma tasa interna. Con una tasa de reinversión explícita, como el $4\%$ del ejemplo, el rendimiento realizado es otro. El problema 1 de la sección de problemas tipo FM recorre este ciclo completo, de la compra a la venta, con un bono semestral.
+
+
+## El precio entre fechas de cupón
+
+Volvamos a la cuarta pregunta que el comité le hizo a Paola: si el bono se compra entre dos fechas de cupón, ¿qué parte del precio corresponde al cupón que ya se causó? Todo lo anterior vale en fechas de cupón, pero los bonos se compran y se venden cualquier día hábil, y entre dos cupones aparece un problema nuevo. Retomemos el TES de la propuesta del comité. Suponga que hoy, 30 de octubre de 2026, la aseguradora evalúa la compra de un TES tasa fija hipotético de valor nominal COP 100 millones, con cupón del $7\%$ anual pagadero cada 26 de marzo, que vence el 26 de marzo de 2031. El último cupón se pagó el 26 de marzo de 2026 y el próximo se pagará el 26 de marzo de 2027; quedan cinco. La compañía exige un rendimiento del $11\%$ efectivo anual.
+
+### El precio sucio
+
+Sea $r$ el último cupón pagado, y supongamos que la compra ocurre una fracción $\tau$ de periodo después, con $0<\tau<1$. Si fuera $\tau=0$, la compra caería justo en una fecha de cupón, y ese caso ya lo resolvimos con el valor en libros. Quien compra en el instante $r+\tau$ recibe todos los flujos que faltan, empezando por el cupón completo de la fecha $r+1$, aunque solo haya tenido el bono durante una parte de ese periodo.
+
+::: {.callout-important title="Resultado. Precio sucio entre fechas de cupón" icon=false}
+El precio que le garantiza al comprador un rendimiento $j$ por periodo, una fracción $\tau$ de periodo después del cupón $r$, es
+
+$$
+\boxed{
+P^{\text{sucio}}_{r+\tau}=B_r\,(1+j)^{\tau}.
+}
+$$
+:::
+
+La demostración es corta. El flujo del periodo $s>r$ está a $s-(r+\tau)$ periodos de la fecha de compra, así que
+
+$$
+\begin{aligned}
+P^{\text{sucio}}_{r+\tau}
+&= \sum_{s=r+1}^{N}CF_s\,(1+j)^{-(s-r-\tau)}
+&& \text{valor presente en } r+\tau\\
+&= (1+j)^{\tau}\sum_{s=r+1}^{N}CF_s\,(1+j)^{-(s-r)}
+&& \text{factorizando } (1+j)^{\tau}\\
+&= (1+j)^{\tau}\,B_r
+&& \text{definición de } B_r.
+\end{aligned}
+$$
+
+Es decir, el precio sucio es el valor en libros del último cupón, acumulado durante la fracción de periodo transcurrida, quedando demostrado el resultado.
+
+### Cupón corrido y precio limpio
+
+El precio sucio tiene un defecto práctico. Justo antes del cupón $r+1$ vale $B_r(1+j)=B_{r+1}+C$, por la recurrencia del valor en libros, y justo después vale $B_{r+1}$: cae exactamente un cupón en cada fecha de pago. Un precio que salta así, aunque nada haya cambiado en el mercado, es incómodo para comparar bonos. Por eso los mercados cotizan otro precio.
+
+::: {.callout-note title="Definición. Cupón corrido y precio limpio" icon=false}
+El **cupón corrido** (*accrued interest*) en la fecha $r+\tau$ es la parte del cupón que corresponde al tiempo transcurrido desde el último pago. Por convención de mercado se calcula en proporción al tiempo,
+
+$$
+CC_{r+\tau}:=\tau\,C,
+$$
+
+donde $\tau$ se mide con la convención de días del contrato. El **precio limpio** es el precio sucio menos el cupón corrido:
+
+$$
+P^{\text{limpio}}_{r+\tau}:=P^{\text{sucio}}_{r+\tau}-\tau\,C.
+$$
+
+El comprador paga el precio sucio; el precio limpio es el que se cotiza.
+:::
+
+Con esta convención, el precio limpio ya no salta: cuando $\tau\to1$, $B_r(1+j)^{\tau}-\tau C\to B_r(1+j)-C=B_{r+1}$, que es justo el valor en la fecha $r+1$. El precio limpio recorre el camino de $B_r$ a $B_{r+1}$ sin saltos. Eso sí, $\tau C$ es una convención, no el interés que la teoría le asigna a la fracción del periodo. Ese interés sería $C\left[(1+j)^{\tau}-1\right]/j$, y como $(1+j)^{\tau}\leq1+\tau j$ cuando $0\leq\tau\leq1$, la convención de mercado le asigna al vendedor un poco más de cupón corrido que la teoría. En el ejercicio 8 se pide demostrarlo.
+
+En los textos de teoría del interés, esta combinación (precio sucio con interés compuesto y cupón corrido con interés simple) se conoce como método semiteórico, y es la que corresponde a la manera como los mercados calculan los dos precios.[^kellison-semiteorico] En inglés, el precio sucio se llama *dirty price* o *flat price*, y el limpio, *clean price*; así aparecen en los enunciados del examen FM.
+
+[^kellison-semiteorico]: Stephen G. Kellison, *The Theory of Interest*, 3.ª ed., McGraw-Hill/Irwin, 2009, capítulo 6. Allí se comparan tres métodos para el precio entre fechas de cupón: el teórico, el práctico y el semiteórico.
+
+### Los tres precios del TES
+
+Calculemos los tres precios del TES. Entre el 26 de marzo y el 30 de octubre de 2026 hay 218 días, y el periodo completo tiene 365, así que $\tau=218/365=0.597260$. En este periodo no hay un 29 de febrero, de modo que contar los días reales coincide con la base 365/365 de los TES. Justo después del cupón de marzo quedaban cinco cupones, y el valor en libros era
+
+$$
+B_r=7\,a_{\angl{5}}+100\,v^5=85.216412
+$$
+
+al $11\%$. Entonces
+
+$$
+\begin{aligned}
+P^{\text{sucio}} &= 85.216412\,(1.11)^{0.597260}=90.696987,\\
+CC &= 7\,(0.597260)=4.180822,
+\end{aligned}
+$$
+
+y el precio limpio es $90.696987-4.180822=86.516165$. Esa es la respuesta a la pregunta del comité: por cada COP 100 millones de valor nominal la aseguradora pagaría COP 90.70 millones, y de ellos, 4.18 millones son el cupón que el vendedor ya causó y que la aseguradora cobrará completo en marzo, claro está, siempre que conserve el título hasta esa fecha. Fíjese en el orden de las cuentas: comprador y vendedor acuerdan el $11\%$, de esa tasa sale el precio sucio que se paga, y el precio limpio, el $86.52\%$ del valor nominal, es el que permite comparar el TES con su valor en otra fecha.
+
+Para el cupón corrido, `tidyactuarial` ofrece `accrued_interest()`, que trabaja directamente con fechas.
+
+::: {.callout-note title="Función tidyactuarial: `accrued_interest()`" icon=false}
+`accrued_interest()` calcula el cupón corrido entre la última fecha de cupón y la fecha de compra, y concilia los precios limpio y sucio.
+
+```r
+accrued_interest(
+  .data = NULL,
+  face = NULL,
+  c = NULL,
+  settlement = NULL,
+  previous_coupon = NULL,
+  next_coupon = NULL,
+  k = 1L,
+  day_count = "act/act",
+  clean_price = NULL,
+  dirty_price = NULL,
+  tol = 1e-10
+)
+```
+
+La función `accrued_interest()` funciona mediante los siguientes argumentos:
+
+1. `.data` (opcional): una tabla con un bono por fila y columnas `face`, `c`, `settlement`, `previous_coupon` y `next_coupon`. Si se suministra, esos datos se toman de sus columnas.
+2. `face` (condicional): valor nominal.
+3. `c` (condicional): tasa cupón anual, como proporción.
+4. `settlement` (condicional): fecha de compra, de clase `Date`.
+5. `previous_coupon` y `next_coupon` (condicionales): fechas del cupón anterior y del siguiente. Es necesario que la fecha de compra quede entre ellas; la función no deduce el calendario de cupones, así que hay que dárselas.
+6. `k` (opcional): número de cupones por año.
+7. `day_count` (opcional): convención de días: `"act/act"` (días reales sobre días reales del periodo), `"act/360"`, `"act/365"` o `"30e/360"`.
+8. `clean_price` o `dirty_price` (opcionales): si se suministra uno de los dos precios, la función calcula el otro con la identidad $P^{\text{sucio}}=P^{\text{limpio}}+CC$.
+9. `tol` (opcional): tolerancia para comprobar la consistencia cuando se dan los dos precios.
+
+**Salida.** Una `tibble` con, entre otras, las columnas `days_elapsed`, `days_in_period`, `accrued_interest`, `clean_price` y `dirty_price`. Tenga en cuenta que la función no calcula precios a partir de un rendimiento; el precio sucio hay que calcularlo antes, como hicimos arriba.
+:::
+
+```{r}
+#| label: tes-entre-cupones
+
+valor_nominal_tes <- 100                      # millones de COP
+tasa_cupon_tes <- 0.07                        # cupón anual del 7 %
+rendimiento_tes <- 0.11                       # rendimiento exigido
+fecha_compra <- as.Date("2026-10-30")
+cupon_anterior <- as.Date("2026-03-26")
+cupon_siguiente <- as.Date("2027-03-26")
+
+tau_tes <- as.numeric(fecha_compra - cupon_anterior) /
+  as.numeric(cupon_siguiente - cupon_anterior)
+
+libros_tes <- bond_price(
+  face = valor_nominal_tes,                   # valor nominal
+  c = tasa_cupon_tes,                         # tasa cupón anual
+  n = 5,                                      # cinco cupones por cobrar
+  k = 1,                                      # cupón anual
+  y = rendimiento_tes                         # rendimiento efectivo anual
+)
+
+sucio_tes <- libros_tes * (1 + rendimiento_tes)^tau_tes   # B_r (1 + j)^tau
+
+sucio_tes_flujos <- pv_flow(
+  cf = c(7, 7, 7, 7, 107),                    # cupones y redención
+  t = (1:5) - tau_tes,                        # años desde la compra
+  i = rendimiento_tes                         # rendimiento efectivo anual
+)
+
+corrido_tes <- accrued_interest(
+  face = valor_nominal_tes,
+  c = tasa_cupon_tes,
+  settlement = fecha_compra,                  # fecha de compra
+  previous_coupon = cupon_anterior,           # último cupón pagado
+  next_coupon = cupon_siguiente,              # próximo cupón
+  k = 1L,                                     # cupón anual
+  day_count = "act/act",                      # días reales
+  dirty_price = sucio_tes                     # precio sucio calculado
+)
+```
+
+```{r}
+#| label: auditoria-tes
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c(
+    "Precio sucio",
+    "Cupón corrido",
+    "Precio limpio"
+  ),
+  analitico = c(
+    sucio_tes,
+    7 * tau_tes,
+    sucio_tes - 7 * tau_tes
+  ),
+  paquete = c(
+    sucio_tes_flujos,
+    corrido_tes$accrued_interest,
+    corrido_tes$clean_price
+  ),
+  digits = 6,
+  titulo = "TES hipotético el 30 de octubre de 2026 (millones de COP)"
+)
+```
+
+La gráfica siguiente es la evidencia de por qué se cotiza el precio limpio. Calculemos los dos precios semana a semana durante dos años, con el mismo rendimiento del $11\%$. El cupón corrido de cada fecha lo calcula `accrued_interest()` sobre una tabla con una fila por fecha.
+
+```{r}
+#| label: grafico-sucio-limpio
+#| fig-cap: >-
+#|   Precio sucio y precio limpio del TES hipotético, semana a semana, con
+#|   un rendimiento constante del 11 %.
+
+fechas_cupon <- seq(as.Date("2026-03-26"), by = "year", length.out = 6)
+
+trayectoria_tes <- tibble::tibble(
+  fecha = seq(as.Date("2026-03-26"), as.Date("2028-03-25"), by = "week")
+) |>
+  dplyr::mutate(
+    pagados = findInterval(fecha, fechas_cupon),   # cupones ya pagados
+    anterior = fechas_cupon[pagados],
+    siguiente = fechas_cupon[pagados + 1],
+    restantes = 6 - pagados,                       # cupones por cobrar
+    tau = as.numeric(fecha - anterior) /
+      as.numeric(siguiente - anterior),
+    libros = 7 * (1 - 1.11^(-restantes)) / 0.11 +
+      100 * 1.11^(-restantes),                     # B_r
+    sucio = libros * 1.11^tau                      # B_r (1 + j)^tau
+  )
+
+corridos_tes <- trayectoria_tes |>
+  dplyr::transmute(
+    face = 100,
+    c = 0.07,
+    k = 1L,
+    settlement = fecha,
+    previous_coupon = anterior,
+    next_coupon = siguiente
+  ) |>
+  accrued_interest(day_count = "act/act")          # una fila por fecha
+
+trayectoria_tes |>
+  dplyr::mutate(limpio = sucio - corridos_tes$accrued_interest) |>
+  dplyr::select(fecha, sucio, limpio) |>
+  tidyr::pivot_longer(
+    cols = c(sucio, limpio),
+    names_to = "precio",
+    values_to = "valor"
+  ) |>
+  dplyr::mutate(
+    precio = dplyr::recode(
+      precio,
+      sucio = "Precio sucio",
+      limpio = "Precio limpio"
+    )
+  ) |>
+  ggplot2::ggplot(
+    ggplot2::aes(x = fecha, y = valor, colour = precio)
+  ) +
+  ggplot2::geom_line(linewidth = 0.9) +
+  escala_color_libro(
+    values = colores_libro[c("azul", "oro")],
+    breaks = c("Precio limpio", "Precio sucio")
+  ) +
+  ggplot2::labs(
+    x = "Fecha de compra",
+    y = "Millones de COP por 100 de valor nominal",
+    colour = NULL,
+    title = "El precio sucio cae un cupón en cada fecha de pago"
+  )
+```
+
+El precio sucio sube durante todo el año, porque acumula el cupón que se viene, y cae siete millones el día del pago. El precio limpio, en cambio, avanza sin saltos hacia la redención. Si el rendimiento del mercado no cambia, cualquier variación del precio limpio refleja solo el paso del tiempo, y por eso es el que sirve para comparar bonos de un día a otro.
+
+::: {.callout-note title="En Colombia: el cupón corrido de los TES" icon=false}
+Como los TES usualmente pagan un cupón anual,[^tes-cupon] el cupón corrido puede llegar a ser casi un cupón completo: unos días antes de la fecha de pago, la diferencia entre el precio sucio y el limpio es prácticamente todo el cupón del año. Con cupones semestrales, en cambio, nunca pasa de medio cupón anual. Por eso, al comparar la cotización de un TES con su valor en libros, hay que tener claro cuál de los dos precios se está mirando.
+:::
+
+[^tes-cupon]: Banco de la República, glosario, «Títulos de tesorería (TES)». <https://www.banrep.gov.co/es/glosario/tes>.
+
+
+## Bonos rescatables
+
+El bono corporativo que estudia Paola tiene una cláusula que todavía no hemos considerado: el emisor puede redimirlo antes del vencimiento. ¿Por qué querría hacerlo? Si las tasas de mercado bajan, al emisor le conviene pagar la deuda y volver a endeudarse más barato. Ahora, quien decide es el emisor: la opción es suya, no del inversionista. Así que la pregunta de Paola ya no es cuánto vale el bono, sino cuánto es lo máximo que puede pagar sin que el emisor, con su decisión, le haga ganar menos de lo que exige.
+
+::: {.callout-note title="Definición. Bono rescatable" icon=false}
+Un **bono rescatable** (*callable bond*) es un bono que el emisor puede redimir anticipadamente en ciertas fechas de cupón $t_1,\ldots,t_S$, pagando en cada una un **precio de rescate** (*call price*) $R_s$ junto con el cupón de esa fecha. Si no lo rescata, el bono se redime al vencimiento por $R$. Cada fecha posible, incluido el vencimiento, define un **escenario de redención** $s$, con $N_s=t_s k$ cupones y redención $R_s$.
+:::
+
+Para cada escenario podemos calcular el precio que da exactamente el rendimiento $j$ si el bono se redime en esa fecha:
+
+$$
+P_s(j)=C\,a_{\angl{N_s}}+R_s\,v^{N_s}.
+$$
+
+::: {.callout-important title="Resultado. Precio de un bono rescatable" icon=false}
+El mayor precio que le garantiza al comprador un rendimiento de al menos $j$ en todos los escenarios de redención es
+
+$$
+\boxed{
+P_{\text{rescatable}}=\min_{s}\left\{C\,a_{\angl{N_s}}+R_s\,v^{N_s}\right\}.
+}
+$$
+:::
+
+Veamos por qué. Fijemos un escenario $s$. Por el resultado de existencia y unicidad, a cada precio $P>0$ le corresponde un único rendimiento $j_s(P)$ en ese escenario, y como el precio es una función decreciente del rendimiento, también el rendimiento es una función decreciente del precio. Como $j_s\left(P_s(j)\right)=j$, se tiene
+
+$$
+j_s(P)\geq j
+\iff
+P\leq P_s(j).
+$$
+
+El comprador obtiene al menos $j$ en todos los escenarios si y solo si $P\leq P_s(j)$ para todo $s$, es decir, si y solo si $P\leq\min_s P_s(j)$.
+
+El escenario donde se alcanza el mínimo se llama **escenario determinante**, y el menor de los rendimientos $j_s(P)$ tiene nombre propio en el mercado: el **rendimiento al peor escenario** (*yield to worst*). Con él, el resultado se puede decir al revés: un precio garantiza el rendimiento $j$ exactamente cuando su rendimiento al peor escenario es al menos $j$. Note que el precio rescatable no es un promedio de escenarios ni el valor del escenario más probable. Es el precio que protege al inversionista contra la decisión que menos le conviene, sin necesidad de adivinar qué hará el emisor.
+
+### ¿Cuál es el peor escenario?
+
+Ahora bien, ¿por qué un escenario resulta peor que otro? La respuesta está en comparar dos escenarios, y de esa comparación sale un resultado que conecta la decisión del emisor con el precio que paga el inversionista.
+
+::: {.callout-important title="Resultado. Comparación de dos escenarios de redención" icon=false}
+Sean $a$ y $b$ dos escenarios con $N_a<N_b$, y sea
+
+$$
+V_a(j)=C\,a_{\angl{N_b-N_a}}+R_b\,v^{N_b-N_a}
+$$
+
+el valor, en la fecha $N_a$ y a la tasa $j$, de los flujos que el bono pagaría después de esa fecha si siguiera vivo hasta $N_b$. Entonces
+
+$$
+\boxed{
+P_a(j)-P_b(j)=v^{N_a}\left[R_a-V_a(j)\right].
+}
+$$
+
+En particular, el escenario $a$ es peor para el inversionista que el $b$ si y solo si $R_a<V_a(j)$, es decir, si y solo si al emisor le sale más barato rescatar en $N_a$ que seguir pagando hasta $N_b$, cuando la tasa del mercado en la fecha $N_a$ es $j$.
+:::
+
+La demostración tiene tres pasos.
+
+**Paso 1.** El precio del escenario $b$ es el de los $N_a$ cupones comunes más $V_a(j)$ descontado desde $N_a$. Los primeros $N_a$ cupones son comunes a los dos escenarios, y lo que el escenario $b$ paga después de $N_a$ vale $V_a(j)$ en esa fecha:
+
+$$
+P_b(j)=C\,a_{\angl{N_a}}+v^{N_a}\,V_a(j).
+$$
+
+**Paso 2.** El precio del escenario $a$ tiene los mismos cupones, y en la fecha $N_a$ paga $R_a$:
+
+$$
+P_a(j)=C\,a_{\angl{N_a}}+v^{N_a}\,R_a.
+$$
+
+**Paso 3.** La diferencia de los dos precios solo depende de lo que pasa en la fecha $N_a$, porque al restar los cupones comunes se cancelan:
+
+$$
+P_a(j)-P_b(j)=v^{N_a}\left[R_a-V_a(j)\right].
+$$
+
+Como $v^{N_a}>0$, la diferencia tiene el signo de $R_a-V_a(j)$, lo cual demuestra el resultado.
+
+Este resultado dice algo que no es evidente a primera vista: el escenario determinante es justamente la decisión que más le conviene al emisor si en cada fecha de rescate la tasa del mercado fuera la misma $j$ que exige el inversionista. Por eso el inversionista no tiene que adivinar nada. Le basta suponer que el emisor actuará en su propio interés.
+
+Cuando todos los precios de rescate son iguales, el resultado se simplifica tanto que no hace falta calcular los escenarios.
+
+::: {.callout-important title="Resultado. Escenario determinante con redención constante" icon=false}
+Si $R_s=R$ para todos los escenarios:
+
+1. si $C>Rj$ (el bono cotiza con prima), el precio rescatable es el de la **primera** fecha de rescate;
+2. si $C<Rj$ (el bono cotiza con descuento), el precio rescatable es el del **vencimiento**.
+:::
+
+La demostración sale de la forma de prima y descuento. En cada escenario, $P_s-R=(C-Rj)\,a_{\angl{N_s}}$, y $a_{\angl{N_s}}$ crece con $N_s$. Si $C-Rj>0$, $P_s$ crece con $N_s$ y el mínimo está en el $N_s$ más pequeño; si $C-Rj<0$, $P_s$ decrece con $N_s$ y el mínimo está en el más grande. La intuición es la del emisor: si el bono paga más de lo que exige el mercado, le conviene rescatarlo cuanto antes; si paga menos, le conviene dejarlo vivo.
+
+Se debe tener presente que esta regla, que en los textos de preparación para el examen FM se resume como *premium bond, earliest call*, solo vale con un mismo precio de rescate en todas las fechas. Cuando los precios de rescate cambian con la fecha, la regla no aplica y hay que comparar todos los escenarios.
+
+### Un bono rescatable con prima de rescate
+
+Veamos el bono base con una cláusula de rescate. El emisor puede redimirlo al final del año 5 por 1050 o al final del año 7 por 1020; si no lo hace, se redime al final del año 10 por 1000. ¿Cuánto es lo máximo que se puede pagar para garantizar un rendimiento del $6\%$ efectivo anual?
+
+La tasa semestral es $j=(1.06)^{1/2}-1=0.029563$. Para los tres escenarios,
+
+$$
+\begin{aligned}
+P_5 &= 40\,a_{\angl{10}}+1050\,v^{10}=1126.591391
+&& \text{rescate en el año 5}\\
+P_7 &= 40\,a_{\angl{14}}+1020\,v^{14}=1131.550052
+&& \text{rescate en el año 7}\\
+P_{10} &= 40\,a_{\angl{20}}+1000\,v^{20}=1155.905195
+&& \text{vencimiento,}
+\end{aligned}
+$$
+
+así que $P_{\text{rescatable}}=1126.591391$, y el escenario determinante es el rescate en el año 5. Comparado con el bono sin cláusula, que al mismo rendimiento vale $1155.905195$, la opción del emisor le cuesta al inversionista $29.313804$ por cada 1000 de valor nominal, un $2.54\%$ del precio.
+
+El resultado de comparación explica por qué. Si en el año 5 el mercado exige el $6\%$, la deuda que le queda al emisor, diez cupones de 40 y la redención de 1000, vale $V_5=40\,a_{\angl{10}}+1000\,v^{10}=1089.23$. Rescatarla le cuesta 1050, así que le conviene rescatar, y en efecto
+
+$$
+P_5-P_{10}=v^{10}\,(1050-1089.23)=-29.31.
+$$
+
+`tidyactuarial` calcula este precio con `bond_callable_price()`.
+
+::: {.callout-note title="Función tidyactuarial: `bond_callable_price()`" icon=false}
+`bond_callable_price()` calcula el mayor precio que garantiza un rendimiento mínimo en un bono rescatable.
+
+```r
+bond_callable_price(
+  face,
+  c,
+  n,
+  k = 1L,
+  call_t,
+  call_R,
+  y_effective_per_period = NULL,
+  y = NULL,
+  y_type = "effective",
+  y_m = 1L,
+  R = NULL,
+  tol = 1e-10,
+  check = TRUE,
+  tidy = FALSE
+)
+```
+
+La función `bond_callable_price()` funciona mediante los siguientes argumentos:
+
+1. `face`, `c`, `n` y `k`: los mismos de `bond_price()`; `n` es el vencimiento final, en años.
+2. `call_t` (obligatorio): fechas de rescate, en años. Cada una debe estar estrictamente entre 0 y `n` y coincidir con una fecha de cupón.
+3. `call_R` (obligatorio): precios de rescate, uno por cada fecha de `call_t`.
+4. `y_effective_per_period`, `y`, `y_type` y `y_m`: el rendimiento mínimo exigido, con las mismas reglas de `bond_price()`.
+5. `R` (opcional): redención al vencimiento. Si se omite, se toma igual a `face`.
+6. `tol` (opcional): tolerancia con que se comprueba que las fechas coinciden con los cupones.
+7. `check` (opcional): si es `TRUE`, valida los argumentos.
+8. `tidy` (opcional): `FALSE` devuelve el precio rescatable; `TRUE` devuelve una `tibble` con una fila por escenario.
+
+**Salida.** Con `tidy = TRUE`, las columnas que usaremos son `t`, la fecha de redención en años; `redemption_value`, la redención del escenario; `price_at_target_yield`, el precio del escenario al rendimiento exigido, e `is_worst_case`, que marca el escenario determinante. En cada escenario la función supone que el emisor paga todos los cupones hasta la fecha de redención, incluido el de esa fecha, más el precio de rescate correspondiente.
+:::
+
+Con `tidy = TRUE`, una sola llamada da los tres escenarios. Al lado calculamos el precio de cada uno con la fórmula, para auditarlos.
+
+```{r}
+#| label: bono-rescatable
+
+rendimiento_minimo <- 0.06                     # efectivo anual
+tasa_semestral_minima <- (1 + rendimiento_minimo)^(1 / cupones_anio) - 1
+
+escenarios_rescate <- bond_callable_price(
+  face = valor_nominal,                        # valor nominal
+  c = tasa_cupon,                              # tasa cupón anual
+  n = plazo_anios,                             # vencimiento final, en años
+  k = cupones_anio,                            # cupones semestrales
+  call_t = c(5, 7),                            # fechas de rescate, en años
+  call_R = c(1050, 1020),                      # precios de rescate
+  y = rendimiento_minimo,                      # rendimiento mínimo exigido
+  R = redencion,                               # redención al vencimiento
+  tidy = TRUE                                  # una fila por escenario
+) |>
+  dplyr::mutate(
+    escenario = c(
+      "Rescate en el año 5", "Rescate en el año 7", "Vencimiento"
+    ),
+    semestres = t * cupones_anio,
+    precio_formula = cupon *
+      (1 - (1 + tasa_semestral_minima)^(-semestres)) / tasa_semestral_minima +
+      redemption_value * (1 + tasa_semestral_minima)^(-semestres)
+  )
+
+precio_rescatable <- min(escenarios_rescate$price_at_target_yield)
+```
+
+```{r}
+#| label: tabla-escenarios-rescate
+#| echo: false
+#| results: asis
+
+escenarios_rescate |>
+  dplyr::transmute(
+    Escenario = escenario,
+    Semestres = as.character(semestres),
+    `Redención` = as.character(redemption_value),
+    `Precio del escenario` = price_at_target_yield,
+    Determinante = dplyr::if_else(is_worst_case, "Sí", "No")
+  ) |>
+  tabla_resultado(
+    titulo = "Escenarios de redención al 6 % efectivo anual",
+    digits = 6,
+    align = c("l", "c", "r", "r", "c")
+  )
+```
+
+```{r}
+#| label: auditoria-rescate
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c(
+    escenarios_rescate$escenario,
+    "Precio rescatable (mínimo)",
+    "P_5 - P_10 = v^10 (1050 - V_5)"
+  ),
+  analitico = c(
+    escenarios_rescate$precio_formula,
+    min(escenarios_rescate$precio_formula),
+    (1 + tasa_semestral_minima)^(-10) *
+      (1050 - (cupon * (1 - (1 + tasa_semestral_minima)^(-10)) /
+                 tasa_semestral_minima +
+                 1000 * (1 + tasa_semestral_minima)^(-10)))
+  ),
+  paquete = c(
+    escenarios_rescate$price_at_target_yield,
+    bond_callable_price(
+      face = valor_nominal, c = tasa_cupon, n = plazo_anios,
+      k = cupones_anio, call_t = c(5, 7), call_R = c(1050, 1020),
+      y = rendimiento_minimo, R = redencion
+    ),
+    escenarios_rescate$price_at_target_yield[1] -
+      escenarios_rescate$price_at_target_yield[3]
+  ),
+  digits = 6,
+  titulo = "Auditoría del bono rescatable"
+)
+```
+
+¿Qué significa "garantizar" el $6\%$? Bien, supongamos que el inversionista paga exactamente $1126.59$. Si el emisor rescata en el año 5, gana el $6\%$; si rescata en el año 7 o no rescata, gana más. Comprobémoslo calculando el rendimiento de cada escenario con `bond_ytm()`, tratando cada escenario como un bono con su propio vencimiento y su propia redención.
+
+```{r}
+#| label: rendimientos-escenarios-rescate
+
+rendimientos_rescate <- escenarios_rescate |>
+  dplyr::mutate(
+    rendimiento = purrr::map2_dbl(
+      t, redemption_value,
+      \(plazo, valor_rescate) bond_ytm(
+        P = precio_rescatable,          # precio pagado
+        face = valor_nominal,           # valor nominal
+        c = tasa_cupon,                 # tasa cupón anual
+        n = plazo,                      # fecha de redención
+        k = cupones_anio,               # cupones semestrales
+        R = valor_rescate               # redención del escenario
+      )$i_effective_annual
+    )
+  )
+```
+
+```{r}
+#| label: tabla-rendimientos-rescate
+#| echo: false
+#| results: asis
+
+rendimientos_rescate |>
+  dplyr::transmute(
+    Escenario = escenario,
+    `Rendimiento efectivo anual, en %` = 100 * rendimiento
+  ) |>
+  tabla_resultado(
+    titulo = "Rendimiento de cada escenario al precio de 1126.59",
+    digits = 4,
+    align = c("l", "r")
+  )
+```
+
+Los rendimientos son $6\%$, $6.0831\%$ y $6.3749\%$. El rendimiento al peor escenario es el $6\%$, justamente el que se exigía. La gráfica resume la comparación con el bono sin cláusula de rescate.
+
+```{r}
+#| label: grafico-escenarios-rescate
+#| fig-cap: >-
+#|   Precio de cada escenario de redención al 6 % efectivo anual. La línea
+#|   punteada es el precio del bono sin cláusula de rescate.
+
+escenarios_rescate |>
+  dplyr::mutate(
+    escenario = factor(escenario, levels = escenario),
+    caso = dplyr::if_else(
+      is_worst_case, "Escenario determinante", "Otros escenarios"
+    )
+  ) |>
+  ggplot2::ggplot(
+    ggplot2::aes(x = escenario, y = price_at_target_yield, colour = caso)
+  ) +
+  ggplot2::geom_hline(
+    yintercept = escenarios_rescate$price_at_target_yield[3],
+    linetype = "dashed",
+    colour = colores_libro[["gris"]]
+  ) +
+  ggplot2::geom_point(size = 3.5) +
+  ggplot2::geom_text(
+    ggplot2::aes(label = sprintf("%.2f", price_at_target_yield)),
+    vjust = -1.2,                             # etiqueta sobre el punto
+    show.legend = FALSE
+  ) +
+  escala_color_libro(values = colores_libro[c("rojo", "azul")]) +
+  ggplot2::scale_x_discrete(
+    labels = c("Rescate en\nel año 5", "Rescate en\nel año 7", "Vencimiento")
+  ) +
+  ggplot2::scale_y_continuous(
+    expand = ggplot2::expansion(mult = c(0.08, 0.15))  # aire arriba
+  ) +
+  ggplot2::labs(
+    x = NULL,
+    y = "Precio",
+    colour = NULL,
+    title = "El inversionista paga el escenario más bajo"
+  )
+```
+
+### Rescate a la par: ¿la primera fecha o el vencimiento?
+
+Cuando todos los rescates son a la par, el resultado de la redención constante ahorra casi todo el trabajo. Considere un bono de valor nominal USD 1000 que paga cupones semestrales a una tasa del $6\%$ anual y vence en 20 años. El emisor puede rescatarlo a la par en cualquier fecha de cupón a partir del final del año 10. ¿Cuánto es lo máximo que se puede pagar para garantizar un rendimiento del $8\%$ nominal anual convertible semestralmente? ¿Y para garantizar un $5\%$?
+
+Hay 20 escenarios de rescate, en los años $10, 10.5, \ldots, 19.5$, más el vencimiento. Calcularlos todos es posible, pero no hace falta: los precios de rescate son todos iguales a 1000, y basta comparar el cupón $C=30$ con $Rj$.
+
+Con el $8\%$ nominal, $j=0.04$ y $Rj=40>30=C$: el bono cotiza con descuento y el escenario determinante es el vencimiento, con $N=40$:
+
+$$
+P=30\,a_{\angl{40}}+1000\,v^{40}=802.072261.
+$$
+
+Con el $5\%$ nominal, $j=0.025$ y $Rj=25<30=C$: el bono cotiza con prima y el escenario determinante es la primera fecha de rescate, el año 10, con $N=20$:
+
+$$
+P=30\,a_{\angl{20}}+1000\,v^{20}=1077.945811.
+$$
+
+En el segundo caso, si el inversionista valorara el bono hasta el vencimiento pagaría $1125.51$, es decir, $47.57$ de más: si el emisor rescata en el año 10, que es lo que le conviene cuando las tasas están bajas, el inversionista ganaría menos del $5\%$. En el primero, la cláusula de rescate no cambia nada, porque a un emisor no le conviene redimir anticipadamente, y a la par, una deuda que le cuesta menos que el mercado.
+
+```{r}
+#| label: rescate-a-la-par
+
+fechas_rescate_par <- seq(10, 19.5, by = 0.5)     # años 10 a 19.5
+
+precios_rescate_par <- tibble::tibble(
+  rendimiento_nominal = c(0.08, 0.05)           # convertibles semestralmente
+) |>
+  dplyr::mutate(
+    precio_rescatable = purrr::map_dbl(
+      rendimiento_nominal,
+      \(y_nominal) bond_callable_price(
+        face = 1000,                               # valor nominal
+        c = 0.06,                                  # tasa cupón anual
+        n = 20,                                    # vencimiento, en años
+        k = 2,                                     # cupones semestrales
+        call_t = fechas_rescate_par,               # fechas de rescate
+        call_R = rep(1000, length(fechas_rescate_par)),   # a la par
+        y = y_nominal,                             # rendimiento mínimo
+        y_type = "nominal_interest",               # nominal de interés
+        y_m = 2                                    # convertible semestral
+      )
+    )
+  )
+```
+
+```{r}
+#| label: auditoria-rescate-a-la-par
+#| echo: false
+#| results: asis
+
+precio_par_formula <- \(j, semestres) {
+  30 * (1 - (1 + j)^(-semestres)) / j + 1000 * (1 + j)^(-semestres)
+}
+
+tabla_comparacion(
+  magnitud = c(
+    "Rendimiento del 8 %: vencimiento",
+    "Rendimiento del 5 %: rescate en el año 10"
+  ),
+  analitico = c(precio_par_formula(0.04, 40), precio_par_formula(0.025, 20)),
+  paquete = precios_rescate_par$precio_rescatable,
+  digits = 6,
+  titulo = "Rescate a la par (USD)"
+)
+```
+
+Aquí el balance favorece al razonamiento: con el resultado de la redención constante, la respuesta exige un solo precio por caso, mientras que la función calcula los 21 escenarios y escoge el menor. Las dos vías coinciden, pero solo la primera explica por qué el escenario cambia con el rendimiento.
+
+### ¿Quién gana y quién pierde con el rescate?
+
+Volvamos a la última pregunta del comité, y vamos despacio, porque es la que más confusión produce. El bono corporativo puede rescatarse al final del año 5 por COP 5150 millones o al final del año 6.5 por COP 5050 millones; si no, se redime al final del año 8 por 5000. Suponga que la aseguradora lo compra a 4675.71 millones, el precio que le da el $8.5\%$ si el bono llega al vencimiento. Trabajamos en millones de COP.
+
+Primero que todo, ¿qué rendimiento obtiene Paola en cada escenario? Si el emisor no rescata, el $8.5\%$ efectivo anual. Si rescata en el año 6.5, la redención de 5050 llega antes y es mayor, y el rendimiento sube al $8.8297\%$. Si rescata en el año 5, sube al $9.5554\%$. Así que, para un bono comprado con descuento, el rescate le sube el rendimiento a Paola. Entonces, ¿por qué se dice que la opción perjudica al inversionista?
+
+La respuesta está en la decisión del emisor, que no se toma el día de la compra sino en cada fecha de rescate, con las tasas de ese momento. Pongámonos en sus zapatos al final del año 5, justo después del décimo cupón. Si no rescata, le quedan por pagar seis cupones de 180 y la redención de 5000. Si el mercado exige en ese momento un rendimiento $y$, esa deuda vale
+
+$$
+V_5(y)=180\,a_{\angl{6}}+5000\,v^{6},
+\qquad
+v=(1+y)^{-1/2}.
+$$
+
+Si rescata, cancela esa deuda pagando 5150. Le conviene rescatar si y solo si $V_5(y)>5150$. Veamos dos situaciones.
+
+Situación A: las tasas bajan al $4\%$. La deuda vale $V_5=5453.91$. Rescatarla cuesta 5150, así que el emisor rescata y se ahorra $5453.91-5150=303.91$; luego se refinancia al $4\%$. ¿Y Paola? Recibe 5150 en lugar de un bono que en el mercado valdría 5453.91: pierde exactamente los 303.91 que se ahorra el emisor. Lo que gana uno lo pierde el otro.
+
+Situación B: las tasas suben al $8\%$. La deuda vale $V_5=4915.11$. Rescatarla por 5150 le costaría $234.89$ de más, así que el emisor no rescata. Paola conserva el bono, sigue cobrando sus cupones y, si lo lleva hasta el vencimiento y reinvierte los cupones al $8.5\%$, obtiene el rendimiento de compra.
+
+Así pues, el emisor solo rescata cuando el rescate le conviene a él, y eso ocurre justamente cuando las tasas bajaron y el bono vale más que el precio de rescate. Nunca rescata para hacerle un favor al inversionista.
+
+Ahora bien, en la situación A Paola tiene tres maneras de mirar el rescate, y conviene separarlas porque dan respuestas distintas:
+
+1. **Frente a sus libros.** Después de cinco años, el valor en libros del bono, al $8.5\%$ de compra, es $B_{10}=4853.13$. Al recibir 5150, la aseguradora reconoce una utilidad de $5150-4853.13=296.87$ en el estado de resultados.
+2. **Frente al rendimiento que exigía.** Entre la compra y el rescate, el bono le rindió el $9.5554\%$ efectivo anual, más que el $8.5\%$.
+3. **Frente al bono sin cláusula.** Sin la cláusula, el bono valdría 5453.91 en el mercado; con ella recibe 5150. El rescate le quitó 303.91, y además tendrá que reinvertir los 5150 al $4\%$.
+
+Las tres afirmaciones son ciertas a la vez. La utilidad contable y el mayor rendimiento vienen de que las tasas bajaron después de la compra; la pérdida frente al bono sin cláusula es lo que la opción le quita de esa ganancia. Por eso decimos que el rescate perjudica al inversionista: no porque le haga perder dinero frente a lo que pagó, sino porque le quita la ganancia en los escenarios en que más la habría tenido.
+
+¿A partir de qué tasa rescata el emisor? Es la tasa $y^{*}$ que hace $V_5(y^{*})=5150$. Es una ecuación de valor con una sola incógnita, y `solve_value()` la resuelve usando `bond_price()` como función: buscamos el rendimiento con el que un bono de tres años, con los mismos cupones, vale 5150.
+
+```{r}
+#| label: umbral-rescate
+
+umbral_rescate_5 <- solve_value(
+  fn = bond_price,                       # valor de la deuda que queda
+  solve_for = "y",                       # incógnita: el rendimiento anual
+  target = 5150,                         # igual al precio de rescate
+  args = list(
+    face = valor_nominal_corp,           # valor nominal
+    c = tasa_cupon_corp,                 # tasa cupón anual
+    n = 3,                               # tres años por delante
+    k = cupones_anio_corp                # cupones semestrales
+  ),
+  interval = c(0.01, 0.20)               # intervalo de búsqueda
+)
+
+umbral_rescate_65 <- solve_value(
+  fn = bond_price,
+  solve_for = "y",
+  target = 5050,                         # precio de rescate del año 6.5
+  args = list(
+    face = valor_nominal_corp, c = tasa_cupon_corp,
+    n = 1.5,                             # año y medio por delante
+    k = cupones_anio_corp
+  ),
+  interval = c(0.01, 0.20)
+)
+
+decision_emisor <- tibble::tibble(
+  tasa_anio_5 = c(0.04, 0.06, 0.08, 0.10)       # tasa del mercado en el año 5
+) |>
+  dplyr::mutate(
+    deuda_restante = purrr::map_dbl(
+      tasa_anio_5,
+      \(y_mercado) bond_price(
+        face = valor_nominal_corp, c = tasa_cupon_corp,
+        n = 3, k = cupones_anio_corp, y = y_mercado
+      )
+    ),
+    rescata = deuda_restante > 5150,
+    ahorro_emisor = pmax(deuda_restante - 5150, 0)   # lo que pierde Paola
+  )
+```
+
+```{r}
+#| label: tabla-decision-emisor
+#| echo: false
+#| results: asis
+
+decision_emisor |>
+  dplyr::transmute(
+    `Tasa en el año 5, en %` = 100 * tasa_anio_5,
+    `Deuda restante V_5` = deuda_restante,
+    `Precio de rescate` = 5150,
+    `¿Rescata?` = dplyr::if_else(rescata, "Sí", "No"),
+    `Ahorro del emisor = pérdida de Paola` = ahorro_emisor
+  ) |>
+  tabla_resultado(
+    titulo = "La decisión del emisor al final del año 5 (millones de COP)",
+    digits = 2,
+    align = c("c", "r", "r", "c", "r")
+  )
+```
+
+El umbral es $y^{*}=6.1835\%$: por debajo, el emisor rescata en el año 5; por encima, no. Para el año 6.5 el umbral es $6.5949\%$. El diagrama muestra la situación A desde el emisor: los flujos que deja de pagar si rescata en el año 5, descontados al $4\%$.
+
+```{r}
+#| label: diagrama-decision-emisor
+#| fig-cap: >-
+#|   Flujos que el emisor deja de pagar si rescata en el año 5, medidos desde
+#|   esa fecha. Al 4 % valen más que el precio de rescate.
+
+valor_deuda_4 <- decision_emisor$deuda_restante[1]   # V_5 al 4 %
+
+plot_cash_flow(
+  C = c(rep(180, 5), 180 + 5000),        # seis cupones y la redención
+  t = seq(0.5, 3, by = 0.5),             # años después del año 5
+  i = 0.04,                              # tasa del mercado en el año 5
+  title = "Lo que el emisor se ahorra si rescata en el año 5",
+  subtitle = sprintf(
+    "VP al 4 %% = %.2f, más que el precio de rescate de 5150",
+    valor_deuda_4
+  ),
+  x_label = "Años después del año 5",
+  amount_label = "Millones de COP"
+)
+```
+
+Por último, conectemos todo esto con el precio que Paola puede pagar. Por el resultado de comparación, el escenario de rescate en el año 5 es peor para ella que el vencimiento si y solo si $V_5(j)>5150$, con $j$ el rendimiento que ella exige. Con su $8.5\%$, $V_5=4853.13<5150$: si las tasas se quedaran en el $8.5\%$, al emisor no le convendría rescatar, y el escenario determinante es el vencimiento. Por eso el precio rescatable al $8.5\%$ es el mismo precio sin cláusula, 4675.71, y la cláusula no le quita nada a la compra. Pero si el mercado exigiera un rendimiento menor, el escenario determinante cambiaría. La gráfica muestra el precio de cada escenario para rendimientos entre el $4\%$ y el $10\%$, y resalta el mínimo, que es el precio rescatable.
+
+```{r}
+#| label: envolvente-rescatable
+#| fig-cap: >-
+#|   Precio de cada escenario del bono corporativo según el rendimiento
+#|   exigido. La línea gruesa es el mínimo de los tres, es decir, el precio
+#|   rescatable.
+
+envolvente_corp <- tibble::tibble(
+  y = seq(0.04, 0.10, by = 0.0025)               # rendimientos exigidos
+) |>
+  dplyr::mutate(
+    escenarios = purrr::map(
+      y,
+      \(y_exigido) bond_callable_price(
+        face = valor_nominal_corp, c = tasa_cupon_corp,
+        n = plazo_corp, k = cupones_anio_corp,
+        call_t = c(5, 6.5),                      # fechas de rescate
+        call_R = c(5150, 5050),                  # precios de rescate
+        y = y_exigido,
+        tidy = TRUE                              # una fila por escenario
+      )
+    )
+  ) |>
+  tidyr::unnest(escenarios) |>
+  dplyr::mutate(
+    escenario = dplyr::case_when(
+      t == 5 ~ "Rescate en el año 5",
+      t == 6.5 ~ "Rescate en el año 6.5",
+      .default = "Vencimiento"
+    )
+  )
+
+envolvente_corp |>
+  ggplot2::ggplot(
+    ggplot2::aes(x = 100 * y, y = price_at_target_yield)
+  ) +
+  ggplot2::geom_line(
+    data = dplyr::filter(envolvente_corp, is_worst_case),
+    colour = colores_libro[["rojo"]],
+    linewidth = 3,
+    alpha = 0.45                                 # el precio rescatable
+  ) +
+  ggplot2::geom_line(ggplot2::aes(colour = escenario), linewidth = 0.8) +
+  ggplot2::geom_vline(
+    xintercept = 100 * c(umbral_rescate_65, rendimiento_corp),
+    linetype = "dashed",
+    colour = colores_libro[["gris"]]
+  ) +
+  escala_color_libro(values = colores_libro[c("azul", "oro", "verde")]) +
+  ggplot2::labs(
+    x = "Rendimiento exigido, efectivo anual, en %",
+    y = "Millones de COP",
+    colour = NULL,
+    title = "El precio rescatable es el mínimo de los escenarios",
+    subtitle = "Líneas punteadas: 6.59 % y 8.5 %"
+  )
+```
+
+Para rendimientos altos, a la derecha del $6.5949\%$, el mínimo es el vencimiento: al emisor no le conviene rescatar, y la cláusula no cuesta nada. Entre el $5.81\%$ y el $6.59\%$, aproximadamente, el escenario determinante es el rescate en el año 6.5, y por debajo del $5.81\%$, el del año 5. El punto donde el vencimiento deja de ser el mínimo es justamente el umbral de rescate del año 6.5: ahí el resultado de comparación se ve en la gráfica. Con un rendimiento exigido del $6\%$, por ejemplo, el precio rescatable sería 5377.48, frente a 5405.63 sin la cláusula.
+
+```{r}
+#| label: auditoria-quien-gana
+#| echo: false
+#| results: asis
+
+libros_anio_5 <- registro_corp$ob_end[10]       # B_10 al 8.5 %
+
+rendimiento_rescate_5 <- bond_ytm(
+  P = precio_corp, face = valor_nominal_corp, c = tasa_cupon_corp,
+  n = 5, k = cupones_anio_corp, R = 5150
+)$i_effective_annual
+
+tabla_comparacion(
+  magnitud = c(
+    "Deuda restante al 4 % en el año 5",
+    "Valor de la deuda al umbral de rescate",
+    "Utilidad contable de Paola en el rescate",
+    "Rendimiento de Paola si rescatan en el año 5",
+    "Precio rescatable al 8.5 %"
+  ),
+  analitico = c(
+    180 * (1 - 1.04^(-3)) / (1.04^0.5 - 1) + 5000 * 1.04^(-3),
+    5150,
+    5150 - (180 * (1 - (1 + tasa_semestral_corp)^(-6)) / tasa_semestral_corp +
+              5000 * (1 + tasa_semestral_corp)^(-6)),
+    rendimiento_rescate_5,
+    precio_corp
+  ),
+  paquete = c(
+    valor_deuda_4,
+    bond_price(
+      face = valor_nominal_corp, c = tasa_cupon_corp, n = 3,
+      k = cupones_anio_corp, y = umbral_rescate_5
+    ),
+    5150 - libros_anio_5,
+    (1 + irr_flow(
+      cf = c(-precio_corp, rep(cupon_corp, 9), cupon_corp + 5150),
+      t = 0:10                                  # en semestres
+    )$irr)^2 - 1,
+    bond_callable_price(
+      face = valor_nominal_corp, c = tasa_cupon_corp, n = plazo_corp,
+      k = cupones_anio_corp, call_t = c(5, 6.5), call_R = c(5150, 5050),
+      y = rendimiento_corp
+    )
+  ),
+  digits = 6,
+  titulo = "Auditoría: quién gana y quién pierde (millones de COP)"
+)
+```
+
+::: {.callout-important title="Resultado. Quién gana y quién pierde con el rescate" icon=false}
+En cada fecha de rescate, el emisor compara el precio de rescate con el valor de mercado de la deuda que le queda, y rescata solo si el precio de rescate es menor. Lo que se ahorra el emisor es exactamente lo que el inversionista deja de tener frente al mismo bono sin cláusula. Como el inversionista no controla esa decisión, paga el precio del peor escenario, que es la decisión que más le conviene al emisor si las tasas no cambian.
+:::
+
+El problema 2 de la sección de problemas tipo FM lleva esta idea un paso más allá: tres fechas de rescate con precios distintos, en un bono que cotiza con prima, donde la regla de la primera fecha falla.
+
+
+## Caso integrador: la respuesta de Paola al comité
+
+Ya tenemos todas las herramientas para responderle al comité. Buena parte del trabajo está hecho en las secciones anteriores; aquí lo juntamos y agregamos la única pieza que falta: el precio al que el mercado ofrece el bono corporativo, COP 4850 millones. Recordemos el bono: valor nominal COP 5000 millones, tasa cupón del $7.2\%$ anual en cupones semestrales, vencimiento en ocho años con redención a la par, y cláusula de rescate en el año 5 por 5150 y en el año 6.5 por 5050. La compañía exige un rendimiento del $8.5\%$ efectivo anual. Trabajamos en millones de COP y seguimos cuatro pasos.
+
+- Paso 1: el precio que da el $8.5\%$.
+- Paso 2: el rendimiento que implica el precio de mercado, en cada escenario.
+- Paso 3: el registro del bono si se compra.
+- Paso 4: el TES entre fechas de cupón.
+
+**Paso 1.** En la sección del valor en libros calculamos el precio al $8.5\%$ si el bono llega al vencimiento: $P=180\,a_{\angl{16}}+5000\,v^{16}=4675.71$, con un descuento de 324.29. En la sección de bonos rescatables vimos que, a ese rendimiento, el escenario determinante es el vencimiento: los otros dos valen $4873.15$ y $4750.99$. El precio máximo es, entonces, 4675.71.
+
+**Paso 2.** El mercado pide 4850, 174.29 más que el precio máximo. A ese precio, el rendimiento de cada escenario es la raíz de su ecuación de valor:
+
+$$
+\begin{aligned}
+4850 &= 180\,a_{\angl{10}}+5150\,v^{10}
+&& \text{rescate en el año 5}\\
+4850 &= 180\,a_{\angl{13}}+5050\,v^{13}
+&& \text{rescate en el año 6.5}\\
+4850 &= 180\,a_{\angl{16}}+5000\,v^{16}
+&& \text{vencimiento.}
+\end{aligned}
+$$
+
+Los rendimientos efectivos anuales son $8.6207\%$, $8.0768\%$ y $7.8580\%$, así que el rendimiento al peor escenario es el del vencimiento, $7.8580\%$: menos que el $8.5\%$ exigido.
+
+**Paso 3.** Si la compañía compra a 4675.71, el bono entra a los libros por ese valor y sube hacia la redención con el método de la tasa efectiva. Después de tres años, justo después del sexto cupón, su valor en libros es
+
+$$
+B_6=180\,a_{\angl{10}}+5000\,v^{10}=4773.39,
+$$
+
+y cada semestre la compañía reconoce como ingreso el $4.1633\%$ del valor en libros, no solo el cupón cobrado.
+
+**Paso 4.** Por el TES del 30 de octubre de 2026, la compañía pagaría el precio sucio, COP 90.70 millones por cada 100 de valor nominal, de los cuales 4.18 son cupón corrido. El precio que se cotiza, y el que sirve para compararlo con otros días, es el limpio, 86.52.
+
+```{r}
+#| label: caso-integrador
+
+precio_mercado_corp <- 4850                    # precio ofrecido
+
+rendimientos_mercado_corp <- tibble::tibble(
+  escenario = c(
+    "Rescate en el año 5", "Rescate en el año 6.5", "Vencimiento"
+  ),
+  anios = c(5, 6.5, plazo_corp),               # fecha de redención
+  valor_redencion = c(5150, 5050, valor_nominal_corp)
+) |>
+  dplyr::mutate(
+    rendimiento = purrr::map2_dbl(
+      anios, valor_redencion,
+      \(plazo, valor_rescate) bond_ytm(
+        P = precio_mercado_corp,               # precio ofrecido
+        face = valor_nominal_corp,             # valor nominal
+        c = tasa_cupon_corp,                   # tasa cupón anual
+        n = plazo,                             # fecha del escenario
+        k = cupones_anio_corp,                 # cupones semestrales
+        R = valor_rescate                      # redención del escenario
+      )$i_effective_annual
+    )
+  )
+
+rendimiento_peor_corp <- min(rendimientos_mercado_corp$rendimiento)
+```
+
+```{r}
+#| label: auditoria-caso-integrador
+#| echo: false
+#| results: asis
+
+rendimiento_escenario_formula <- \(semestres, valor_rescate) {
+  j <- uniroot(
+    \(j) cupon_corp * (1 - (1 + j)^(-semestres)) / j +
+      valor_rescate * (1 + j)^(-semestres) - precio_mercado_corp,
+    interval = c(1e-6, 0.5),
+    tol = 1e-14
+  )$root
+  (1 + j)^cupones_anio_corp - 1
+}
+
+tabla_comparacion(
+  magnitud = c(
+    paste("Rendimiento a 4850:", rendimientos_mercado_corp$escenario),
+    "Precio máximo (rescatable al 8.5 %)",
+    "Valor en libros después de 3 años"
+  ),
+  analitico = c(
+    purrr::map2_dbl(c(10, 13, 16), c(5150, 5050, 5000),
+                    rendimiento_escenario_formula),
+    180 * (1 - (1 + tasa_semestral_corp)^(-16)) / tasa_semestral_corp +
+      5000 * (1 + tasa_semestral_corp)^(-16),
+    180 * (1 - (1 + tasa_semestral_corp)^(-10)) / tasa_semestral_corp +
+      5000 * (1 + tasa_semestral_corp)^(-10)
+  ),
+  paquete = c(
+    rendimientos_mercado_corp$rendimiento,
+    bond_callable_price(
+      face = valor_nominal_corp, c = tasa_cupon_corp, n = plazo_corp,
+      k = cupones_anio_corp, call_t = c(5, 6.5), call_R = c(5150, 5050),
+      y = rendimiento_corp
+    ),
+    bond_book_value(
+      face = valor_nominal_corp, c = tasa_cupon_corp, n = plazo_corp,
+      t = 3, k = cupones_anio_corp, y = rendimiento_corp
+    )
+  ),
+  digits = c(8, 8, 8, 6, 6),
+  titulo = "Caso integrador (millones de COP)"
+)
+```
+
+La recomendación de Paola al comité es concreta. A COP 4850 millones el bono corporativo rinde, en el peor escenario, $7.86\%$ efectivo anual, por debajo del $8.5\%$ exigido, así que no conviene comprarlo a ese precio. El precio máximo es COP 4675.71 millones, y a ese precio la cláusula de rescate no le quita nada a la compañía: el emisor solo rescataría si las tasas bajaran del $6.18\%$ en el año 5 o del $6.59\%$ en el año 6.5, y en ese caso la compañía registraría una utilidad contable, aunque perdería el mayor valor que habría tenido el bono sin la cláusula. Si se compra, el bono entrará a los libros por 4675.71 y subirá hacia los 5000 millones de la redención, claro está, siempre que el emisor pague todo lo prometido; el riesgo de crédito es un asunto que este capítulo no mide.
+
+::: {.callout-important title="Lista de comprobación antes de valorar un bono" icon=false}
+1. El cupón por periodo es $C=Fc/k$, calculado sobre el valor nominal.
+2. El rendimiento está convertido a la tasa efectiva por periodo de cupón.
+3. El número de periodos es $N=nk$, y en las funciones del paquete `n` va en años.
+4. La redención usada es la pactada, que puede ser distinta del valor nominal.
+5. El precio analítico coincide con `bond_price()`.
+6. El rendimiento calculado reconstruye el precio observado.
+7. El valor en libros usa solo los flujos pendientes y el rendimiento de compra.
+8. Si el bono se vende antes del vencimiento, el rendimiento realizado depende del precio de venta y de la tasa de reinversión.
+9. Entre fechas de cupón, está claro si el precio es sucio o limpio.
+10. Si el bono es rescatable, se evaluaron todos los escenarios de redención.
+:::
+
+
+## Errores frecuentes
+
+::: {.callout-warning title="Errores frecuentes" icon=false}
+Antes de aceptar el precio o el rendimiento de un bono, comprobemos:
+
+1. **Tasa cupón y rendimiento.** La tasa cupón define los pagos; el rendimiento, la tasa con que se descuentan. Descontar los cupones a la tasa cupón da siempre el valor nominal (si $R=F$), sea cual sea el mercado.
+2. **Rendimiento anual y tasa por periodo.** Con cupones semestrales, cada cupón se descuenta con la tasa semestral. Un $9\%$ efectivo anual equivale a $4.4031\%$ semestral; el $4.5\%$ semestral corresponde a un $9\%$ nominal, que es otro rendimiento. Confundir una convención con la otra cambia el precio del bono base de $947.13$ a $934.96$.
+3. **Base del cupón.** El cupón es $Fc/k$ sobre el valor nominal. No se calcula sobre el precio pagado ni sobre la redención.
+4. **Redención distinta del valor nominal.** Si el contrato pacta $R\neq F$, el cupón sigue saliendo de $F$ y el último flujo es $C+R$.
+5. **Condición de par.** Se compara $c/k$ con $j$, no $c$ con $y$. Un bono semestral del $8\%$ cotiza a la par cuando el rendimiento efectivo anual es del $8.16\%$.
+6. **Convención del rendimiento.** $j$, $y^{(k)}$ e $y$ describen la misma inversión con números distintos. Un rendimiento sin convención no se puede comparar con otro.
+7. **Valor en libros y precio de mercado.** El valor en libros usa el rendimiento de compra; el precio de mercado, el del día. Coinciden solo si el rendimiento no ha cambiado.
+8. **Amortización lineal.** Repartir la prima o el descuento en partes iguales no da el valor en libros: el rendimiento sobre el valor en libros deja de ser constante. El método de la tasa efectiva es el que reconoce cada periodo el rendimiento de compra.
+9. **La última fecha en `bond_book_value()`.** En `t = n` la función devuelve 0, porque cuenta la redención como pagada; el valor justo antes de la redención es $R$.
+10. **`n` en años.** En las funciones de bonos, `n` es el plazo en años; en `amort_schedule()`, el número de pagos. Un bono semestral a diez años es `n = 10, k = 2`.
+11. **Rendimiento al vencimiento y rendimiento realizado.** El rendimiento al vencimiento supone que el bono se conserva hasta el final y que los cupones se reinvierten a ese mismo rendimiento. Si se vende antes o se reinvierte a otra tasa, el rendimiento realizado es otro.
+12. **Precio sucio y precio limpio.** El comprador paga el sucio; el limpio es el que sirve para comparar fechas. Comparar un precio limpio con un valor presente de flujos, que es sucio, mezcla dos cosas distintas.
+13. **Cupón corrido.** La convención $\tau C$ no es el interés que la teoría le asigna a la fracción del periodo; es un poco mayor.
+14. **Bonos rescatables.** No basta valorar al vencimiento, ni basta mirar la primera fecha de rescate. La regla de la primera fecha para un bono con prima solo vale si todos los precios de rescate son iguales.
+15. **Quién gana con el rescate.** Que el inversionista obtenga más que su rendimiento exigido cuando el emisor rescata no significa que el rescate lo beneficie. La comparación correcta es contra el mismo bono sin cláusula.
+16. **Rendimientos numéricos.** Un rendimiento calculado se audita reconstruyendo el precio con él, no comparando decimales con otro método.
+:::
+
+
+## Problemas tipo FM
+
+Los siguientes problemas son originales y están diseñados con una estructura y un nivel de integración semejantes a los de la preparación para el examen FM; no corresponden a preguntas oficiales de la Society of Actuaries.[^soa-fm-bonos] Son los problemas de cierre del capítulo: el primero recorre la vida completa de un bono ordinario, de la compra a la venta, y el segundo pone a prueba la comprensión de los bonos rescatables.
+
+En cada problema seguimos la misma secuencia de los capítulos anteriores:
+
+$$
+\boxed{
+\text{Análisis}
+\longrightarrow
+\text{Resolución}
+\longrightarrow
+\text{Interpretación}
+\longrightarrow
+\text{Verificación computacional}.
+}
+$$
+
+La solución se hace primero a mano, con la notación actuarial; R entra después para verificarla, no para reemplazarla. Los valores monetarios van con dos decimales y las tasas con cuatro.
+
+[^soa-fm-bonos]: Society of Actuaries, Exam FM, Financial Mathematics. <https://www.soa.org/education/exam-req/edu-exam-fm-detail.aspx>.
+
+### Problema 1. El ciclo completo de un bono: de la compra a la venta
+
+Un inversionista compra, justo después de una fecha de cupón, un bono de valor nominal USD 1000 con cupones semestrales a una tasa del $7.20\%$ anual, que vence en 12 años y se redime a la par. En la fecha de compra, el mercado exige un rendimiento del $5.80\%$ nominal anual convertible semestralmente. El inversionista conserva el bono cuatro años y lo vende justo después de cobrar el octavo cupón; para entonces, el rendimiento de mercado de bonos similares subió al $6.40\%$ nominal anual convertible semestralmente. Todos los cupones cobrados se reinvierten a una tasa efectiva semestral del $2.40\%$. Determine:
+
+a. el precio de compra, y si el bono se compra con prima, a la par o con descuento;
+b. el valor en libros justo después del séptimo y del octavo cupón;
+c. la amortización de la prima en el octavo periodo;
+d. el precio de venta justo después del octavo cupón;
+e. el valor acumulado de los cupones reinvertidos en la fecha de venta;
+f. el rendimiento realizado por semestre, y su equivalente nominal anual convertible semestralmente y efectivo anual;
+g. por qué el rendimiento realizado no coincide con el rendimiento de compra.
+
+#### Análisis
+
+Primero que todo, asignemos las cantidades. El cupón es $C=1000(0.072)/2=36$, hay $N=24$ semestres y la redención es $R=1000$. Hay tres tasas semestrales distintas, y cada una tiene su papel:
+
+- $j=0.058/2=0.029$, el rendimiento de compra: con ella se calculan el precio de compra y el valor en libros;
+- $j_v=0.064/2=0.032$, el rendimiento del mercado en la venta: con ella se calcula el precio de venta;
+- $j_{\mathrm{rein}}=0.024$, la tasa de reinversión: con ella se acumulan los cupones.
+
+El plan es seguir la vida del bono en orden. Paso 1: precio de compra con la forma de prima y descuento. Paso 2: valores en libros con la forma prospectiva. Paso 3: amortización de la prima por tres caminos. Paso 4: precio de venta a la nueva tasa. Paso 5: riqueza en la fecha de venta y rendimiento realizado. Paso 6: descomposición de la diferencia con el rendimiento de compra.
+
+#### Resolución
+
+a. Como $C-Rj=36-29=7>0$, el bono se compra con prima: paga por semestre un $3.6\%$ del valor nominal y el mercado exige un $2.9\%$. Con $a_{\angl{24}}=17.119429$ al $2.9\%$,
+
+$$
+P=1000+7\,a_{\angl{24}}=1000+7(17.119429)=1119.84.
+$$
+
+b. Después del séptimo cupón quedan 17 semestres, y después del octavo, 16. Con $a_{\angl{17}}=13.272760$ y $a_{\angl{16}}=12.657670$ al $2.9\%$,
+
+$$
+\begin{aligned}
+B_7 &= 1000+7\,a_{\angl{17}}=1092.91,\\
+B_8 &= 1000+7\,a_{\angl{16}}=1088.60.
+\end{aligned}
+$$
+
+c. La amortización del octavo periodo sale por tres caminos, y los tres deben coincidir. Como diferencia de valores en libros, $A_8=B_7-B_8=4.31$. Como cupón menos interés ganado,
+
+$$
+A_8=C-j\,B_7=36-0.029(1092.91)=36-31.69=4.31.
+$$
+
+Y con la fórmula de la progresión geométrica, $A_8=(C-Rj)\,v^{N-8+1}=7\,v^{17}=7(0.615090)=4.31$. Del cupón de 36, 31.69 son interés y 4.31 son devolución de la prima.
+
+d. En la venta quedan 16 semestres, pero ahora se descuentan al $3.2\%$. Como $C-Rj_v=36-32=4$ y $a_{\angl{16}}=12.371179$ al $3.2\%$,
+
+$$
+P_8=1000+4\,a_{\angl{16}\,0.032}=1049.48.
+$$
+
+e. Los ocho cupones se acumulan al $2.4\%$ semestral, con $s_{\angl{8}}=8.705242$:
+
+$$
+36\,s_{\angl{8}\,0.024}=36(8.705242)=313.39.
+$$
+
+f. La riqueza en la fecha de venta es $W_8=1049.48+313.39=1362.87$, y el rendimiento realizado por semestre es
+
+$$
+r=\left(\frac{1362.87}{1119.84}\right)^{1/8}-1=2.4856\%.
+$$
+
+Su equivalente nominal anual convertible semestralmente es $2r=4.9711\%$, y el efectivo anual, $(1+r)^2-1=5.0329\%$.
+
+g. Por el resultado del rendimiento realizado, si el inversionista hubiera reinvertido al $2.9\%$ y vendido por el valor en libros, habría tenido
+
+$$
+P(1.029)^8=B_8+36\,s_{\angl{8}\,0.029}=1088.60+36(8.860843)=1407.59.
+$$
+
+Tiene 1362.87. La diferencia, $44.72$, se separa en dos efectos:
+
+$$
+\underbrace{1088.60-1049.48}_{\text{efecto del precio}=39.12}
++
+\underbrace{36\left(s_{\angl{8}\,0.029}-s_{\angl{8}\,0.024}\right)}_{\text{efecto de la reinversión}=5.60}
+=44.72.
+$$
+
+#### Interpretación del resultado
+
+El diagrama resume lo que el inversionista pagó y cobró en los cuatro años.
+
+```{r}
+#| label: diagrama-fm-bonos-1
+#| fig-cap: >-
+#|   Problema 1: compra, ocho cupones semestrales y venta justo después del
+#|   octavo cupón.
+
+plot_cash_flow(
+  C = c(-1119.84, rep(36, 7), 36 + 1049.48),   # compra, cupones y venta
+  t = seq(0, 4, by = 0.5),                     # tiempo, en años
+  title = "Problema 1: lo que paga y cobra el inversionista",
+  subtitle = "Compra a 1119.84 y venta a 1049.48 después del octavo cupón",
+  x_label = "Tiempo, en años",
+  amount_label = "USD",
+  col_inflow = colores_libro[["verde"]],
+  col_outflow = colores_libro[["rojo"]]
+) +
+  ggplot2::theme(legend.position = "none")
+```
+
+El rendimiento de compra era del $5.80\%$ nominal, y el realizado fue del $4.97\%$. El rendimiento al vencimiento suponía dos cosas: que el bono se conservaría hasta el final y que los cupones se reinvertirían al mismo $2.9\%$ semestral. Ninguna de las dos se cumplió. El inversionista vendió antes, cuando las tasas habían subido, y reinvirtió a una tasa menor. La mayor parte del daño, 39.12 de 44.72, viene de la subida de tasas.
+
+Observe los tres valores del bono que aparecieron. El precio de compra, 1119.84; el valor en libros después del octavo cupón, 1088.60, y el precio de mercado en esa misma fecha, 1049.48. El valor nominal, 1000, y la redención, también 1000, no son ninguno de los tres. La caída total del precio entre la compra y la venta, $1119.84-1049.48=70.35$, tiene dos partes de naturaleza distinta: $1119.84-1088.60=31.23$ es la prima que el bono devolvió con los cupones, y que se habría perdido igual sin cambio de tasas, y $39.12$ es la pérdida causada por la subida del rendimiento.
+
+#### Verificación con `tidyactuarial`
+
+```{r}
+#| label: fm-bonos-1
+
+precio_compra_fm1 <- bond_price(
+  face = 1000,                          # valor nominal
+  c = 0.072,                            # tasa cupón anual
+  n = 12,                               # plazo, en años
+  k = 2,                                # cupones semestrales
+  y = 0.058,                            # rendimiento de compra
+  y_type = "nominal_interest",          # nominal de interés
+  y_m = 2                               # convertible semestralmente
+)
+
+libros_fm1 <- bond_book_value(
+  face = 1000, c = 0.072, n = 12, k = 2,
+  t = c(3.5, 4),                        # después de los cupones 7 y 8
+  y = 0.058, y_type = "nominal_interest", y_m = 2
+)
+
+cronograma_fm1 <- amort_schedule(
+  principal = precio_compra_fm1,        # precio de compra
+  n = 24,                               # 24 cupones
+  i = (1 + 0.029)^2 - 1,                # 2.9 % semestral, en efectiva anual
+  k = 2,                                # periodos semestrales
+  payment = 36                          # el cupón
+)
+
+precio_venta_fm1 <- bond_price(
+  face = 1000, c = 0.072,
+  n = 8,                                # quedan ocho años
+  k = 2,
+  y = 0.064,                            # rendimiento del mercado en la venta
+  y_type = "nominal_interest", y_m = 2
+)
+
+cupones_acumulados_fm1 <- 36 * s_angle(n = 8, i = 0.024)   # 8 semestres
+
+riqueza_fm1 <- precio_venta_fm1 + cupones_acumulados_fm1
+
+r_realizado <- (riqueza_fm1 / precio_compra_fm1)^(1 / 8) - 1
+```
+
+```{r}
+#| label: auditoria-fm-bonos-1
+#| echo: false
+#| results: asis
+
+r_irr_fm1 <- irr_flow(
+  cf = c(-precio_compra_fm1, riqueza_fm1), t = c(0, 8)
+)$irr
+
+r_formula_fm1 <- (
+  (1000 + 4 * (1 - 1.032^(-16)) / 0.032 + 36 * (1.024^8 - 1) / 0.024) /
+    (1000 + 7 * (1 - 1.029^(-24)) / 0.029)
+)^(1 / 8) - 1
+
+tabla_comparacion(
+  magnitud = c(
+    "Precio de compra",
+    "Valor en libros B_7",
+    "Valor en libros B_8",
+    "Amortización A_8",
+    "Precio de venta",
+    "Cupones acumulados al 2.4 %",
+    "Rendimiento realizado semestral",
+    "Rendimiento realizado efectivo anual"
+  ),
+  analitico = c(
+    1000 + 7 * (1 - 1.029^(-24)) / 0.029,
+    1000 + 7 * (1 - 1.029^(-17)) / 0.029,
+    1000 + 7 * (1 - 1.029^(-16)) / 0.029,
+    7 * 1.029^(-17),
+    1000 + 4 * (1 - 1.032^(-16)) / 0.032,
+    36 * (1.024^8 - 1) / 0.024,
+    r_formula_fm1,
+    (1 + r_formula_fm1)^2 - 1
+  ),
+  paquete = c(
+    precio_compra_fm1,
+    libros_fm1[1],
+    libros_fm1[2],
+    cronograma_fm1$principal[8],
+    precio_venta_fm1,
+    cupones_acumulados_fm1,
+    r_irr_fm1,
+    (1 + r_irr_fm1)^2 - 1
+  ),
+  digits = 6,
+  titulo = "Auditoría del problema 1 (USD)"
+)
+```
+
+El rendimiento realizado no necesita una función propia: es una ecuación de valor con dos flujos, $-P$ en la compra y $W_8$ en la venta, y por eso `irr_flow()` lo reproduce.
+
+#### Error frecuente
+
+Usar el valor en libros como precio de venta. Con $B_8=1088.60$ en lugar de $P_8=1049.48$, la riqueza sería $1401.99$ y el rendimiento realizado saldría del $2.8487\%$ semestral, un $5.6974\%$ nominal, muy cerca del de compra. Pero nadie compra el bono por su valor en libros: el comprador paga el precio que le da el rendimiento del mercado de ese día. El valor en libros es la contabilidad del vendedor, no un precio.
+
+#### Variación
+
+Suponga que, en lugar de subir, el rendimiento del mercado baja al $5.20\%$ nominal convertible semestralmente en la fecha de venta. Entonces $P_8=1000+10\,a_{\angl{16}\,0.026}=1129.54$, la riqueza es $1442.93$ y el rendimiento realizado sube al $3.2194\%$ semestral, un $6.4388\%$ nominal: más que el $5.80\%$ de compra, aun reinvirtiendo al $2.4\%$. El efecto del precio cambió de signo.
+
+::: {.callout-important title="Resultado" icon=false}
+El bono se compra con prima a USD 1119.84; $B_7=1092.91$, $B_8=1088.60$ y $A_8=4.31$. Se vende a USD 1049.48, los cupones acumulados suman USD 313.39 y el rendimiento realizado es del $2.4856\%$ semestral: $4.9711\%$ nominal y $5.0329\%$ efectivo anual. El precio inicial, el valor en libros futuro y el precio de mercado futuro son tres cantidades distintas, y el rendimiento al vencimiento esperado no tiene por qué ser el rendimiento realizado.
+:::
+
+### Problema 2. Un bono rescatable con tres precios de rescate
+
+Un bono de valor nominal USD 1000 paga cupones semestrales a una tasa del $7.50\%$ anual, vence en 12 años y se redime a la par. El emisor puede rescatarlo anticipadamente en las siguientes fechas:
+
+| Fecha de rescate | Precio de rescate |
+|:---:|---:|
+| Final del año 5 | 1080 |
+| Final del año 7 | 1040 |
+| Final del año 9 | 1010 |
+| Vencimiento, año 12 | 1000 |
+
+Un inversionista quiere garantizar un rendimiento mínimo del $6\%$ nominal anual convertible semestralmente. Determine:
+
+a. el precio máximo que debe pagar;
+b. la fecha de rescate que representa el peor escenario;
+c. por qué la regla "un bono con prima se valora en la primera fecha de rescate" no se puede aplicar aquí.
+
+#### Análisis
+
+El cupón es $C=1000(0.075)/2=37.50$ y la tasa semestral exigida es $j=0.06/2=0.03$. Hay cuatro escenarios, con $N_s=10$, $14$, $18$ y $24$ semestres y redenciones $R_s=1080$, $1040$, $1010$ y $1000$. En todos, $C>R_s\,j$: el bono cotiza con prima en cualquier escenario. Una regla memorizada diría entonces que el peor escenario es el primero. Pero esa regla supone un mismo precio de rescate en todas las fechas, y aquí cambia. No queda más remedio que calcular los cuatro precios y tomar el mínimo, como dice el resultado del precio rescatable.
+
+#### Resolución
+
+Con la forma de prima y descuento, $P_s=R_s+(C-R_s\,j)\,a_{\angl{N_s}}$, cada escenario se calcula en una línea:
+
+$$
+\begin{aligned}
+P_5 &= 1080+5.1\,a_{\angl{10}}=1080+5.1(8.530203)=1123.50,\\
+P_7 &= 1040+6.3\,a_{\angl{14}}=1040+6.3(11.296073)=1111.17,\\
+P_9 &= 1010+7.2\,a_{\angl{18}}=1010+7.2(13.753513)=1109.03,\\
+P_{12} &= 1000+7.5\,a_{\angl{24}}=1000+7.5(16.935542)=1127.02.
+\end{aligned}
+$$
+
+El mínimo es $P_9=1109.03$: el precio máximo es USD 1109.03 y el peor escenario es el rescate al final del año 9.
+
+La regla falla por la forma misma del precio. Cada $P_s$ tiene dos partes: la redención $R_s$, que es mayor cuanto más temprano es el rescate, y el valor presente del exceso de cupón, $(C-R_s\,j)\,a_{\angl{N_s}}$, que es mayor cuanto más tarde. Con un precio de rescate constante solo actúa la segunda parte, y el mínimo queda en la primera fecha. Aquí la prima de rescate de 80 en el año 5 compensa con creces los cupones que el inversionista deja de recibir, y el mínimo se desplaza al año 9.
+
+El resultado de comparación de escenarios dice lo mismo desde el emisor. Si en el año 9 el mercado exige el $3\%$ semestral, la deuda que le quedaría vale $V_9=1000+7.5\,a_{\angl{6}}=1040.63$, más que los 1010 del rescate: le conviene rescatar en el año 9 antes que llegar al vencimiento. En el año 7, en cambio, seguir hasta el rescate del año 9 vale $37.5\,a_{\angl{4}}+1010\,v^{4}=1036.76$, menos que los 1040 del rescate del año 7: le conviene esperar. Y en el año 5, seguir hasta el año 9 vale $1060.54$, menos que 1080: también le conviene esperar.
+
+#### Interpretación del resultado
+
+El bono contiene una opción a favor del emisor. Si las tasas del mercado bajan, el emisor rescata y se refinancia más barato, y el inversionista recibe el precio de rescate justo cuando reinvertir le rinde menos. Ese riesgo no existe en un bono sin cláusula, y por eso el inversionista valora el bono en el peor escenario que el contrato le permite al emisor. Al precio de 1109.03, sus rendimientos nominales son $6.3093\%$, $6.0350\%$, $6.0000\%$ y $6.1987\%$ en los cuatro escenarios: el rendimiento al peor escenario es exactamente el $6\%$. No se memoriza una fecha; se calcula el mínimo.
+
+#### Verificación con `tidyactuarial`
+
+```{r}
+#| label: fm-bonos-2
+
+escenarios_fm2 <- bond_callable_price(
+  face = 1000,                            # valor nominal
+  c = 0.075,                              # tasa cupón anual
+  n = 12,                                 # vencimiento, en años
+  k = 2,                                  # cupones semestrales
+  call_t = c(5, 7, 9),                    # fechas de rescate
+  call_R = c(1080, 1040, 1010),           # precios de rescate
+  R = 1000,                               # redención al vencimiento
+  y = 0.06,                               # rendimiento mínimo
+  y_type = "nominal_interest",            # nominal de interés
+  y_m = 2,                                # convertible semestralmente
+  tidy = TRUE                             # una fila por escenario
+)
+
+precio_maximo_fm2 <- min(escenarios_fm2$price_at_target_yield)
+
+rendimientos_fm2 <- escenarios_fm2 |>
+  dplyr::mutate(
+    rendimiento_nominal = purrr::map2_dbl(
+      t, redemption_value,
+      \(plazo, valor_rescate) bond_ytm(
+        P = precio_maximo_fm2,            # precio pagado
+        face = 1000, c = 0.075, k = 2,
+        n = plazo,                        # fecha del escenario
+        R = valor_rescate                 # redención del escenario
+      )$j_nominal
+    )
+  )
+```
+
+```{r}
+#| label: tabla-fm-bonos-2
+#| echo: false
+#| results: asis
+
+rendimientos_fm2 |>
+  dplyr::transmute(
+    `Fecha, en años` = as.character(t),
+    `Redención` = as.character(redemption_value),
+    Precio = sprintf("%.2f", price_at_target_yield),
+    `Rendimiento nominal a 1109.03, en %` = 100 * rendimiento_nominal,
+    `Peor escenario` = dplyr::if_else(is_worst_case, "Sí", "No")
+  ) |>
+  tabla_resultado(
+    titulo = "Problema 2: los cuatro escenarios al 6 % nominal",
+    digits = 4,
+    align = c("c", "r", "r", "r", "c")
+  )
+```
+
+```{r}
+#| label: auditoria-fm-bonos-2
+#| echo: false
+#| results: asis
+
+precio_fm2 <- \(semestres, valor_rescate) {
+  valor_rescate +
+    (37.5 - valor_rescate * 0.03) * (1 - 1.03^(-semestres)) / 0.03
+}
+
+tabla_comparacion(
+  magnitud = c(
+    "Rescate en el año 5",
+    "Rescate en el año 7",
+    "Rescate en el año 9",
+    "Vencimiento",
+    "Precio máximo"
+  ),
+  analitico = c(
+    purrr::map2_dbl(c(10, 14, 18, 24), c(1080, 1040, 1010, 1000), precio_fm2),
+    min(purrr::map2_dbl(c(10, 14, 18, 24), c(1080, 1040, 1010, 1000),
+                        precio_fm2))
+  ),
+  paquete = c(
+    escenarios_fm2$price_at_target_yield,
+    bond_callable_price(
+      face = 1000, c = 0.075, n = 12, k = 2,
+      call_t = c(5, 7, 9), call_R = c(1080, 1040, 1010), R = 1000,
+      y = 0.06, y_type = "nominal_interest", y_m = 2
+    )
+  ),
+  digits = 6,
+  titulo = "Auditoría del problema 2 (USD)"
+)
+```
+
+#### Error frecuente
+
+Aplicar la regla de la primera fecha y pagar $P_5=1123.50$. A ese precio, los rendimientos nominales de los cuatro escenarios son $6.0000\%$, $5.7996\%$, $5.8050\%$ y $6.0385\%$. Si el emisor rescata en el año 7 o en el año 9, el inversionista gana menos del $6\%$ que quería garantizar; su rendimiento al peor escenario es el $5.7996\%$.
+
+#### Variación
+
+Si el precio de rescate del año 9 fuera 1025 en lugar de 1010, ese escenario valdría $P_9=1025+6.75\,a_{\angl{18}}=1117.84$, y el peor escenario pasaría a ser el rescate del año 7, con un precio máximo de 1111.17. Basta cambiar un precio de rescate para que cambie la fecha determinante, y esa es la razón para calcular siempre todos los escenarios.
+
+::: {.callout-important title="Resultado" icon=false}
+El precio máximo es USD 1109.03, y el peor escenario es el rescate al final del año 9. El emisor controla la opción de rescate, y el inversionista se protege pagando el precio del escenario menos favorable; cuando los precios de rescate cambian con la fecha, ese escenario solo se conoce calculando todos.
+:::
+
+
+## Ejercicios del capítulo
+
+Los ejercicios siguientes complementan los ejemplos y problemas del capítulo. En todos conviene seguir el mismo orden: identificar el cupón, el número de periodos y la tasa por periodo de cupón; plantear la ecuación de valor; y solo después usar el software para calcular o auditar.
+
+### Ejercicios analíticos
+
+1. **Precio y clasificación.** Un bono de valor nominal USD 2000 paga cupones semestrales a una tasa del $6\%$ anual durante 12 años y se redime a la par. El rendimiento de mercado es del $7.5\%$ efectivo anual.
+
+   a. Calcule el rendimiento semestral $j$ y el número de cupones.
+   b. Calcule el precio con la forma básica.
+   c. Determine si el bono se negocia con prima o con descuento, comparando tasas compatibles.
+   d. Compruebe el precio con la forma de prima y descuento.
+
+   Valor de control: $j=3.6822\%$, $N=24$ y $P=1785.03$, con un descuento de 214.97.
+
+2. **Newton-Raphson a mano.** Un bono de valor nominal USD 1000, con cupón anual del $5\%$ y vencimiento en 7 años, se negocia a USD 930.
+
+   a. Plantee la ecuación que define el rendimiento al vencimiento.
+   b. Justifique que el rendimiento existe, es único y es mayor que el $5\%$.
+   c. Haga dos iteraciones de Newton-Raphson desde $j_0=0.05$ y explique, con el resultado de convergencia del capítulo, por qué los iterados crecen.
+   d. Compare con `bond_ytm()`.
+
+   Valor de control: $j_1=6.2097\%$, $j_2=6.2657\%$ y el rendimiento es $6.2658\%$.
+
+3. **Un bono a la par se queda a la par.** Un bono de valor nominal USD 5000 paga cupones trimestrales a una tasa del $8\%$ anual durante seis años, se redime a la par y se emite con un rendimiento del $8\%$ nominal anual convertible trimestralmente.
+
+   a. Demuestre que si $R=F$ y $j=c/k$, entonces $B_r=F$ para todo $r$. Sugerencia: use la forma de prima y descuento con $N-r$ periodos.
+   b. Sin hacer cuentas, dé el valor en libros después de dos años.
+   c. ¿Cuánto vale la amortización $A_r$ en cada periodo? Interprete.
+
+   Valor de control: $B_8=5000$ y $A_r=0$ para todo $r$.
+
+4. **Una fila del cronograma de la prima.** Un bono de valor nominal USD 1000 paga cupones semestrales a una tasa del $10\%$ anual y se redime por USD 1050 al cabo de 15 años. Se compra para obtener un rendimiento del $8\%$ nominal anual convertible semestralmente. Sin construir el cronograma completo:
+
+   a. Calcule el precio con la forma de prima y descuento. La comparación es $C$ contra $Rj$, con $R=1050$.
+   b. Calcule la amortización de la prima incluida en el cupón número 12 con $A_r=(C-Rj)\,v^{N-r+1}$, y compruébela como $B_{11}-B_{12}$ con `bond_book_value()`.
+   c. Calcule el total de intereses ganados durante la vida del bono con $\sum I_r=NC-(P-R)$. ¿Qué parte de los USD 1500 cobrados en cupones no es ingreso?
+
+   Valor de control: $P=1188.34$, $A_{12}=3.80$ y $\sum I_r=1361.66$.
+
+5. **Las cuatro formas.** Partiendo de la forma básica:
+
+   a. Deduzca la forma del monto base y la fórmula de Makeham.
+   b. Muestre que, si $R=F$, la fórmula de Makeham se escribe $P=K+\dfrac{c}{kj}\,(F-K)$.
+   c. Para el bono del ejercicio 4, calcule $G$ y $K$ y compruebe que las cuatro formas dan el mismo precio.
+
+   Valor de control: $G=1250$, $K=323.7346$ y $P=1188.34$.
+
+6. **Primas de rescate.** Un bono de valor nominal USD 1000 paga cupones semestrales de USD 35. Puede rescatarse al final del año 4 por USD 1030 o al final del año 6 por USD 1010; si no, se redime al final del año 8 por USD 1000. El rendimiento mínimo exigido es del $6.5\%$ efectivo anual.
+
+   a. Calcule el rendimiento semestral.
+   b. Calcule el precio de los tres escenarios.
+   c. Determine el precio rescatable y el escenario determinante.
+   d. Explique por qué el escenario determinante no es ni el primero ni el último, aunque el bono cotiza con prima. Use el resultado de comparación de escenarios para justificarlo desde la decisión del emisor.
+
+   Valor de control: $j=3.1988\%$; los escenarios valen 1044.28, 1036.48 y 1037.26, y el precio rescatable es 1036.48, el del rescate en el año 6.
+
+7. **Bono cupón cero.** Un bono cupón cero no paga cupones: promete solo la redención $R$ al vencimiento.
+
+   a. Escriba su precio y despeje el rendimiento por periodo en forma cerrada.
+   b. Muestre que $B_r=P(1+j)^r$ y que $A_r=-j\,B_{r-1}$. ¿Qué significa que la amortización sea siempre negativa?
+   c. Un bono cupón cero que paga USD 1000 dentro de 5 años se compra por USD 700. Calcule su rendimiento efectivo anual y su valor en libros después de dos años.
+   d. Explique por qué para un cupón cero no hace falta Newton-Raphson, y por qué su rendimiento realizado no depende de ninguna tasa de reinversión.
+
+   Valor de control: $y=7.3941\%$ y $B_2=807.34$.
+
+8. **Cupón corrido teórico y de mercado.** La desigualdad de Bernoulli dice que $(1+x)^{\tau}\leq1+\tau x$ para $x>-1$ y $0\leq\tau\leq1$.
+
+   a. Úsela para demostrar que, si $j>0$, $C\left[(1+j)^{\tau}-1\right]/j\leq\tau C$.
+   b. Deduzca que el precio limpio de mercado es menor o igual que el que resultaría de restar el cupón corrido teórico.
+   c. Para el TES hipotético del capítulo, el 30 de octubre de 2026, calcule la diferencia entre los dos cupones corridos.
+
+   Valor de control: la diferencia es de COP 0.0881 millones.
+
+9. **El rendimiento del peor escenario.** Retome el bono corporativo del caso integrador.
+
+   a. Al precio de mercado de COP 4850 millones, calcule el rendimiento efectivo anual de cada escenario de redención.
+   b. Repita el cálculo con un precio de COP 5200 millones.
+   c. En los dos casos, el peor escenario es el vencimiento. Explique por qué, a pesar de que en el segundo caso el bono se compra por encima del valor nominal.
+
+   Valor de control: a 4850, los rendimientos son $8.6207\%$, $8.0768\%$ y $7.8580\%$; a 5200, son $6.8724\%$, $6.6677\%$ y $6.6569\%$.
+
+10. **El precio de venta que compensa la reinversión.** Retome el ejemplo de la sección de rendimiento realizado: un bono de USD 1000 con cupón anual del $5\%$ a 10 años, comprado por USD 925, con rendimiento de compra $j=6.0200\%$.
+
+    a. Si los cupones se reinvierten al $4\%$, ¿por cuánto habría que vender el bono justo después del cuarto cupón para que el rendimiento realizado sea exactamente $j$? Compare ese precio con $B_4$ y explique la diferencia con la descomposición del capítulo.
+    b. Si el bono se vende por USD 960, ¿a qué tasa habría que reinvertir los cupones para que el rendimiento realizado sea exactamente $j$?
+
+    Valor de control: el precio es 956.35, frente a $B_4=949.88$; la tasa de reinversión es del $2.8365\%$.
+
+### Ejercicios con R: `tidyactuarial` y el tidyverse
+
+Estos ejercicios se resuelven en R. Combinan las funciones de bonos de `tidyactuarial` con el tidyverse (`dplyr`, `tidyr`, `purrr` y `ggplot2`) para valorar varios bonos a la vez, construir cronogramas y graficar resultados. Como en el resto del capítulo, plantee primero la ecuación de valor: el código debe confirmarla, no reemplazarla.
+
+11. **La curva precio-rendimiento.** Retome el bono base: valor nominal 1000, cupón semestral del $8\%$ anual, diez años.
+
+    a. Con `tibble()` y `purrr::map_dbl()`, calcule su precio con `bond_price()` para rendimientos efectivos anuales de $2\%$ a $16\%$, cada medio punto.
+    b. Grafique la curva y marque el rendimiento de par con `geom_vline()`.
+    c. Calcule las segundas diferencias de los precios con `diff(diff(precio))` y compruebe que todas son positivas. ¿Qué propiedad del capítulo está viendo, al menos de manera empírica?
+    d. Repita con un bono idéntico pero a 30 años y compare las dos curvas en una misma gráfica. ¿Cuál es más sensible al rendimiento?
+
+    Puede arrancar así:
+
+    ```r
+    library(tidyverse)
+    library(tidyactuarial)
+
+    curva <- tibble(y = seq(0.02, 0.16, by = 0.005)) |>
+      mutate(
+        precio = map_dbl(
+          y,
+          \(rendimiento) bond_price(
+            face = 1000, c = 0.08, n = 10, k = 2,
+            y = rendimiento
+          )
+        )
+      )
+    ```
+
+    Valor de control: a 10 años, el precio es 1542.53 al $2\%$ y 628.23 al $16\%$; a 30 años, 2352.70 y 524.86. El rendimiento de par es $8.16\%$ en los dos casos.
+
+12. **El registro de un bono comprado con prima.** Suponga que el bono corporativo del capítulo se compra al $6.5\%$ efectivo anual, en lugar del $8.5\%$.
+
+    a. Calcule el precio y la prima.
+    b. Construya el registro de los 16 semestres con `amort_schedule()`, como hizo Paola con el bono comprado con descuento.
+    c. Con `mutate()` y `dplyr::lag()`, compruebe que $A_{r+1}=(1+j)A_r$ en todas las filas, y que la suma de las amortizaciones es $P-R$.
+    d. Compare el valor en libros final de los semestres 1 a 15 con `bond_book_value()`, pasando todas las fechas en una sola llamada.
+    e. Grafique el ingreso por intereses y el cupón a lo largo del tiempo, y explique por qué ahora el ingreso queda por debajo del cupón.
+
+    Valor de control: $P=5248.16$, con una prima de 248.16; $I_1=167.88$, $A_1=12.12$, $A_{16}=19.44$ y $B_6=5169.38$ millones de COP.
+
+13. **El portafolio de la aseguradora.** La aseguradora tiene tres bonos, todos en millones de COP: el TES hipotético del capítulo (100 de valor nominal, cupón anual del $7\%$, 5 años, comprado al $11\%$ efectivo anual), el bono corporativo (5000, cupón semestral del $7.2\%$, 8 años, comprado al $8.5\%$) y el bono base (1000, cupón semestral del $8\%$, 10 años, comprado al $9\%$).
+
+    a. Guarde los tres bonos en una `tibble`, con una fila por bono y columnas con los nombres de los argumentos de `bond_price()`.
+    b. Con `purrr::pmap_dbl()`, calcule el precio de cada bono.
+    c. Recupere el rendimiento de cada precio con `bond_ytm()` y compruebe que coincide con el rendimiento de compra.
+    d. Calcule con `bond_book_value()` el valor en libros de cada bono dos años después de la compra.
+    e. Con `summarise()`, obtenga el valor total del portafolio en la compra y dos años después. ¿Por qué aumentó? Relacione la respuesta con el hecho de que los tres bonos se compraron con descuento.
+
+    Valor de control: los precios son 85.2164, 4675.7131 y 947.1264, con un total de 5708.0559; dos años después, los valores en libros son 90.2251, 4738.1414 y 954.3999, con un total de 5782.7664.
+
+14. **El cupón corrido en el calendario.** Retome el TES hipotético del capítulo, con un rendimiento constante del $11\%$.
+
+    a. Cree una `tibble` con una fecha de compra por mes entre el 26 de marzo de 2026 y el 25 de marzo de 2027.
+    b. Agregue las columnas `face`, `c`, `k`, `settlement`, `previous_coupon` y `next_coupon`, y pásela a `accrued_interest()` para obtener el cupón corrido de cada fecha.
+    c. Calcule el precio sucio de cada fecha como $B_r(1.11)^{\tau}$ y el precio limpio.
+    d. Grafique los dos precios y explique cuál de los dos usaría para comparar la cotización del TES en dos fechas distintas.
+
+    Valor de control: el 30 de octubre de 2026, el precio sucio es 90.6970, el cupón corrido 4.1808 y el precio limpio 86.5162; el 29 de enero de 2027, son 93.0878, 5.9260 y 87.1617.
+
+15. **¿Cuándo cambia el escenario determinante?** Retome el bono rescatable a la par de la sección de bonos rescatables: valor nominal 1000, cupón semestral del $6\%$ anual, 20 años, rescatable a la par desde el año 10.
+
+    a. Con `purrr::map_dbl()` y `bond_callable_price()`, calcule el precio rescatable para rendimientos nominales convertibles semestralmente de $3\%$ a $9\%$, cada cuarto de punto.
+    b. Calcule también, con `bond_price()`, el precio al vencimiento y el precio con rescate en el año 10.
+    c. Grafique las tres curvas en una misma figura.
+    d. Identifique el rendimiento en el que el escenario determinante cambia y justifíquelo con el resultado de la redención constante.
+
+    Valor de control: el escenario cambia en $y^{(2)}=6\%$, donde los tres precios valen 1000; el precio rescatable es 1077.9458 al $5\%$ y 802.0723 al $8\%$.
+
+16. **El umbral de rescate del bono base.** Retome el bono base rescatable de la sección de bonos rescatables: rescate en el año 5 por 1050 o en el año 7 por 1020.
+
+    a. Con `solve_value()` y `bond_price()`, encuentre el rendimiento efectivo anual del mercado por debajo del cual al emisor le conviene rescatar en el año 5 en lugar de llegar al vencimiento. Sugerencia: en el año 5 la deuda que queda es un bono de cinco años.
+    b. Repita para el año 7.
+    c. Con `plot_cash_flow()`, dibuje los flujos que el emisor deja de pagar si rescata en el año 5, medidos desde esa fecha, y muestre su valor presente al $6\%$ en el subtítulo.
+    d. Con el resultado de comparación de escenarios, explique por qué al $6\%$ el escenario determinante es el rescate en el año 5, y por qué al $8\%$ es el vencimiento.
+
+    Valor de control: los umbrales son $6.9193\%$ en el año 5 y $7.3776\%$ en el año 7; al $6\%$, la deuda que queda en el año 5 vale 1089.23.
+
+::: {.callout-note title="Práctica adicional" icon=false}
+Los ejercicios anteriores cubren las estructuras centrales de la valoración de bonos y complementan los problemas tipo FM desarrollados en el capítulo.
+
+Para una práctica más extensa se pueden consultar las colecciones de problemas de Marcel B. Finan, *A Basic Course in the Theory of Interest and Derivatives Markets: A Preparation for the Actuarial Exam FM/2*, y de Stephen G. Kellison, *The Theory of Interest*, capítulo 6.
+
+Para preparar el examen FM sirve practicar especialmente las cuatro formas del precio, las filas sueltas del cronograma de la prima, el rendimiento realizado con venta anticipada y reinversión, los precios sucio y limpio entre fechas de cupón, las conversiones entre rendimientos nominales y efectivos, y los bonos rescatables con y sin primas de rescate.
+:::
+
+
+## Síntesis del capítulo
+
+Un bono es un préstamo visto desde el acreedor, y todo el capítulo salió de una sola ecuación de valor:
+
+$$
+P=C\,a_{\angl{N}}+R\,v^{N}.
+$$
+
+Con el rendimiento como dato, la ecuación da el precio, y sus cuatro formas equivalentes responden preguntas distintas: la de prima y descuento dice cuándo el bono vale más o menos que su redención, y la condición correcta compara $c/k$ con $j$; la de Makeham resuelve en una línea los bonos que se redimen por partes. Con el precio como dato, la ecuación define el rendimiento al vencimiento, que existe, es único y se encuentra con Newton-Raphson, cuya convergencia demostramos gracias a que el precio es una función decreciente y convexa del rendimiento.
+
+Mientras el inversionista conserva el bono, su valor en libros sigue la misma recurrencia del saldo de un préstamo, pero termina en la redención y no en cero. Cada cupón se divide en interés ganado y amortización de la prima o acumulación del descuento, y las amortizaciones forman una progresión geométrica; ese es el método de la tasa efectiva con que Paola registra el bono, y no el reparto lineal. Si el bono se vende antes del vencimiento, lo que de verdad se ganó es el rendimiento realizado, que coincide con el de compra solo si los cupones se reinvierten a esa misma tasa y la venta se hace por el valor en libros. Entre fechas de cupón, el precio sucio es el valor en libros acumulado durante la fracción de periodo, y el precio limpio le resta el cupón corrido para que la cotización no salte.
+
+Por último, en un bono rescatable el inversionista paga el menor de los precios de los escenarios de redención. Ese escenario es la decisión que más le conviene al emisor si las tasas no cambian, y lo que el emisor se ahorra cuando rescata es lo que el inversionista deja de tener frente al bono sin cláusula. Solo cuando todos los rescates tienen el mismo precio se identifica el escenario sin calcular los demás.
+
+### Identidades fundamentales
+
+| Magnitud | Expresión |
+|---|---|
+| Cupón y número de periodos | $C=Fc/k$, $N=nk$, $j=(1+y)^{1/k}-1$ |
+| Precio, forma básica | $P=C\,a_{\angl{N}}+R\,v^{N}$ |
+| Forma de prima y descuento | $P=R+(C-Rj)\,a_{\angl{N}}$ |
+| Forma del monto base | $P=G+(R-G)\,v^{N}$, con $G=C/j$ |
+| Fórmula de Makeham | $P=K+\dfrac{C}{Rj}\,(R-K)$, con $K=R\,v^{N}$ |
+| Prima o descuento | $P>R\iff C>Rj$; si $R=F$, $P>F\iff c/k>j$ |
+| Rendimiento al vencimiento | única raíz $j>-1$ de $P=\sum CF_r(1+j)^{-r}$ |
+| Newton-Raphson | $j_{s+1}=j_s-f(j_s)/f'(j_s)$, creciente si $j_0<j^{*}$ |
+| Valor en libros | $B_r=C\,a_{\angl{N-r}}+R\,v^{N-r}=P(1+j)^r-C\,s_{\angl{r}}$ |
+| Composición del cupón | $I_r=jB_{r-1}$, $A_r=C-I_r=(C-Rj)\,v^{N-r+1}$ |
+| Totales | $\sum A_r=P-R$, $\sum I_r=NC-(P-R)$ |
+| Rendimiento realizado | $W_H=P_H+C\,s_{\angl{H}\,j_{\mathrm{rein}}}$, $j_{\mathrm{real}}=(W_H/P)^{1/H}-1$ |
+| Riqueza al rendimiento de compra | $B_H+C\,s_{\angl{H}\,j}=P(1+j)^{H}$ |
+| Precio sucio | $P^{\text{sucio}}_{r+\tau}=B_r(1+j)^{\tau}$ |
+| Precio limpio | $P^{\text{limpio}}_{r+\tau}=B_r(1+j)^{\tau}-\tau C$ |
+| Bono rescatable | $P_{\text{rescatable}}=\min_s\left\{C\,a_{\angl{N_s}}+R_s\,v^{N_s}\right\}$ |
+| Comparación de escenarios | $P_a-P_b=v^{N_a}\left[R_a-V_a(j)\right]$ |
+
+## Transición al capítulo siguiente
+
+En este capítulo valoramos bonos con un rendimiento fijo: dado el rendimiento, el precio; dado el precio, el rendimiento. Pero el rendimiento del mercado cambia todos los días, y con él cambia el precio de cada bono que la aseguradora tiene en su portafolio. Ya lo vimos en el problema 1 de los problemas tipo FM: una subida de seis décimas en el rendimiento le quitó al inversionista 39.12 dólares en la venta. La curva precio-rendimiento que graficamos mostraba además que esos cambios no son iguales para todos los bonos: el bono a 30 años del ejercicio 11 reacciona mucho más que el de 10 años a la misma subida de tasas.
+
+La pregunta de Paola en el capítulo siguiente será cuánto se mueve el valor de un bono, o de un portafolio entero, cuando el rendimiento se mueve un poco. La respuesta está en la pendiente y en la curvatura de la curva precio-rendimiento: la primera dará la duración, y la segunda, la convexidad que ya encontramos al demostrar la convergencia de Newton-Raphson. Con esas dos medidas, la aseguradora podrá comparar la sensibilidad de sus inversiones con la de sus obligaciones y, si es necesario, inmunizar su balance frente a los cambios de tasas.
+

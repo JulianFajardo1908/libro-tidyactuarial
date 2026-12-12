@@ -1,0 +1,3200 @@
+---
+title: "Estructura temporal de tasas, curvas spot y tasas forward"
+---
+
+```{r}
+#| label: setup-curvas-spot-forward
+#| include: false
+#| message: false
+#| warning: false
+
+source("R/configuracion-libro.R")
+
+options(
+  libro_digits_numero = 4,
+  libro_digits_tabla = 4,
+  libro_digits_comparacion = 6,
+  libro_max_cols = 6
+)
+```
+
+```{r}
+#| label: control-funciones-curvas
+#| include: false
+
+funciones_requeridas <- c(
+  "discount_factor_spot",
+  "yield_curve",
+  "pv_flow",
+  "irr_flow",
+  "duration_cash_flow",
+  "bootstrap_spot_curve",
+  "forward_rate",
+  "forward_curve",
+  "par_rate",
+  "bond_ytm"
+)
+
+funciones_faltantes <- funciones_requeridas[
+  !funciones_requeridas %in%
+    getNamespaceExports("tidyactuarial")
+]
+
+if (length(funciones_faltantes) > 0) {
+  stop(
+    "Faltan funciones requeridas en tidyactuarial: ",
+    paste(funciones_faltantes, collapse = ", ")
+  )
+}
+```
+
+::: {.hidden}
+$$
+\def\angl#1{\enclose{actuarial}{#1}}
+$$
+:::
+
+
+## Propósito del capítulo
+
+En el capítulo anterior, Paola valoró las obligaciones del seguro educativo con la curva de los TES del día, una tasa spot para cada plazo, y mostró que un aplanamiento de esa curva y un desplazamiento paralelo pueden tener efectos muy distintos sobre el valor de las obligaciones. El comité de inversiones tomó nota, pero volvió con dos preguntas. La primera: ¿de dónde sale esa curva? En el mercado no se cotiza una tasa spot para cada plazo; lo que se observa son precios de bonos que pagan cupones. La segunda: si la curva de hoy fija una tasa para cada plazo, ¿qué dice sobre las tasas de los años futuros, por ejemplo, sobre la tasa a la que se podrá reinvertir entre el tercer y el quinto año?
+
+Para responderlas hay que dejar de pensar en el valor de una corriente de pagos como una función de una sola tasa, $P=P(i)$, que fue el marco del capítulo 7, y pasar a una función de varias,
+
+$$
+P=P(s_{t_1},s_{t_2},\ldots,s_{t_n}),
+$$
+
+donde $s_{t_r}$ es la tasa spot del plazo $t_r$. La relación entre el plazo y la tasa que el mercado exige para ese plazo se llama **estructura temporal de las tasas de interés** (*term structure of interest rates*), y su representación gráfica, **curva de tasas**. La ecuación de valor sigue siendo la de siempre,
+
+$$
+VP=\sum_{r=1}^{n}CF_r\,v(t_r),
+$$
+
+con una diferencia: el factor de descuento ya no es una potencia de un único $v$, sino que depende del plazo, $v(t)=(1+s_t)^{-t}$.
+
+En este capítulo estudiaremos primero la curva spot y los factores de descuento, y la usaremos para valorar una corriente de obligaciones. Después veremos cómo se reconstruye la curva a partir de precios observados mediante el procedimiento de *bootstrap*, cómo determina las tasas forward implícitas por no arbitraje y cómo responde el valor de unas obligaciones cuando la curva se desplaza en paralelo y cuando cambia de pendiente; para esto último, la herramienta natural es el cálculo en varias variables: el gradiente, la hessiana y el laplaciano de la función de valor. Con eso volveremos a los bonos del capítulo 6 para distinguir tres tasas que se confunden con facilidad: la tasa spot, el rendimiento al vencimiento y la tasa par, que resultará ser también la tasa fija de un *swap* de tasas de interés. Al final, en el caso integrador, Paola decidirá cómo invertir un fondo para protegerlo de los movimientos de la curva. El recorrido se puede resumir así:
+
+$$
+\text{precios observados}
+\longrightarrow
+\text{factores de descuento}
+\longleftrightarrow
+\text{tasas spot}
+\longrightarrow
+\text{tasas forward}.
+$$
+
+Como en los capítulos anteriores, primero va la matemática; las funciones de `tidyactuarial` entran después para reproducir y auditar los cálculos.
+
+::: {.callout-important title="Una tasa para cada plazo" icon=false}
+Con una curva spot, cada pago se descuenta con la tasa de su propio plazo. Una tasa única para todos los pagos equivale a suponer que la curva es plana, y en general cambia el valor de la corriente. La tasa única no desaparece: reaparece como resumen, en el rendimiento de un bono o en la tasa interna de retorno de unas obligaciones, pero ese resumen depende de la corriente que se resume.
+:::
+
+
+## Perspectiva histórica
+
+La teoría clásica del interés, la de los capítulos anteriores, compara valores situados en fechas distintas con una sola tasa. Los mercados de deuda plantearon pronto una cuestión adicional: un préstamo a un año y otro a diez no se negocian, en general, a la misma tasa. ¿Por qué? ¿Qué relación hay entre las tasas de plazos distintos?
+
+En 1940, Friedrich A. Lutz publicó en el *Quarterly Journal of Economics* un artículo titulado precisamente «The Structure of Interest Rates», en el que estudió la relación entre las tasas de corto y de largo plazo y la influencia que sobre ella tienen las expectativas acerca de las tasas futuras.[^lutz-1940] Con trabajos como ese, la estructura temporal empezó a estudiarse como un objeto propio y no como una simple colección de tasas observadas. La idea de que una tasa larga contiene las tasas cortas esperadas es el origen de la hipótesis de las expectativas, y es también la razón por la que, más adelante en este capítulo, tendremos que ser cuidadosos con lo que decimos que una tasa forward «predice».
+
+Más adelante, el análisis tomó dos caminos. El primero fue el de los modelos dinámicos, que describen la evolución aleatoria de las tasas en el tiempo. Oldřich Vasicek publicó en 1977 un modelo de equilibrio para la estructura temporal en el que la tasa de corto plazo sigue un proceso estocástico con reversión a la media,[^vasicek-1977] y en 1985 John C. Cox, Jonathan E. Ingersoll y Stephen A. Ross propusieron otro, construido sobre un modelo de equilibrio general de la economía.[^cir-1985] Estos modelos pertenecen a una teoría más avanzada que la de este libro, pero son el punto de partida de la modelación moderna de tasas.
+
+El segundo camino fue el de describir con pocos parámetros la forma de una curva observada. En 1987, Charles R. Nelson y Andrew F. Siegel propusieron una familia de curvas con cuatro parámetros capaz de reproducir formas crecientes, decrecientes y con una joroba.[^nelson-siegel-1987] Lars E. O. Svensson la extendió en 1994 con dos parámetros más, para darle flexibilidad a la curva de tasas forward.[^svensson-1994] Ambas parametrizaciones siguen en uso en los bancos centrales; veremos en este capítulo que el Banco de la República usa la de Nelson y Siegel para la curva de los TES.
+
+Detrás de todo esto hay una idea sencilla: si hoy se conoce el precio de una unidad monetaria pagadera en la fecha $t$, se conoce el factor de descuento de ese plazo y, con él, su tasa spot. Los bonos cupón cero son la representación más directa de esa relación. En 1985, el Tesoro de los Estados Unidos creó el programa STRIPS (*Separate Trading of Registered Interest and Principal of Securities*), que permite negociar por separado los cupones y el principal de ciertos títulos del Tesoro;[^strips-1985] cada pieza separada es un bono cupón cero. Pero ni siquiera así hay bonos cupón cero líquidos para todos los plazos. Por eso las curvas se construyen a partir de los precios de bonos con cupón, y de ahí sale de forma natural el *bootstrap* que estudiaremos en este capítulo. Los métodos modernos de construcción de curvas son mucho más elaborados, pero conservan esa idea: usar los precios observados y las relaciones de no arbitraje para obtener una estructura de tasas coherente.
+
+[^lutz-1940]: F. A. Lutz, «The Structure of Interest Rates», *The Quarterly Journal of Economics*, vol. 55, n.º 1, 1940, pp. 36-63.
+
+[^vasicek-1977]: O. Vasicek, «An Equilibrium Characterization of the Term Structure», *Journal of Financial Economics*, vol. 5, n.º 2, 1977, pp. 177-188.
+
+[^cir-1985]: J. C. Cox, J. E. Ingersoll y S. A. Ross, «A Theory of the Term Structure of Interest Rates», *Econometrica*, vol. 53, n.º 2, 1985, pp. 385-407.
+
+[^nelson-siegel-1987]: C. R. Nelson y A. F. Siegel, «Parsimonious Modeling of Yield Curves», *The Journal of Business*, vol. 60, n.º 4, 1987, pp. 473-489.
+
+[^svensson-1994]: L. E. O. Svensson, *Estimating and Interpreting Forward Interest Rates: Sweden 1992-1994*, NBER Working Paper n.º 4871, National Bureau of Economic Research, 1994.
+
+[^strips-1985]: TreasuryDirect, «STRIPS», en *History of Marketable Securities*, Departamento del Tesoro de los Estados Unidos, <https://www.treasurydirect.gov/research-center/history-of-marketable-securities/strips/>.
+
+
+## Notación y convenciones
+
+La unidad de tiempo es el año y, salvo que se diga otra cosa, todas las tasas son efectivas anuales. Para una corriente de pagos seguimos la notación del capítulo 7: el flujo $CF_r$ se paga en la fecha $t_r$, con $r=1,\ldots,n$, y la fecha de valoración es $t=0$. Para los bonos seguimos la del capítulo 6: $F$ es el valor nominal, $c$ la tasa cupón anual, $C=Fc$ el cupón anual y $R$ la redención; en este capítulo todos los bonos pagan un cupón por año y se redimen a la par, $R=F$.
+
+| Símbolo | Significado | Símbolo | Significado |
+|---|---|---|---|
+| $s_t$ | Tasa spot del plazo $t$ | $v(t)$ | Factor de descuento del plazo $t$, $(1+s_t)^{-t}$ |
+| $f_{t,u}$ | Tasa forward implícita para el intervalo $[t,u]$ | $v(t,u)$ | Factor de descuento forward, $v(u)/v(t)$ |
+| $P_n$ | Precio del instrumento que vence en $n$, en el *bootstrap* | $Q_n$ | Residuo del precio atribuido al último flujo |
+| $VP_L$, $VP_A$ | Valor presente de las obligaciones y de los activos | $S$ | Excedente, $VP_A-VP_L$ |
+| $\rho$ | Índice de cobertura, $VP_A/VP_L$ | $\mathbf{s}$ | Vector de tasas spot $(s_{t_1},\ldots,s_{t_n})$ |
+| $w_r$ | Peso de valor presente del flujo $r$ con la curva | $D_{t}$ | Duración parcial respecto de $s_t$ |
+| $D_{\mathrm{curva}}$ | Sensibilidad a un desplazamiento paralelo de la curva | $D_{\mathrm{FW}}$ | Duración de Fisher y Weil |
+| $y$ | Rendimiento al vencimiento de un bono | $c_{\mathrm{par},n}$ | Tasa par a $n$ años |
+| $\nabla VP$ | Gradiente de $VP$ respecto de las tasas spot | $\mathbf{H}$ | Matriz hessiana de $VP$ respecto de las tasas spot |
+
+Algunas aclaraciones. En la literatura financiera el factor de descuento $v(t)$ se escribe también $P(0,t)$, el precio hoy de un bono cupón cero que paga una unidad en $t$; aquí reservamos la letra $P$ para los precios de los bonos y usamos $v(t)$, que con una curva plana se reduce al $v^t$ de siempre. El examen FM de la Society of Actuaries no usa un símbolo fijo para la tasa forward y la describe con palabras: la tasa forward a $m$ años diferida $t$ años (*$m$-year forward rate, deferred $t$ years*) es, en nuestra notación, $f_{t,t+m}$.[^soa-notacion-forward] El residuo del *bootstrap* se llama $Q_n$ y no $R_n$, para no confundirlo con la redención. Y $D_t$, con un plazo como subíndice, es una duración parcial, que no debe confundirse con las duraciones $D_{\mathrm{mac}}$ y $D_{\mathrm{mod}}$ del capítulo anterior.
+
+::: {.callout-warning title="La notación del libro y los argumentos de las funciones" icon=false}
+En las funciones de curvas de `tidyactuarial`, cuando `i_type = "effective"`, el argumento `i` es directamente la tasa spot efectiva anual $s_t$ y `t` es el plazo en años. La entrada de `bootstrap_spot_curve()` es distinta: cada fila es un instrumento, y sus fechas de pago y sus flujos van en columnas-lista. Su salida, en cambio, sí devuelve en `t` el plazo de cada nodo y en `i` su tasa spot.
+:::
+
+[^soa-notacion-forward]: Society of Actuaries, *Notation and terminology used for Exam FM*, <https://www.soa.org/globalassets/assets/Files/Edu/2019/exam-fm-notation-terminology2.pdf>.
+
+
+## La curva spot y los factores de descuento
+
+### La tasa spot y el factor de descuento
+
+Hasta ahora, una corriente de pagos $CF_1,\ldots,CF_n$ en las fechas $t_1,\ldots,t_n$ se valoraba con una tasa efectiva anual constante $i$:
+
+$$
+VP=\sum_{r=1}^{n}CF_r\,(1+i)^{-t_r}=\sum_{r=1}^{n}CF_r\,v^{t_r}.
+$$
+
+Esta fórmula le asigna la misma tasa a un pago que vence en un año y a otro que vence en veinte. En el mercado de deuda no ocurre así. Ese mercado es el lugar, hoy electrónico, donde bancos, fondos de pensiones, aseguradoras y el propio Gobierno compran y venden bonos. En Colombia, su parte más importante es la de los TES, los bonos del Gobierno nacional, que se negocian en dos sistemas: el SEN, del Banco de la República, y el MEC, de la Bolsa de Valores de Colombia. Allí, un TES que vence en un año y otro que vence en cinco tienen, en general, rendimientos distintos, y esos rendimientos son los que debemos usar para descontar pagos ciertos de esos plazos.
+
+Para ver de dónde sale una tasa para cada plazo, pensemos en el instrumento más sencillo que existe: un papel que promete pagar $1\,000\,000$ de pesos en una fecha fija, sin ningún pago intermedio. Se llama **bono cupón cero**. Suponga que hoy se puede comprar por $816\,297.88$ un cupón cero que paga $1\,000\,000$ dentro de tres años. Quien lo compra le presta al emisor $816\,297.88$ hoy y recibe $1\,000\,000$ en tres años, de modo que la tasa efectiva anual que gana es
+
+$$
+\left(\frac{1\,000\,000}{816\,297.88}\right)^{1/3}-1=7\,\%.
+$$
+
+Esa es la tasa que el mercado paga hoy por prestar a tres años sin pagos intermedios. Con un cupón cero a cinco años se obtiene la tasa de cinco años, y así para cada plazo. Cada plazo tiene, entonces, su propia tasa.
+
+::: {.callout-note title="Definición. Tasa spot y factor de descuento" icon=false}
+La **tasa spot** (*spot rate*) del plazo $t>0$, $s_t$, es la tasa efectiva anual que el mercado exige hoy por un pago cierto y único en la fecha $t$; es decir, el rendimiento de un bono cupón cero que vence en $t$. El **factor de descuento** del plazo $t$ es
+
+$$
+v(t):=(1+s_t)^{-t},
+$$
+
+el valor hoy de una unidad monetaria pagadera con certeza en $t$. Por convención, $v(0):=1$. La función $t\longmapsto s_t$ es la **curva spot**, y $t\longmapsto v(t)$, la **curva de factores de descuento**.
+:::
+
+El factor de descuento es un precio: el precio hoy de un peso que se recibirá en la fecha $t$. Si $v(3)=0.8163$, un peso pagadero dentro de tres años cuesta hoy $81.63$ centavos. La curva de factores es, así, una lista de precios, la de los pesos de cada fecha futura, y la curva spot es la misma lista escrita como tasas.
+
+::: {.callout-note title="¿Por qué las tasas largas suelen ser más altas?" icon=false}
+Aunque no es una ley, por lo general a mayor plazo, mayor tasa. Una razón es el riesgo de tasa de interés. Si mañana todas las tasas suben un punto porcentual, el precio de un cupón cero a un año que rinde el $6.2\,\%$ pasa de $1/1.062=0.941620$ a $1/1.072=0.932836$, y pierde el $0.93\,\%$ de su valor; el de un cupón cero a cinco años que rinde el $7.4\,\%$ pasa de $1.074^{-5}=0.699808$ a $1.084^{-5}=0.668119$, y pierde el $4.53\,\%$. Quien presta a cinco años y tiene que vender antes de tiempo asume un riesgo casi cinco veces mayor, y es natural que pida a cambio una tasa más alta, una prima por plazo. Pero no siempre gana la prima: cuando el mercado espera que el banco central baje sus tasas, la curva puede ser decreciente, o *invertida*, como ocurrió en Estados Unidos entre 2022 y 2024.
+:::
+
+Con una curva, cada pago se descuenta con su propio factor.
+
+::: {.callout-important title="Resultado. Valor de una corriente con una curva spot" icon=false}
+$$
+\boxed{
+VP=\sum_{r=1}^{n}CF_r\,v(t_r)=\sum_{r=1}^{n}CF_r\,(1+s_{t_r})^{-t_r}.
+}
+$$
+
+Si la curva es plana, $s_t=i$ para todo $t$, entonces $v(t)=v^t$ y se recupera la ecuación de valor de los capítulos anteriores.
+:::
+
+Valorar una corriente con una curva es como pagar una cuenta de mercado con una lista de precios: cada pago es un artículo, $CF_r$ es la cantidad que se lleva y $v(t_r)$ su precio unitario, y el total es la suma de cantidad por precio. Con una tasa única, en cambio, todos los artículos tendrían precios que dependen de un solo número.
+
+Conviene distinguir dos ideas. Usar una tasa única es una hipótesis de valoración; una curva plana es el caso particular de una estructura temporal en el que todas las tasas spot son iguales. Las dos dan el mismo valor, pero la segunda deja claro qué se está suponiendo.
+
+La curva spot y la curva de factores de descuento contienen la misma información. En efecto, como $v(t)=(1+s_t)^{-t}$ con $v(t)>0$, al elevar a la potencia $-1/t$ se obtiene $v(t)^{-1/t}=1+s_t$, y así
+
+$$
+\boxed{
+s_t=v(t)^{-1/t}-1,
+\qquad t>0.
+}
+$$
+
+Para cada plazo hay entonces una correspondencia uno a uno entre la tasa spot y el factor de descuento, $s_t\longleftrightarrow v(t)$. Usaremos esta equivalencia en el *bootstrap*, que se puede plantear indistintamente como la construcción sucesiva de tasas spot o de factores de descuento.
+
+### La curva del día
+
+El lunes, Paola recibe del proveedor de precios la curva spot del día. Para que los cálculos se puedan seguir a mano, usaremos una versión hipotética con cuatro nodos:
+
+$$
+s_1=6.2\%,
+\qquad
+s_2=6.6\%,
+\qquad
+s_3=7.0\%,
+\qquad
+s_5=7.4\%.
+$$
+
+Fíjese en que no hay un nodo en $t=4$; volveremos sobre ese hueco cuando estudiemos la interpolación. Los factores de descuento son
+
+$$
+\begin{aligned}
+v(1)&=(1.062)^{-1}=0.9416, &\qquad v(2)&=(1.066)^{-2}=0.8800,\\
+v(3)&=(1.070)^{-3}=0.8163, &\qquad v(5)&=(1.074)^{-5}=0.6998.
+\end{aligned}
+$$
+
+Así, una unidad monetaria pagadera con certeza dentro de cinco años vale hoy $0.6998$ bajo esta curva, y una obligación de $30\,000\,000$ a cinco años vale hoy $30\,000\,000\,v(5)=20\,994\,225.03$. El cálculo en R lo hace la función `discount_factor_spot()`.
+
+::: {.callout-note title="Función tidyactuarial: `discount_factor_spot()`" icon=false}
+`discount_factor_spot()` calcula el factor de descuento asociado a una tasa spot y a un plazo.
+
+```r
+discount_factor_spot(
+  t,
+  i,
+  i_type = "effective",
+  m = 1L,
+  tidy = FALSE
+)
+```
+
+La función `discount_factor_spot()` funciona mediante los siguientes argumentos:
+
+1. `t` (obligatorio): plazo, en años, con $t\geq0$.
+2. `i` (obligatorio): tasa spot de ese plazo.
+3. `i_type` (opcional): convención de la tasa: `"effective"`, `"nominal_interest"`, `"nominal_discount"` o `"force"`.
+4. `m` (condicional): frecuencia de conversión, cuando la tasa es nominal.
+5. `tidy` (opcional): con `FALSE` devuelve solo los factores; con `TRUE`, una `tibble` con las cantidades intermedias.
+
+**Salida.** Con `tidy = FALSE`, un vector numérico con los factores $v(t)=(1+i_e)^{-t}$, donde $i_e$ es la tasa efectiva anual equivalente a `i`. Con `tidy = TRUE`, una `tibble` con las columnas `t`, `i_input`, `i_type`, `m`, `i_effective` y `discount_factor`.
+
+Los argumentos `t` e `i` admiten vectores de longitud uno o de una longitud común, así que con una sola llamada se obtienen los factores de todos los nodos de una curva. Para $t=0$, el factor es $1$.
+:::
+
+```{r}
+#| label: curva-spot-base
+
+curva_spot <- tibble::tibble(
+  plazo = c(1, 2, 3, 5),                      # años
+  s = c(0.062, 0.066, 0.070, 0.074)           # tasas spot efectivas
+) |>
+  dplyr::mutate(
+    v_manual = (1 + s)^(-plazo),              # (1 + s_t)^(-t)
+    v_paquete = discount_factor_spot(
+      t = plazo,                              # plazos de la curva
+      i = s,                                  # tasa spot de cada plazo
+      i_type = "effective"
+    )
+  )
+```
+
+```{r}
+#| label: tabla-curva-spot-base
+#| echo: false
+#| results: asis
+
+curva_spot |>
+  dplyr::transmute(
+    `Plazo, en años` = as.character(plazo),
+    `Tasa spot` = s,
+    `v(t) a mano` = v_manual,
+    `v(t) con tidyactuarial` = v_paquete
+  ) |>
+  tabla_resultado(
+    titulo = "Factores de descuento de la curva del día",
+    digits = 4,
+    align = c("c", "r", "r", "r")
+  )
+```
+
+El cálculo directo y la función coinciden en los cuatro plazos.
+
+### La función `yield_curve()`
+
+Para trabajar con una curva completa como un solo objeto, `tidyactuarial` tiene la función `yield_curve()`.
+
+::: {.callout-note title="Función tidyactuarial: `yield_curve()`" icon=false}
+`yield_curve()` guarda una curva spot discreta en una `tibble` de una fila, calcula sus factores de descuento y, si se pide, su gráfica.
+
+```r
+yield_curve(
+  .data = NULL,
+  t = NULL,
+  i = NULL,
+  col_t = "t",
+  col_i = "i",
+  i_type = "effective",
+  m = 1L,
+  plot = FALSE,
+  .out = "v",
+  .out_plot = "yield_curve_plot",
+  .keep = c("all", "used", "none"),
+  .na = c("propagate", "error", "drop")
+)
+```
+
+La función `yield_curve()` funciona mediante los siguientes argumentos:
+
+1. `.data` (opcional): `tibble` con una o varias curvas, una por fila, con los plazos y las tasas en columnas-lista.
+2. `t` (obligatorio si `.data = NULL`): vector de plazos, en años.
+3. `i` (obligatorio si `.data = NULL`): vector de tasas spot de esos plazos.
+4. `col_t` y `col_i` (condicionales): nombres de las columnas-lista de `.data` con los plazos y con las tasas.
+5. `i_type` (opcional): convención de las tasas spot.
+6. `m` (condicional): frecuencia de conversión, cuando las tasas son nominales.
+7. `plot` (opcional): con `TRUE`, agrega la gráfica de la curva.
+8. `.out` (opcional): nombre de la columna con los factores de descuento.
+9. `.out_plot` (opcional): nombre de la columna con las gráficas.
+10. `.keep` (opcional): qué columnas de la entrada se conservan.
+11. `.na` (opcional): qué hacer con los valores faltantes.
+
+**Salida.** Una `tibble` con una fila por curva y columnas-lista: `t`, `i`, los factores en `v` (o en el nombre que se dé en `.out`), las tasas efectivas en `i_effective` y, si `plot = TRUE`, un objeto de `ggplot2` en `yield_curve_plot`.
+
+`yield_curve()` no estima una curva a partir de precios ni hace el *bootstrap*; para eso está `bootstrap_spot_curve()`, que veremos más adelante. Recibe una curva ya especificada, valida su estructura y calcula sus factores.
+:::
+
+```{r}
+#| label: yield-curve-del-dia
+
+curva_del_dia <- yield_curve(
+  t = curva_spot$plazo,       # plazos
+  i = curva_spot$s,           # tasas spot efectivas anuales
+  i_type = "effective",
+  plot = TRUE                 # agrega la gráfica
+)
+```
+
+La gráfica es un objeto de `ggplot2`, así que se le pueden cambiar los títulos con `labs()`. Como `yield_curve()` puede guardar varias curvas, una por fila, la gráfica no viene sola: está dentro de una columna-lista, `yield_curve_plot`, que tiene una gráfica por curva. Para sacarla, `dplyr::pull()` extrae esa columna como una lista, y `purrr::pluck(1)` toma su primer elemento, la gráfica de nuestra única curva:
+
+```{r}
+#| label: grafico-yield-curve
+#| fig-cap: "La curva spot del día, con sus cuatro nodos."
+
+curva_del_dia |>
+  dplyr::pull(yield_curve_plot) |>   # saca la columna-lista de gráficas
+  purrr::pluck(1) +                  # toma la gráfica de la única curva
+  ggplot2::labs(                     # y le cambia los títulos
+    title = "Curva spot del día",
+    x = "Plazo, en años",
+    y = "Tasa spot efectiva anual"
+  )
+```
+
+La curva es creciente: $s_1<s_2<s_3<s_5$. Eso no quiere decir que las tasas vayan a subir; quiere decir que hoy el mercado exige más por los plazos largos que por los cortos. Note también que el segmento entre los años 3 y 5 es solo una línea que une dos nodos: la curva observada consta de cuatro puntos, y lo que hay entre ellos es una hipótesis.
+
+::: {.callout-note title="Curva spot y curva de rendimientos" icon=false}
+La expresión *curva de rendimientos* (*yield curve*) es más amplia que *curva spot*: también se usa para curvas construidas con los rendimientos al vencimiento de bonos con cupón o con tasas par. Solo la curva spot da directamente los factores con que se descuenta un pago de cada plazo, así que estas curvas no se deben confundir. El nombre de la función `yield_curve()` sigue el uso amplio, pero lo que recibe es una curva spot.
+:::
+
+### Las obligaciones del fondo de becas
+
+Considere el siguiente ejemplo, a manera ilustrativa, que nos acompañará el resto del capítulo. Una empresa cliente le encargó a la aseguradora un fondo para pagar las becas universitarias de los hijos de sus empleados. Los pagos ya están comprometidos: $12\,000\,000$ dentro de un año, $18\,000\,000$ dentro de dos, $25\,000\,000$ dentro de tres y $40\,000\,000$ dentro de cinco. ¿Cuánto valen hoy esas obligaciones con la curva del día?
+
+Cada pago se descuenta con la tasa de su plazo:
+
+$$
+\begin{aligned}
+VP_L
+&=12\,000\,000(1.062)^{-1}+18\,000\,000(1.066)^{-2}\\
+&\quad+25\,000\,000(1.070)^{-3}+40\,000\,000(1.074)^{-5}\\
+&=11\,299\,435.03+15\,840\,106.45+20\,407\,446.92+27\,992\,300.04\\
+&=75\,539\,288.43.
+\end{aligned}
+$$
+
+Los sumandos están redondeados a centavos; el total sale de sumarlos sin redondear. En R, cada obligación es una fila de una `tibble`, y la tasa spot de su plazo es una columna más:
+
+```{r}
+#| label: obligaciones-becas
+
+becas <- tibble::tibble(
+  tiempo = c(1, 2, 3, 5),                             # años
+  flujo = c(12000000, 18000000, 25000000, 40000000),  # pagos
+  s = c(0.062, 0.066, 0.070, 0.074)                   # spot del plazo
+) |>
+  dplyr::mutate(
+    v = discount_factor_spot(t = tiempo, i = s),      # v(t_r)
+    vp = flujo * v                                    # CF_r v(t_r)
+  )
+
+vp_becas <- sum(becas$vp)
+```
+
+```{r}
+#| label: tabla-obligaciones-becas
+#| echo: false
+#| results: asis
+
+becas |>
+  dplyr::transmute(
+    `Tiempo` = as.character(tiempo),
+    `Pago` = formatear_numero(flujo, 2),
+    `Tasa spot` = s,
+    `v(t)` = v,
+    `Valor presente` = formatear_numero(vp, 2)
+  ) |>
+  tabla_resultado(
+    titulo = "Obligaciones del fondo de becas con la curva del día",
+    digits = 4,
+    align = c("c", "r", "r", "r", "r")
+  )
+```
+
+La función `pv_flow()`, que conocemos desde el capítulo 2, acepta una tasa distinta para cada flujo: si `i` es un vector de la misma longitud que `cf`, descuenta cada pago con su tasa. Con eso hace exactamente la valoración con la curva, y nos sirve de auditoría independiente.
+
+```{r}
+#| label: pv-flow-curva
+
+vp_becas_paquete <- pv_flow(
+  cf = becas$flujo,     # obligaciones
+  i = becas$s,          # una tasa spot por pago
+  t = becas$tiempo      # fechas de pago
+)
+```
+
+```{r}
+#| label: tabla-auditoria-pv-flow-curva
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = "Valor presente de las obligaciones",
+  analitico = vp_becas,
+  paquete = vp_becas_paquete,
+  digits = 2,
+  titulo = "Auditoría del valor presente con la curva spot"
+)
+```
+
+### La curva frente a una tasa plana
+
+¿Qué habría pasado si Paola hubiera valorado las obligaciones con una sola tasa, por ejemplo, la del plazo intermedio, $7\%$? Con una curva plana,
+
+$$
+\begin{aligned}
+VP_L^{\text{plana}}
+&=12\,000\,000(1.07)^{-1}+18\,000\,000(1.07)^{-2}\\
+&\quad+25\,000\,000(1.07)^{-3}+40\,000\,000(1.07)^{-5}
+=75\,863\,744.48,
+\end{aligned}
+$$
+
+y la diferencia con la curva es
+
+$$
+VP_L-VP_L^{\text{plana}}=75\,539\,288.43-75\,863\,744.48=-324\,456.05.
+$$
+
+Con la curva, las obligaciones valen menos. ¿Por qué? Veamos la diferencia pago por pago:
+
+```{r}
+#| label: tabla-curva-plana-por-pago
+#| echo: false
+#| results: asis
+
+becas |>
+  dplyr::transmute(
+    Tiempo = as.character(tiempo),
+    `Tasa spot` = paste0(formatear_numero(100 * s, 1), " %"),
+    `Con la curva` = formatear_numero(vp, 2),
+    `Con el 7 %` = formatear_numero(flujo * 1.07^(-tiempo), 2),
+    `Diferencia` = formatear_numero(vp - flujo * 1.07^(-tiempo), 2)
+  ) |>
+  tabla_resultado(
+    titulo = "Cada pago con la curva y con la tasa plana del 7 %",
+    align = c("c", "c", "r", "r", "r")
+  )
+```
+
+Los pagos de los años 1 y 2 se descuentan con tasas menores que el $7\%$, de modo que con la curva valen más: $84\,481.76$ y $118\,209.34$ pesos más. El del año 3 se descuenta con $s_3=7\%$, exactamente la tasa plana, y vale lo mismo. El del año 5, que es el más grande, se descuenta con $s_5=7.4\%$ y vale $527\,147.14$ pesos menos. Este último efecto domina, y la suma de las cuatro diferencias es $-324\,456.05$. Así pues, que la curva dé menos o más que una tasa plana no es una propiedad de las curvas crecientes: depende de dónde están los pagos y de cómo se compara cada tasa spot con la tasa plana.
+
+Ahora bien, sí existe una tasa única que reproduce el valor de la curva: la tasa $y_L$ que satisface
+
+$$
+75\,539\,288.43=\sum_{r=1}^{4}CF_r\,(1+y_L)^{-t_r},
+$$
+
+es decir, la tasa interna de retorno de la corriente $-VP_L$ en $t=0$ seguida de las obligaciones. Como en el capítulo 2, la calculamos con `irr_flow()`:
+
+```{r}
+#| label: tasa-equivalente-becas
+
+vp_becas_plana <- pv_flow(cf = becas$flujo, i = 0.07, t = becas$tiempo)
+
+tasa_equivalente_becas <- irr_flow(
+  cf = c(-vp_becas, becas$flujo),   # valor hoy y pagos futuros
+  t = c(0, becas$tiempo)
+) |>
+  dplyr::pull(irr)
+```
+
+```{r}
+#| label: tabla-curva-vs-plana
+#| echo: false
+#| results: asis
+
+tibble::tibble(
+  `Valoración` = c(
+    "Curva spot del día",
+    "Tasa plana del 7 %",
+    "Diferencia: curva menos tasa plana"
+  ),
+  `Valor presente` = c(
+    vp_becas,
+    vp_becas_plana,
+    vp_becas - vp_becas_plana
+  )
+) |>
+  tabla_resultado(
+    titulo = "Las obligaciones con la curva y con una tasa plana",
+    digits = 2,
+    align = c("l", "r")
+  )
+```
+
+La tasa equivalente es $y_L=7.1413\%$. Queda entre la menor y la mayor de las tasas spot, $6.2\%$ y $7.4\%$, y más cerca de la segunda, porque el pago de cinco años es el que más pesa en el valor. ¿Resume entonces la curva? No. Resume la curva *para esta corriente*. Una obligación única de $40\,000\,000$ a cinco años tiene como tasa equivalente $s_5=7.4\%$; una única a un año, $s_1=6.2\%$. Cada corriente tiene su propia tasa equivalente, porque esa tasa es un promedio de las tasas spot ponderado por la forma en que la corriente reparte sus pagos. Volveremos sobre esta idea con los bonos, donde la tasa equivalente tiene nombre propio: el rendimiento al vencimiento.
+
+::: {.callout-warning title="Una tasa plana no reproduce una curva" icon=false}
+Una tasa única sirve como aproximación o como medida resumen, pero no contiene la misma información que una curva spot. Dos curvas distintas pueden dar el mismo valor para una corriente y valores distintos para otra que reparta sus pagos de otra manera. Por eso es indispensable conocer la estructura de las tasas de interés.
+:::
+
+
+## Construcción de la curva: el *bootstrap*
+
+Hasta aquí, la curva spot era un dato. Pero la primera pregunta del comité sigue en pie: ¿de dónde sale? En el mercado casi nunca se observan directamente las tasas spot de todos los plazos. Lo que se observa son precios de bonos, y la mayoría paga cupones. Paola decide reconstruir la curva del día a partir de los precios de cuatro títulos.
+
+La clave está en mirar un bono con cupón como un paquete de cupones cero. Un bono a dos años con cupón anual de $60$ y valor nominal $1000$ paga $60$ en el año 1 y $1060$ en el año 2. Es lo mismo que tener dos cupones cero: uno que paga $60$ en el año 1 y otro que paga $1060$ en el año 2. Piense en un combo de comida rápida: si el combo de hamburguesa y gaseosa cuesta $20\,000$ y la gaseosa sola cuesta $5\,000$, la hamburguesa cuesta $15\,000$. Aquí, el combo es el bono a dos años; la gaseosa, el pago del año 1, cuyo precio ya conocemos si tenemos la tasa a un año; y lo que sobra del precio del combo es el precio del pago del año 2, del que sale la tasa a dos años.
+
+El procedimiento se presenta, entonces, de manera secuencial e iterativa. Se empieza por el título más corto, cuyo precio da directamente el primer factor de descuento. Con ese factor se descuentan los primeros flujos del título siguiente, y lo que queda del precio permite despejar el factor del nuevo plazo. Con los dos factores se descuentan los primeros flujos del tercer título, y así sucesivamente. Este procedimiento se conoce como ***bootstrap*** de la curva spot. En el fondo, es una aplicación repetida de la ecuación de valor.
+
+::: {.callout-note title="Terminología" icon=false}
+El *bootstrap* de una curva no tiene nada que ver con el *bootstrap* estadístico, que es un método de remuestreo. Aquí la palabra describe un procedimiento recursivo: cada nodo nuevo de la curva se obtiene con los nodos calculados antes.
+:::
+
+::: {.callout-note title="En Colombia: la curva cero cupón de los TES" icon=false}
+Los TES de tasa fija pagan, por lo general, un cupón anual, de modo que el *bootstrap* con cupones anuales de esta sección es el caso de la curva colombiana. El Banco de la República calcula la curva cero cupón de los TES, en pesos y en UVR, a partir de los precios de las operaciones registradas en los dos sistemas donde se negocian: el SEN, el Sistema Electrónico de Negociación que administra el propio Banco, y el MEC, el Mercado Electrónico Colombiano, el sistema de la Bolsa de Valores de Colombia en el que se negocian y registran títulos de deuda pública y privada. Para obtener una curva suave usa la metodología de Nelson y Siegel (1987), que mencionamos en la perspectiva histórica. De esa curva salen las tasas cero cupón a 1, 5 y 10 años que publica el Banco.[^banrep-tes]
+:::
+
+[^banrep-tes]: Banco de la República, «Títulos de tesorería (TES)», en *Glosario*, <https://www.banrep.gov.co/es/glosario/tes>, consultado en noviembre de 2026.
+
+### Nodo por nodo
+
+Empecemos por el primer nodo. Suponga que se observa el precio $P_1$ de un bono cupón cero con valor nominal $F$ que vence en un año. Su ecuación de valor es $P_1=F\,v(1)$, de donde
+
+$$
+v(1)=\frac{P_1}{F}
+\qquad\text{y}\qquad
+s_1=\frac{F}{P_1}-1.
+$$
+
+Con este primer nodo podemos descontar cualquier pago cierto que ocurra en $t=1$. Considere ahora un bono a dos años, con cupón anual $C$ y redención $F$. Su ecuación de valor es
+
+$$
+P_2=C\,v(1)+(C+F)\,v(2).
+$$
+
+Como $v(1)$ ya se conoce, la única incógnita es $v(2)$. Al restar del precio el valor presente del primer cupón, la gaseosa del combo, queda el valor presente del último flujo,
+
+$$
+P_2-C\,v(1)=(C+F)\,v(2),
+$$
+
+y así
+
+$$
+v(2)=\frac{P_2-C\,v(1)}{C+F},
+\qquad
+s_2=\left(\frac{C+F}{P_2-C\,v(1)}\right)^{1/2}-1.
+$$
+
+La estructura del procedimiento ya se ve: el precio del título nuevo se separa en una parte que se valora con lo que ya se conoce y un último flujo que contiene el nodo nuevo. Pasemos al caso general.
+
+Suponga que ya se conocen los factores de los plazos $t_1<t_2<\cdots<t_{k}$ y que se observa el precio $P_n$ de un título que vence en $n>t_k$, cuyos flujos anteriores al vencimiento caen todos en plazos conocidos. Sea $CF_{n,t}$ el flujo del título en la fecha $t$; el último, $CF_{n,n}$, incluye la redención.
+
+::: {.callout-note title="Definición. Residuo del bootstrap" icon=false}
+El **residuo** del título que vence en $n$ es la parte de su precio que no explican los flujos anteriores al vencimiento:
+
+$$
+Q_n:=P_n-\sum_{t<n}CF_{n,t}\,v(t).
+$$
+:::
+
+En el lenguaje del combo, $Q_n$ es lo que queda del precio después de descontar todo lo que ya tiene precio conocido: es el precio del último pago, el único que todavía no sabemos valorar.
+
+::: {.callout-important title="Resultado. Un paso del bootstrap" icon=false}
+Si $CF_{n,n}>0$, el factor de descuento y la tasa spot del plazo $n$ son
+
+$$
+\boxed{
+v(n)=\frac{Q_n}{CF_{n,n}},
+\qquad
+s_n=\left(\frac{CF_{n,n}}{Q_n}\right)^{1/n}-1,
+}
+$$
+
+y $v(n)>0$ si y solo si $Q_n>0$.
+:::
+
+La demostración es corta.
+
+**Paso 1.** La ecuación de valor del título es $P_n=\sum_{t<n}CF_{n,t}\,v(t)+CF_{n,n}\,v(n)$.
+
+**Paso 2.** Por la definición del residuo, esa ecuación equivale a $Q_n=CF_{n,n}\,v(n)$, y como $CF_{n,n}>0$, se despeja $v(n)=Q_n/CF_{n,n}$.
+
+**Paso 3.** Como $CF_{n,n}>0$, el signo de $v(n)$ es el de $Q_n$. Si $Q_n>0$, la equivalencia $s_n=v(n)^{-1/n}-1$ da la fórmula de la tasa.
+
+Un residuo positivo garantiza un factor de descuento positivo, pero no dice nada sobre el signo de la tasa. Como $s_n=v(n)^{-1/n}-1$ y la función $x\mapsto x^{-1/n}$ es decreciente en $x>0$,
+
+$$
+v(n)<1\iff s_n>0,
+\qquad
+v(n)=1\iff s_n=0,
+\qquad
+v(n)>1\iff -1<s_n<0.
+$$
+
+Un residuo mayor que el último flujo produce, entonces, una tasa spot negativa. No es una curiosidad teórica: en la segunda mitad de la década de 2010, los bonos de gobiernos como los de Alemania y Suiza llegaron a negociarse con rendimientos negativos.
+
+Fíjese en una condición que la fórmula exige sin decirlo: cada título debe agregar **un solo** plazo nuevo. Si el título a cinco años de Paola fuera un bono con cupón, su ecuación de valor tendría dos incógnitas, $v(4)$ y $v(5)$, porque no hay ningún título que venza en el año 4. Una ecuación con dos incógnitas no tiene solución única. Por eso el cuarto título que usa Paola es un cupón cero, y por eso, en la práctica, los huecos de la curva se llenan con interpolación o con un modelo como el de Nelson y Siegel.
+
+::: {.callout-note title="Nota teórica: el modelo de Nelson y Siegel" icon=false}
+En lugar de reconstruir la curva nodo por nodo, Nelson y Siegel propusieron describir toda la curva con una fórmula de cuatro parámetros. Escrita como fuerza de interés, $\delta_t:=\ln(1+s_t)$, la tasa spot del plazo $t>0$ es
+$$
+\delta_t=\beta_0+\beta_1\,\frac{1-e^{-t/\tau}}{t/\tau}+\beta_2\left(\frac{1-e^{-t/\tau}}{t/\tau}-e^{-t/\tau}\right).
+$$
+Cada parámetro tiene un papel. La función $(1-e^{-x})/x$ vale $1$ cuando $x\to0$ y tiende a $0$ cuando $x\to\infty$; la del paréntesis de $\beta_2$ vale $0$ en los dos extremos y es positiva entre ellos. Por eso $\beta_0$ es el **nivel**, la tasa de los plazos muy largos, porque $\delta_t\to\beta_0$ cuando $t\to\infty$; $\beta_1$ es la **pendiente**, porque la tasa de los plazos muy cortos es $\beta_0+\beta_1$, de modo que con $\beta_1<0$ la curva es creciente; $\beta_2$ es la **curvatura**, una joroba en los plazos intermedios; y $\tau>0$ dice en qué plazos está esa joroba.
+
+¿Cómo se usa? Con los precios observados de muchos títulos, se buscan los cuatro parámetros que hacen que los precios calculados con la fórmula queden lo más cerca posible de los observados, por ejemplo minimizando la suma de los errores al cuadrado. A diferencia del *bootstrap*, el modelo no reproduce exactamente cada precio, pero da una curva suave definida en todos los plazos, sin huecos, y con forwards que no saltan. Es la metodología con la que el Banco de la República publica la curva de los TES, y el ejercicio 20 la pone en práctica.
+:::
+
+### Los cuatro títulos de Paola
+
+Los cuatro títulos tienen valor nominal $F=1000$ y se redimen a la par. Los precios tienen seis decimales, para que el procedimiento recupere los nodos sin diferencias que se deban solo al redondeo.
+
+| Título | Vencimiento | Cupón anual | Flujos | Precio |
+|---|:---:|---:|---|---:|
+| Cupón cero a 1 año | 1 | 0 | $1000$ en $t=1$ | 941.619586 |
+| Cupón del 6 % a 2 años | 2 | 60 | $60$, $1060$ | 989.303444 |
+| Cupón del 7 % a 3 años | 3 | 70 | $70$, $70$, $1070$ | 1000.952513 |
+| Cupón cero a 5 años | 5 | 0 | $1000$ en $t=5$ | 699.807501 |
+
+El cupón cero a un año da directamente el primer nodo:
+
+$$
+v(1)=\frac{941.619586}{1000}=0.941620,
+\qquad
+s_1=\frac{1000}{941.619586}-1=6.20\%.
+$$
+
+Para el segundo nodo, el primer cupón del bono a dos años vale $60\,v(1)=56.4972$, así que el residuo es
+
+$$
+Q_2=989.303444-56.4972=932.8063,
+\qquad
+s_2=\left(\frac{1060}{932.8063}\right)^{1/2}-1=6.60\%.
+$$
+
+Para el tercero, los dos primeros cupones del bono a tres años valen $70\,v(1)+70\,v(2)=65.9134+61.6004=127.5138$, y
+
+$$
+Q_3=1000.952513-127.5138=873.4387,
+\qquad
+s_3=\left(\frac{1070}{873.4387}\right)^{1/3}-1=7.00\%.
+$$
+
+Y para el cuarto, el cupón cero a cinco años no tiene flujos intermedios, así que $Q_5=P_5$ y
+
+$$
+s_5=\left(\frac{1000}{699.807501}\right)^{1/5}-1=7.40\%.
+$$
+
+Son, exactamente, las tasas de la curva del día. Así sale la curva que le entregó el proveedor: de precios de títulos, uno por plazo, despejados en orden.
+
+### La función `bootstrap_spot_curve()`
+
+::: {.callout-note title="Función tidyactuarial: `bootstrap_spot_curve()`" icon=false}
+`bootstrap_spot_curve()` reconstruye, en orden, los factores de descuento y las tasas spot efectivas anuales a partir de los precios sucios de unos instrumentos y de sus flujos fechados.
+
+```r
+bootstrap_spot_curve(
+  .data,
+  col_instrument = "instrument",
+  col_price = "price",
+  col_t = "t",
+  col_cf = "cf"
+)
+```
+
+La función `bootstrap_spot_curve()` funciona mediante los siguientes argumentos:
+
+1. `.data` (obligatorio): `tibble` o data frame con una fila por instrumento.
+2. `col_instrument` (opcional): nombre de la columna con el identificador de cada instrumento, que no puede repetirse.
+3. `col_price` (opcional): nombre de la columna con el precio sucio observado.
+4. `col_t` (opcional): nombre de la columna-lista con las fechas de pago de cada instrumento, positivas y en años.
+5. `col_cf` (opcional): nombre de la columna-lista con los flujos de esas fechas, no negativos.
+
+**Salida.** Una `tibble` ordenada por plazo, con una fila por nodo y las columnas `instrument`, `t` (plazo del nodo), `price`, `known_pv` (valor presente de los flujos anteriores, de modo que $Q_n$ es `price - known_pv`), `terminal_cf` (el último flujo), `v` (el factor de descuento), `i` (la tasa spot efectiva anual), `repriced_price` y `repricing_error`.
+
+Para cada instrumento, la función calcula
+
+$$
+v(t_n)=\frac{P_n-\sum_{t<t_n}CF_{n,t}\,v(t)}{CF_{n,t_n}},
+\qquad
+s_{t_n}=v(t_n)^{-1/t_n}-1,
+$$
+
+que es el paso del *bootstrap* que acabamos de demostrar. Procesa los instrumentos por vencimiento creciente, sin importar el orden de las filas; suma los pagos que caen en una misma fecha e ignora los flujos iguales a cero. Rechaza vencimientos repetidos, flujos intermedios en plazos que no tienen todavía un factor, residuos no positivos y últimos flujos no positivos. Es un *bootstrap* exacto: no interpola, no extrapola y no ajusta una curva por mínimos cuadrados.
+
+La columna `repricing_error`, el precio reconstruido menos el observado, se calcula con los mismos factores que la función acaba de obtener, así que no es una prueba independiente. Para auditar usaremos `pv_flow()`.
+:::
+
+Los títulos van en una `tibble` con una fila por título. Como las fechas y los flujos de cada título son vectores de longitudes distintas, uno para el cupón cero a un año y tres para el bono a tres años, van en columnas-lista: columnas en las que cada celda guarda un vector entero. En la fila del bono a tres años, la celda de `tiempos` guarda $1,2,3$ y la de `flujos`, $70,70,1070$. Los argumentos `col_*` nos dejan usar nombres en español:
+
+```{r}
+#| label: titulos-bootstrap
+
+titulos <- tibble::tibble(
+  titulo = c(
+    "Cupón cero a 1 año", "Cupón del 6 % a 2 años",
+    "Cupón del 7 % a 3 años", "Cupón cero a 5 años"
+  ),
+  precio = c(941.619586, 989.303444, 1000.952513, 699.807501),
+  # columnas-lista: cada celda guarda un vector completo, el de las
+  # fechas o el de los pagos de un título, con la longitud que necesite
+  tiempos = list(1, c(1, 2), c(1, 2, 3), 5),          # fechas de pago
+  flujos = list(1000, c(60, 1060), c(70, 70, 1070), 1000)  # pago por fecha
+)
+
+curva_bootstrap <- titulos |>
+  bootstrap_spot_curve(
+    col_instrument = "titulo",   # identificador de cada título
+    col_price = "precio",        # precio sucio observado
+    col_t = "tiempos",           # columna-lista con las fechas
+    col_cf = "flujos"            # columna-lista con los flujos
+  )
+```
+
+```{r}
+#| label: tabla-curva-bootstrap
+#| echo: false
+#| results: asis
+
+curva_bootstrap |>
+  dplyr::transmute(
+    `Plazo` = as.character(t),
+    `Precio` = price,
+    `VP de los flujos previos` = known_pv,
+    `Residuo` = price - known_pv,
+    `v(t)` = v,
+    `Tasa spot` = i
+  ) |>
+  tabla_resultado(
+    titulo = "Curva reconstruida con bootstrap_spot_curve()",
+    digits = 4,
+    align = c("c", "r", "r", "r", "r", "r")
+  )
+```
+
+Aunque la entrada tenga nombres en español, la salida conserva los nombres de columna del paquete: el identificador sale en `instrument`. La comparación con la curva del día:
+
+```{r}
+#| label: tabla-auditoria-bootstrap-curva
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c(
+    "Tasa spot a 1 año", "Tasa spot a 2 años",
+    "Tasa spot a 3 años", "Tasa spot a 5 años"
+  ),
+  analitico = curva_spot$s,
+  paquete = curva_bootstrap$i,
+  digits = 6,
+  titulo = "Curva del día frente a la curva reconstruida"
+)
+```
+
+¿Y si el título a cinco años fuera un bono con cupón? Probemos con un bono con cupón del $7.4\%$:
+
+```{r}
+#| label: bootstrap-sin-nodo-cuatro
+#| error: true
+
+titulos |>
+  dplyr::mutate(
+    tiempos = replace(tiempos, 4, list(1:5)),         # cupón anual
+    flujos = replace(flujos, 4, list(c(74, 74, 74, 74, 1074)))
+  ) |>
+  bootstrap_spot_curve(
+    col_instrument = "titulo", col_price = "precio",
+    col_t = "tiempos", col_cf = "flujos"
+  )
+```
+
+La función se niega, y con razón: el cupón del año 4 no tiene un factor de descuento conocido, y la función no interpola por su cuenta.
+
+### Auditoría: volver a los precios
+
+Una curva obtenida por *bootstrap* tiene que reproducir los precios de los títulos con que se construyó. Eso da una auditoría natural: descontar los flujos originales con la curva reconstruida y comparar con los precios observados. Para que sea independiente, en lugar de usar la columna `repriced_price` usamos `pv_flow()`, con la tasa spot de cada fecha de pago. Como cada título tiene su propio vector de fechas y de pagos, `purrr::map2_dbl()` recorre las dos columnas-lista a la vez, título por título, y devuelve un número por título. Dentro, `match(tiempo, curva_bootstrap$t)` busca cada fecha de pago entre los plazos de la curva: para el bono a tres años, las fechas $1,2,3$ están en las filas $1,2,3$ de la curva, y de ahí salen sus tres tasas spot:
+
+```{r}
+#| label: auditoria-bootstrap
+
+auditoria_bootstrap <- titulos |>
+  dplyr::mutate(
+    precio_reconstruido = purrr::map2_dbl(
+      tiempos, flujos,                  # recorre los títulos uno por uno
+      \(tiempo, flujo) pv_flow(          # y valora cada uno con la curva
+        cf = flujo,                     # pagos del título
+        # match() dice en qué fila de la curva está cada fecha de pago,
+        # y con esa fila se toma la tasa spot de ese plazo
+        i = curva_bootstrap$i[match(tiempo, curva_bootstrap$t)],
+        t = tiempo                      # fechas de pago del título
+      )
+    ),
+    diferencia = abs(precio - precio_reconstruido)
+  )
+```
+
+```{r}
+#| label: tabla-auditoria-bootstrap
+#| echo: false
+#| results: asis
+
+auditoria_bootstrap |>
+  dplyr::transmute(
+    `Título` = titulo,
+    `Precio observado` = precio,
+    `Precio reconstruido` = precio_reconstruido,
+    `Diferencia absoluta` = diferencia
+  ) |>
+  tabla_resultado(
+    titulo = "Auditoría del bootstrap: los precios se reproducen",
+    digits = 6,
+    align = c("l", "r", "r", "r")
+  )
+```
+
+Los cuatro precios se reproducen. Los factores reconstruidos satisfacen a la vez las cuatro ecuaciones de valor, y ahora sirven para valorar cualquier otra corriente cierta cuyos pagos caigan en esos plazos: otros bonos, las obligaciones del fondo de becas o las de un contrato de seguros.
+
+::: {.callout-warning title="Supuestos del ejemplo" icon=false}
+El procedimiento de esta sección supone pagos anuales, plazos enteros, un título por cada plazo nuevo y títulos sin riesgo de crédito. En una construcción de mercado hay que considerar además la frecuencia de los cupones, la diferencia entre precio limpio y sucio, el cupón corrido, las convenciones de conteo de días, la liquidez de cada título y, si los hay, los huecos entre plazos. El principio sigue siendo el mismo: los precios observados determinan factores de descuento mediante ecuaciones de valor coherentes entre sí.
+:::
+
+
+## Tasas forward implícitas
+
+Vamos ahora con la segunda pregunta del comité: si la curva de hoy fija una tasa para cada plazo, ¿qué dice sobre los años futuros? Suponga que la aseguradora sabe que dentro de tres años recibirá un dinero que no necesitará sino dentro de cinco. ¿Puede fijar desde hoy la tasa a la que lo invertirá entre el año 3 y el 5? Puede, y sin firmar ningún contrato a futuro ni usar derivados financieros: le basta comprar y vender bonos cupón cero de hoy. La tasa que así se fija es la tasa forward.
+
+### No arbitraje entre plazos
+
+Antes de la fórmula, la idea que la sostiene. Un **arbitraje** es una operación con la que se gana dinero sin poner dinero propio y sin correr ningún riesgo. Un ejemplo de la vida diaria: si un almacén vende la libra de café a $20\,000$ y otro, en la misma cuadra, la compra a $22\,000$, cualquiera puede comprar en el primero y vender en el segundo, y ganar $2\,000$ por libra sin arriesgar nada. Si muchos lo hacen, el primer almacén sube su precio y el segundo baja el suyo, hasta que la diferencia desaparece. Suponer que **no hay arbitraje** es suponer que esas diferencias no duran: dos maneras de obtener exactamente el mismo resultado tienen que costar lo mismo. En los mercados de deuda, donde operan bancos y fondos con sistemas que detectan estas diferencias en segundos, es un supuesto razonable.
+
+Apliquémoslo a las tasas. Sea $0<t<u$. Una unidad monetaria se puede llevar de $0$ a $u$ de dos maneras. La primera es invertirla directamente a $u$ años, a la tasa spot $s_u$; al final se tiene $(1+s_u)^u$. La segunda es invertirla a $t$ años, a la tasa $s_t$, y comprometerse desde hoy a reinvertir lo acumulado, $(1+s_t)^t$, entre $t$ y $u$ a una tasa anual $f$ pactada hoy; al final se tiene $(1+s_t)^t(1+f)^{u-t}$. Si las dos estrategias no dieran lo mismo, se podría tomar prestado con la más barata e invertir en la más cara y ganar sin riesgo y sin poner dinero. Es el café de los dos almacenes, con plazos en lugar de libras. Por el principio de no arbitraje (*no arbitrage*), las dos acumulaciones tienen que coincidir.
+
+::: {.callout-note title="Definición. Tasa forward y factor de descuento forward" icon=false}
+Para $0\leq t<u$, la **tasa forward** (*forward rate*) implícita hoy para el intervalo $[t,u]$ es la tasa efectiva anual $f_{t,u}$ que satisface
+
+$$
+(1+s_t)^t\,(1+f_{t,u})^{u-t}=(1+s_u)^u,
+$$
+
+y el **factor de descuento forward** del intervalo es
+
+$$
+v(t,u):=\frac{v(u)}{v(t)}.
+$$
+:::
+
+Al dividir por $(1+s_t)^t$ y elevar a la potencia $1/(u-t)$ se despeja la tasa. Y como $(1+s_t)^t=1/v(t)$, la misma relación se escribe con factores de descuento.
+
+::: {.callout-important title="Resultado. Tasa forward a partir de la curva" icon=false}
+$$
+\boxed{
+f_{t,u}
+=\left[\frac{(1+s_u)^u}{(1+s_t)^t}\right]^{1/(u-t)}-1
+=\left[\frac{v(t)}{v(u)}\right]^{1/(u-t)}-1,
+}
+$$
+
+y el factor forward es $v(t,u)=(1+f_{t,u})^{-(u-t)}$. En particular, $v(u)=v(t)\,v(t,u)$: descontar de $u$ a $0$ es lo mismo que descontar de $u$ a $t$ con la forward y de $t$ a $0$ con la spot.
+:::
+
+La potencia $1/(u-t)$ aparece porque $f_{t,u}$ se expresa como tasa efectiva **anual**, mientras que el intervalo tiene $u-t$ años. Note también que $f_{0,u}=s_u$: el primer intervalo de la curva arranca hoy, y su forward es la spot.
+
+::: {.callout-warning title="Spot y forward miden intervalos distintos" icon=false}
+La tasa $s_u$ corresponde al intervalo $[0,u]$; la tasa $f_{t,u}$, al intervalo futuro $[t,u]$. Una tasa forward no se aplica desde hoy, y el factor $v(t,u)$ no es el precio que tendrá en $t$ un pago en $u$: es el que la curva de hoy implica para ese intervalo, y por eso se calcula con información de hoy.
+:::
+
+### Plazos que no son años enteros
+
+¿Qué pasa si los plazos son fracciones de año? En la teoría, nada cambia. Las definiciones de este capítulo nunca pidieron plazos enteros: $s_t$, $v(t)$ y $f_{t,u}$ están definidos para cualesquiera $0\leq t<u$, y la forward sigue siendo una tasa efectiva *anual* que se aplica durante $u-t$ años. Por ejemplo, si la tasa spot a dos años y medio fuera $s_{2.5}=6.8\%$, la forward del semestre que va del año $2.5$ al año $3$ sería
+
+$$
+f_{2.5,3}=\left[\frac{(1.070)^3}{(1.068)^{2.5}}\right]^{1/0.5}-1=8.0056\%,
+$$
+
+y un peso invertido en ese semestre crecería a $(1.080056)^{0.5}=1.039258$.
+
+En la práctica hay tres cuidados. El primero es convertir fechas en años. Un pago que vence el 15 de septiembre de 2027, visto desde el 6 de noviembre de 2026, está a 313 días, y la **convención de conteo de días** de cada título, que fijan sus condiciones de emisión, dice cómo convertir esos días en una fracción de año: con días reales sobre 365, por ejemplo, son $313/365=0.8575$ años. El segundo es la convención de las tasas: en los plazos cortos, las tasas del mercado monetario suelen cotizarse como nominales o simples, y hay que convertirlas en efectivas anuales, como en el capítulo 1, antes de mezclarlas con las demás. El tercero es que casi nunca hay un título que venza en cada fecha de pago, de modo que la tasa de un plazo fraccionario se obtiene interpolando entre nodos o con un modelo como el de Nelson y Siegel. Las funciones de `tidyactuarial` aceptan plazos fraccionarios, y lo comprobaremos con este mismo ejemplo cuando estudiemos la interpolación.
+
+### La cartera que fija la tasa
+
+El argumento de no arbitraje se puede hacer explícito con una cartera de bonos cupón cero. Para armarla hace falta una operación que todavía no hemos usado.
+
+::: {.callout-note title="Definición. Venta en corto" icon=false}
+**Vender en corto** un título es venderlo sin tenerlo: se toma prestado de alguien que lo tiene, se vende hoy, y al vencimiento se le entrega al prestamista lo que el título paga.
+:::
+
+Para un cupón cero, vender en corto es lo mismo que pedir prestado. Si Paola vende en corto un cupón cero que paga $1\,000\,000$ dentro de cinco años, hoy recibe su precio, $1\,000\,000\,v(5)=699\,807.50$, y dentro de cinco años tiene que pagar $1\,000\,000$: es un préstamo a cinco años a la tasa spot $s_5=7.4\%$. En Colombia, los títulos se toman prestados con operaciones como las transferencias temporales de valores, que se registran en el SEN.
+
+Defina ahora
+
+$$
+K^\ast:=\frac{v(t)}{v(u)}=(1+f_{t,u})^{u-t}.
+$$
+
+**Paso 1.** Hay una cartera que no cuesta nada hoy. Se compra un cupón cero que paga $1$ en $t$, al precio $v(t)$, y se venden en corto $K^\ast$ cupones cero que pagan $1$ en $u$, que se cobran a $K^\ast v(u)=v(t)$. El costo neto en $t=0$ es $-v(t)+K^\ast v(u)=0$.
+
+**Paso 2.** La cartera recibe $1$ en $t$ y paga $K^\ast$ en $u$, sin desembolso inicial. Sus flujos son:
+
+| Fecha | Flujo |
+|:---:|---:|
+| $0$ | $0$ |
+| $t$ | $+1$ |
+| $u$ | $-K^\ast$ |
+
+Es un préstamo forward desde el punto de vista del prestatario. Con las posiciones contrarias se tiene una inversión forward, que es lo que necesitaba la aseguradora.
+
+**Paso 3.** Un contrato con $\widetilde K\neq K^\ast$ deja una ganancia sin riesgo. Suponga que alguien ofrece hoy, para el mismo intervalo, un contrato en el que se entrega $1$ en $t$ y se recibe $\widetilde K$ en $u$. Si $\widetilde K>K^\ast$, se toma el contrato y se arma a la vez la cartera del paso 1: los flujos se cancelan en $t$, y en $u$ queda $\widetilde K-K^\ast>0$, sin haber puesto dinero. Si $\widetilde K<K^\ast$, se toman las posiciones contrarias y en $u$ queda $K^\ast-\widetilde K>0$.
+
+**Paso 4.** Sin oportunidades de arbitraje, entonces, $\widetilde K=K^\ast$, que es la relación de la definición.
+
+### Ejemplo: la forward entre los años 3 y 5
+
+Con la curva del día, $s_3=7.0\%$ y $s_5=7.4\%$, la forward del intervalo $[3,5]$ satisface $(1.070)^3(1+f_{3,5})^2=(1.074)^5$, y así
+
+$$
+f_{3,5}=\left[\frac{(1.074)^5}{(1.070)^3}\right]^{1/2}-1=8.0028\%.
+$$
+
+Paola se lo explica al comité así: con los bonos cupón cero de hoy, la aseguradora puede fijar desde ya una tasa del $8.0028\%$ efectivo anual para invertir entre el año 3 y el 5. Acumular tres años al $7\%$ y luego dos al $8.0028\%$ da lo mismo que acumular cinco años al $7.4\%$. Observe que la forward es mayor que las dos tasas spot que la definen; en seguida veremos que eso no es casualidad.
+
+Veamos la cartera con pesos. La aseguradora sabe que dentro de tres años recibirá $10\,000\,000$ que no necesitará hasta el año 5. Hoy hace dos operaciones. Vende en corto cupones cero a tres años con valor nominal $10\,000\,000$, y recibe $10\,000\,000\,v(3)=8\,162\,978.77$. Con ese dinero compra cupones cero a cinco años; como cada peso del año 5 cuesta $v(5)=0.699808$, le alcanza para un valor nominal de $8\,162\,978.77/0.699808=11\,664\,605.99$. Los flujos quedan así:
+
+| Fecha | Venta en corto a 3 años | Compra a 5 años | Total |
+|:---:|---:|---:|---:|
+| Hoy | $+8\,162\,978.77$ | $-8\,162\,978.77$ | $0$ |
+| Año 3 | $-10\,000\,000$ | | $-10\,000\,000$ |
+| Año 5 | | $+11\,664\,605.99$ | $+11\,664\,605.99$ |
+
+Hoy no pone ni recibe nada. En el año 3 entrega los $10\,000\,000$ que recibirá, y en el año 5 cobra $11\,664\,605.99$. Invirtió $10$ millones durante dos años a una tasa que fijó hoy: $(1.16646060)^{1/2}-1=8.0028\%$, la forward.
+
+Y si alguien ofreciera otra tasa, aparece el arbitraje. Suponga que un banco le ofrece a la aseguradora un préstamo forward: le entrega $10\,000\,000$ en el año 3 y ella le devuelve, en el año 5, lo que dé una tasa del $7.5\%$, es decir, $10\,000\,000\,(1.075)^2=11\,556\,250$. Como $7.5\%<8.0028\%$, el préstamo está barato. La aseguradora lo acepta y arma a la vez la cartera anterior: en el año 3 recibe los $10$ millones del banco y los entrega por la venta en corto, y en el año 5 cobra $11\,664\,605.99$ y le paga al banco $11\,556\,250$. Le quedan $108\,355.99$ pesos sin haber puesto un peso ni haber corrido ningún riesgo. Es el café de los dos almacenes, y por eso un banco no puede ofrecer de manera sostenida otra tasa que la forward.
+
+### La función `forward_rate()`
+
+::: {.callout-note title="Función tidyactuarial: `forward_rate()`" icon=false}
+`forward_rate()` calcula la tasa forward efectiva anual implícita entre dos plazos de una curva spot discreta.
+
+```r
+forward_rate(
+  .data = NULL,
+  t = NULL,
+  i = NULL,
+  t_start = NULL,
+  t_end = NULL,
+  col_t = "t",
+  col_i = "i",
+  col_t_start = "t_start",
+  col_t_end = "t_end",
+  i_type = "effective",
+  m = 1L,
+  method = c("exact", "linear"),
+  plot = FALSE,
+  .out = "f",
+  .out_plot = "forward_rate_plot",
+  .keep = c("all", "used", "none"),
+  .na = c("propagate", "error", "drop")
+)
+```
+
+La función `forward_rate()` funciona mediante los siguientes argumentos:
+
+1. `.data` (opcional): `tibble` con una o varias curvas, una por fila.
+2. `t` e `i` (obligatorios si `.data = NULL`): plazos de los nodos, en años, y sus tasas spot.
+3. `t_start` y `t_end` (obligatorios si `.data = NULL`): inicio y final del intervalo forward.
+4. `col_t` y `col_i` (condicionales): columnas-lista de `.data` con los plazos y las tasas.
+5. `col_t_start` y `col_t_end` (condicionales): columnas numéricas de `.data` con el inicio y el final del intervalo.
+6. `i_type` (opcional): convención de las tasas spot.
+7. `m` (condicional): frecuencia de conversión, cuando las tasas son nominales.
+8. `method` (opcional): `"exact"` exige que `t_start` y `t_end` sean nodos de la curva; `"linear"` interpola linealmente las tasas spot entre nodos vecinos, sin extrapolar fuera del rango de la curva.
+9. `plot` (opcional): con `TRUE`, agrega una gráfica del intervalo sobre la curva.
+10. `.out` y `.out_plot` (opcionales): nombres de las columnas con la tasa forward y con la gráfica.
+11. `.keep` y `.na` (opcionales): columnas que se conservan y tratamiento de los faltantes.
+
+**Salida.** Una `tibble` con las columnas de entrada, la tasa forward efectiva anual en `f` y las tasas spot usadas en los extremos, `i_start` e `i_end`.
+
+La función convierte primero las tasas spot a efectivas anuales y después aplica la relación de no arbitraje de la definición.
+:::
+
+```{r}
+#| label: forward-3-5
+
+forward_3_5 <- forward_rate(
+  t = curva_spot$plazo,    # nodos de la curva
+  i = curva_spot$s,        # tasas spot efectivas anuales
+  t_start = 3,             # inicio del intervalo
+  t_end = 5,               # final del intervalo
+  method = "exact"         # los dos extremos son nodos
+) |>
+  dplyr::pull(f)
+
+forward_3_5_manual <- ((1.074)^5 / (1.070)^3)^(1 / 2) - 1
+```
+
+```{r}
+#| label: tabla-auditoria-forward-3-5
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c(
+    "Forward del intervalo [3, 5]",
+    "Acumulación de 0 a 5: directa frente a dos tramos"
+  ),
+  analitico = c(forward_3_5_manual, (1.074)^5),
+  paquete = c(forward_3_5, (1.070)^3 * (1 + forward_3_5)^2),
+  digits = 6,
+  titulo = "Auditoría de la tasa forward"
+)
+```
+
+La primera fila compara la fórmula con la función; la segunda comprueba la condición de no arbitraje con la forward calculada por la función.
+
+### La spot como promedio de las forwards
+
+Encadenemos la relación de no arbitraje a lo largo de intervalos de un año. Para $k=1,\ldots,n$, la forward del año $k$ es $f_{k-1,k}$, y por el resultado anterior,
+
+$$
+1+f_{k-1,k}=\frac{v(k-1)}{v(k)}.
+$$
+
+Al multiplicar estas $n$ igualdades, el producto del lado derecho es telescópico: queda $v(0)/v(n)=1/v(n)=(1+s_n)^n$.
+
+::: {.callout-important title="Resultado. La spot es un promedio geométrico de las forwards" icon=false}
+$$
+\boxed{
+(1+s_n)^n=\prod_{k=1}^{n}\left(1+f_{k-1,k}\right),
+\qquad
+1+s_n=\left[\prod_{k=1}^{n}\left(1+f_{k-1,k}\right)\right]^{1/n}.
+}
+$$
+
+Además, si $0<t<u$ y $s_t<s_u$, entonces $f_{t,u}>s_u$; si $s_t>s_u$, entonces $f_{t,u}<s_u$.
+:::
+
+La segunda parte se demuestra así.
+
+**Paso 1.** $\ln(1+s_u)$ es un promedio ponderado de $\ln(1+s_t)$ y $\ln(1+f_{t,u})$, con pesos positivos $t/u$ y $(u-t)/u$. De la definición, $(1+s_u)^u=(1+s_t)^t(1+f_{t,u})^{u-t}$. Al tomar logaritmos y dividir por $u$,
+
+$$
+\ln(1+s_u)=\frac{t}{u}\ln(1+s_t)+\frac{u-t}{u}\ln(1+f_{t,u}).
+$$
+
+**Paso 2.** Si $s_t<s_u$, entonces $f_{t,u}>s_u$. Un promedio ponderado está entre los dos valores que promedia. Si $s_t<s_u$, entonces $\ln(1+s_t)<\ln(1+s_u)$, y para que el promedio dé $\ln(1+s_u)$ el otro término tiene que ser mayor: $\ln(1+f_{t,u})>\ln(1+s_u)$, es decir, $f_{t,u}>s_u$. El caso $s_t>s_u$ es simétrico.
+
+Comprobémoslo con la curva del día. Las forwards de los tres primeros años, que calcularemos en seguida con `forward_curve()`, son $6.2\%$, $7.0015\%$ y $7.8045\%$, y en efecto $(1.062)(1.070015)(1.078045)=1.225043=(1.070)^3$: invertir tres años a las tres forwards, una tras otra, es lo mismo que invertir tres años a la spot $s_3$.
+
+Así pues, en una curva creciente las forwards quedan por encima de la curva spot, y en una decreciente, por debajo. La spot a $n$ años es un promedio de las forwards de los años $1$ a $n$, y para que el promedio suba, la tasa que se agrega tiene que estar por encima del promedio. Es la misma razón por la que un estudiante solo sube su promedio si la nota nueva es mayor que el promedio que traía.
+
+### La función `forward_curve()`
+
+`forward_rate()` calcula un intervalo a la vez. Para obtener todas las forwards entre nodos consecutivos de una curva está `forward_curve()`.
+
+::: {.callout-note title="Función tidyactuarial: `forward_curve()`" icon=false}
+`forward_curve()` calcula las tasas forward efectivas anuales de todos los intervalos entre nodos consecutivos de una curva spot.
+
+```r
+forward_curve(
+  .data = NULL,
+  t = NULL,
+  i = NULL,
+  col_t = "t",
+  col_i = "i",
+  col_curve = NULL,
+  i_type = "effective",
+  m = 1L,
+  include_origin = TRUE
+)
+```
+
+La función `forward_curve()` funciona mediante los siguientes argumentos:
+
+1. `.data` (opcional): data frame con plazos y tasas spot, en columnas numéricas (un nodo por fila) o en columnas-lista (una curva por fila, como la salida de `yield_curve()`).
+2. `t` e `i` (obligatorios si `.data = NULL`): plazos de los nodos, en años, y sus tasas spot.
+3. `col_t` y `col_i` (condicionales): columnas de `.data` con los plazos y las tasas.
+4. `col_curve` (condicional): columna con el identificador de la curva, necesaria cuando varias curvas se guardan como filas de nodos.
+5. `i_type` (opcional): convención de las tasas spot.
+6. `m` (condicional): frecuencia de conversión, cuando las tasas son nominales.
+7. `include_origin` (opcional): con `TRUE`, el valor por defecto, incluye el intervalo que va de $0$ al primer nodo.
+
+**Salida.** Una `tibble` con una fila por intervalo y las columnas `curve`, `t_start`, `t_end`, `duration` (longitud del intervalo, en años), `v_start`, `v_end` (los factores $v(t)$ en los extremos) y `f` (la tasa forward efectiva anual).
+
+Para nodos ordenados $0=t_0<t_1<\cdots<t_n$, la función calcula $f_{t_{k-1},t_k}=\left[v(t_{k-1})/v(t_k)\right]^{1/(t_k-t_{k-1})}-1$. Admite intervalos de longitud desigual, pero no interpola, no extrapola ni ajusta curvas.
+:::
+
+Para la curva del día, los intervalos entre nodos son $[0,1]$, $[1,2]$, $[2,3]$ y $[3,5]$. Como $v(0)=1$, la forward del primero es $s_1$.
+
+```{r}
+#| label: forward-curve-del-dia
+
+forwards_del_dia <- forward_curve(
+  t = curva_spot$plazo,      # nodos de la curva
+  i = curva_spot$s,          # tasas spot efectivas anuales
+  include_origin = TRUE      # incluye el intervalo [0, 1]
+)
+
+forwards_manual <- curva_spot |>
+  dplyr::mutate(
+    v_anterior = dplyr::lag(v_manual, default = 1),   # v(t_{k-1})
+    plazo_anterior = dplyr::lag(plazo, default = 0),
+    f = (v_anterior / v_manual)^(1 / (plazo - plazo_anterior)) - 1
+  )
+```
+
+```{r}
+#| label: tabla-forward-curve
+#| echo: false
+#| results: asis
+
+forwards_del_dia |>
+  dplyr::transmute(
+    Intervalo = paste0("[", t_start, ", ", t_end, "]"),
+    `Longitud, en años` = as.character(duration),
+    `Tasa forward, en %` = 100 * f
+  ) |>
+  tabla_resultado(
+    titulo = "Tasas forward entre los nodos de la curva del día",
+    digits = 4,
+    align = c("c", "c", "r")
+  )
+```
+
+```{r}
+#| label: tabla-auditoria-forward-curve
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = paste0(
+    "Forward [", forwards_manual$plazo_anterior, ", ",
+    forwards_manual$plazo, "]"
+  ),
+  analitico = forwards_manual$f,
+  paquete = forwards_del_dia$f,
+  digits = 6,
+  titulo = "Auditoría de forward_curve()"
+)
+```
+
+La forward del intervalo $[3,5]$ coincide con la que calculamos con `forward_rate()`. Salvo en el primer intervalo, donde la forward es la misma $s_1$, las forwards quedan por encima de la curva spot, como dice el resultado anterior. La gráfica lo muestra con claridad: cada forward es un segmento horizontal sobre su intervalo, y la curva spot va por debajo.
+
+```{r}
+#| label: grafico-spot-forward
+#| fig-cap: >-
+#|   Curva spot del día y tasas forward entre nodos consecutivos. Cada
+#|   forward vale para todo su intervalo.
+
+ggplot2::ggplot() +
+  ggplot2::geom_segment(
+    data = forwards_del_dia,
+    ggplot2::aes(
+      x = t_start, xend = t_end, y = f, yend = f,
+      colour = "Tasa forward del intervalo"
+    ),
+    linewidth = 1.3
+  ) +
+  ggplot2::geom_line(
+    data = curva_spot,
+    ggplot2::aes(x = plazo, y = s, colour = "Tasa spot"),
+    linewidth = 1.1
+  ) +
+  ggplot2::geom_point(
+    data = curva_spot,
+    ggplot2::aes(x = plazo, y = s, colour = "Tasa spot"),
+    size = 2.5,
+    show.legend = FALSE
+  ) +
+  escala_color_libro(
+    values = colores_libro[c("azul", "oro")],
+    breaks = c("Tasa spot", "Tasa forward del intervalo")
+  ) +
+  ggplot2::scale_y_continuous(
+    labels = scales::label_percent(accuracy = 0.1)
+  ) +
+  ggplot2::labs(
+    x = "Plazo, en años",
+    y = "Tasa efectiva anual",
+    colour = NULL,
+    title = "En una curva creciente, las forwards van por encima"
+  ) +
+  ggplot2::theme_minimal() +
+  ggplot2::theme(legend.position = "bottom")
+```
+
+::: {.callout-note title="Tasas forward en el examen FM" icon=false}
+En los enunciados del examen FM, una tasa como $f_{2,5}$ se describe como «la tasa forward a 3 años diferida 2 años» (*3-year forward rate, deferred 2 years*), y $f_{k-1,k}$ como «la tasa forward a un año diferida $k-1$ años». En la mayoría de los problemas se pide pasar de spots a forwards o al revés, y las dos herramientas son la relación de no arbitraje y el producto telescópico de las forwards anuales.
+:::
+
+### Interpolación entre nodos
+
+La curva del día no tiene un nodo en $t=4$. Si se necesita, por ejemplo, la forward del intervalo $[2,4]$, hay que suponer algo sobre $s_4$. La hipótesis más sencilla es la interpolación lineal de las tasas spot entre los nodos vecinos:
+
+$$
+s_4=s_3+\frac{4-3}{5-3}\,(s_5-s_3)=0.070+\frac12\,(0.074-0.070)=0.072.
+$$
+
+Con ella,
+
+$$
+f_{2,4}=\left[\frac{(1.072)^4}{(1.066)^2}\right]^{1/2}-1=7.8034\%.
+$$
+
+```{r}
+#| label: forward-2-4-interpolada
+
+forward_2_4 <- forward_rate(
+  t = curva_spot$plazo,
+  i = curva_spot$s,
+  t_start = 2,
+  t_end = 4,              # 4 no es un nodo de la curva
+  method = "linear"       # interpola la spot que falta
+)
+
+s4_interpolada <- forward_2_4$i_end
+```
+
+La función devuelve en `i_end` la spot interpolada, $0.072$, y en `f` la forward, $7.8034\%$.
+
+La misma función resuelve el semestre de la sección sobre plazos fraccionarios: interpola $s_{2.5}$ entre $s_2$ y $s_3$ y calcula la forward.
+
+```{r}
+#| label: forward-fraccionaria
+
+forward_semestre <- forward_rate(
+  t = curva_spot$plazo,
+  i = curva_spot$s,
+  t_start = 2.5,                 # plazo fraccionario: no es un nodo
+  t_end = 3,
+  method = "linear"              # interpola s_2.5 entre s_2 y s_3
+)
+```
+
+La función devuelve en `i_start` la spot interpolada, `r formatear_numero(forward_semestre$i_start, 4)`, y en `f` la forward, `r formatear_numero(100 * forward_semestre$f, 4)` %, las mismas del cálculo a mano.
+
+::: {.callout-warning title="Interpolar es suponer" icon=false}
+La tasa $s_4=7.2\%$ no se observó ni salió de un título del mercado: salió de una hipótesis, y otra regla de interpolación daría otro valor. Un nodo interpolado debe distinguirse siempre de uno observado. Además, `forward_rate(method = "linear")` interpola solo dentro del rango de la curva y no extrapola; `forward_curve()` y `par_rate()` no interpolan nunca.
+:::
+
+### La forward instantánea
+
+Si la curva de factores de descuento $v(t)$ es positiva y derivable, se puede hacer el intervalo forward cada vez más corto. Con la forward de un intervalo expresada como fuerza de interés, $\ln\left[v(t)/v(t+h)\right]/h$, y $h\to0$ se obtiene la **tasa forward instantánea**
+
+$$
+\boxed{
+f(t):=-\frac{d}{dt}\ln v(t),
+\qquad
+v(t)=\exp\left(-\int_0^t f(r)\,dr\right).
+}
+$$
+
+La segunda igualdad sale de integrar la primera entre $0$ y $t$, con $v(0)=1$. Es la misma relación que vimos en el capítulo 1 entre la fuerza de interés y el factor de acumulación: la forward instantánea es la fuerza de interés que la curva de hoy asigna a cada instante futuro. Con una curva plana, $v(t)=(1+i)^{-t}$, y entonces $f(t)=\ln(1+i)=\delta$, constante.
+
+Con una curva cualquiera, escriba la tasa spot como fuerza de interés, $\delta_t:=\ln(1+s_t)$, de modo que $\ln v(t)=-t\,\delta_t$. Al derivar,
+
+$$
+f(t)=\delta_t+t\,\frac{d\delta_t}{dt}.
+$$
+
+Es la versión continua del resultado anterior: si la curva spot crece, la forward instantánea queda por encima de ella. Una imagen ayuda. Piense en un viaje en carro: $\delta_t$ es la velocidad *promedio* de las primeras $t$ horas y $f(t)$ es lo que marca el *velocímetro* en la hora $t$. La fórmula dice que si el promedio va subiendo, $d\delta_t/dt>0$, es porque el velocímetro está marcando más que el promedio, $f(t)>\delta_t$; y si el velocímetro marca exactamente el promedio, este no cambia. Note además que con la interpolación lineal de la curva del día la pendiente de $s_t$ cambia bruscamente en los nodos, y con ella salta la forward; por eso, cuando las forwards importan, se prefieren curvas suaves, como las de Nelson y Siegel.
+
+::: {.callout-note title="Una extensión" icon=false}
+La forward instantánea conecta la estructura temporal con la fuerza de interés y con los modelos de tasas en tiempo continuo, como los de Vasicek y de Cox, Ingersoll y Ross. No es un tema central del examen FM; la incluimos porque muestra que la curva de forwards es, en el fondo, la fuerza de interés del capítulo 1 vista desde hoy.
+:::
+
+### Qué dice y qué no dice una tasa forward
+
+Una tasa forward es la tasa que hace coherentes entre sí los plazos de la curva de hoy, y que se puede fijar hoy con una cartera de bonos cupón cero. Responde a la pregunta: ¿qué tasa entre $t$ y $u$ hace equivalente invertir directamente hasta $u$ e invertir hasta $t$ y luego hasta $u$?
+
+Lo que no es, sin hipótesis adicionales, es un pronóstico de la tasa spot que se observará en el futuro. Que $f_{3,5}=8.0028\%$ no significa que dentro de tres años la tasa a dos años vaya a ser del $8\%$. La hipótesis de las expectativas, en la línea de Lutz, diría que sí, en promedio; pero la curva también puede reflejar primas por plazo, por liquidez y por otros riesgos, y si esas primas son positivas, las forwards quedan por encima de las tasas que se esperan. Lo que sí es cierto, sin ninguna hipótesis, es que la aseguradora puede fijar hoy esa tasa.
+
+
+## Suficiencia de un fondo y sensibilidad a la curva
+
+Con la curva en la mano, Paola vuelve al fondo de becas. Recordemos el planteamiento. La empresa cliente se comprometió a pagar cuatro becas: $12$ millones dentro de un año, $18$ dentro de dos, $25$ dentro de tres y $40$ dentro de cinco. Para eso le entregó a la aseguradora $74\,500\,000$ pesos, que todavía no se han invertido: están en efectivo, en una cuenta que, para simplificar, no paga intereses mientras el comité decide qué hacer con ellos. El comité le hace a Paola dos preguntas concretas.
+
+La primera: si hoy se invirtieran los $74.5$ millones a los precios de la curva del día, ¿alcanzarían para pagar las cuatro becas, y por cuánto sobra o falta? Para responderla basta comparar el efectivo con $VP_L=75\,539\,288.43$, y la razón es concreta. $VP_L$ es exactamente lo que cuesta hoy comprar cuatro cupones cero que paguen $12$, $18$, $25$ y $40$ millones en los años 1, 2, 3 y 5: con ellos, cada beca quedaría pagada por un título que vence justo cuando se necesita, pase lo que pase con las tasas. Si el efectivo alcanza para comprarlos, el fondo es suficiente; si no, falta la diferencia.
+
+La segunda: mientras el dinero siga en efectivo, ¿qué le pasa a esa respuesta si mañana cambia la curva, y qué parte del cambio se debe a cada plazo?
+
+Con una curva, el valor de las obligaciones depende de varias tasas a la vez,
+
+$$
+VP_L(\mathbf{s})=\sum_{r=1}^{n}CF_r\,(1+s_{t_r})^{-t_r},
+\qquad
+\mathbf{s}=(s_{t_1},\ldots,s_{t_n}),
+$$
+
+y no de una sola, como $VP_L(i)$ en el capítulo 7. La tasa a un año y la tasa a cinco años no tienen por qué moverse juntas, y movimientos distintos de la curva pueden cambiar de manera muy distinta el valor de una misma corriente.
+
+### Suficiencia del fondo
+
+::: {.callout-note title="Definición. Excedente e índice de cobertura" icon=false}
+Si $VP_A$ es el valor de los recursos disponibles para atender unas obligaciones de valor $VP_L$, el **excedente** y el **índice de cobertura** son
+
+$$
+S:=VP_A-VP_L,
+\qquad
+\rho:=\frac{VP_A}{VP_L}.
+$$
+
+Hay excedente si $S>0$, o, lo que es lo mismo, si $\rho>1$; hay déficit si $S<0$, o si $\rho<1$.
+:::
+
+Con la curva del día,
+
+$$
+S=74\,500\,000-75\,539\,288.43=-1\,039\,288.43,
+\qquad
+\rho=\frac{74\,500\,000}{75\,539\,288.43}=0.9862.
+$$
+
+El fondo cubre el $98.62\%$ del valor de las obligaciones: le falta algo más de un millón de pesos.
+
+```{r}
+#| label: suficiencia-base
+
+fondo_becas <- 74500000                    # efectivo disponible
+
+excedente_base <- fondo_becas - vp_becas_paquete
+cobertura_base <- fondo_becas / vp_becas_paquete
+```
+
+### Tres escenarios de curva
+
+El comité le pide a Paola revisar la suficiencia en tres escenarios. El primero es la curva del día. En el segundo, toda la curva sube $50$ puntos básicos, es decir, $0.005$. En el tercero, la curva sube y además se empina: las tasas largas suben más que las cortas.
+
+| Escenario | $s_1$ | $s_2$ | $s_3$ | $s_5$ |
+|---|---:|---:|---:|---:|
+| Base | 6.20 % | 6.60 % | 7.00 % | 7.40 % |
+| Paralelo +50 pb | 6.70 % | 7.10 % | 7.50 % | 7.90 % |
+| Empinamiento | 6.50 % | 7.10 % | 7.70 % | 8.50 % |
+
+En R, cada escenario es una columna de una `tibble` ancha, que `tidyr::pivot_longer()` convierte en una fila por escenario y por plazo. Después, para cada escenario, se valoran las mismas obligaciones con su curva. El argumento `.by` de `dplyr::summarise()` agrupa por escenario solo en ese paso: hace lo mismo que `dplyr::group_by(escenario)` antes y `dplyr::ungroup()` después, y deja el resultado sin grupos:
+
+```{r}
+#| label: escenarios-curva
+
+escenarios <- tibble::tibble(
+  tiempo = c(1, 2, 3, 5),
+  `Base` = c(0.062, 0.066, 0.070, 0.074),
+  `Paralelo +50 pb` = `Base` + 0.005,
+  `Empinamiento` = c(0.065, 0.071, 0.077, 0.085)
+) |>
+  tidyr::pivot_longer(-tiempo, names_to = "escenario", values_to = "s")
+
+suficiencia <- escenarios |>
+  dplyr::left_join(becas |> dplyr::select(tiempo, flujo), by = "tiempo") |>
+  dplyr::summarise(
+    vp_L = pv_flow(cf = flujo, i = s, t = tiempo),   # curva del escenario
+    .by = escenario    # agrupa solo en este paso: equivale a group_by()
+  ) |>                 # antes y ungroup() después
+  dplyr::mutate(
+    excedente = fondo_becas - vp_L,
+    cobertura = fondo_becas / vp_L
+  )
+```
+
+```{r}
+#| label: tabla-suficiencia
+#| echo: false
+#| results: asis
+
+suficiencia |>
+  dplyr::transmute(
+    Escenario = escenario,
+    `Valor de las obligaciones` = formatear_numero(vp_L, 2),
+    `Excedente` = formatear_numero(excedente, 2),
+    `Cobertura` = cobertura
+  ) |>
+  tabla_resultado(
+    titulo = "Suficiencia del fondo de becas en tres escenarios",
+    digits = 4,
+    align = c("l", "r", "r", "r")
+  )
+```
+
+En los dos escenarios de alza, el valor de las obligaciones baja: $74\,412\,763.90$ con el desplazamiento paralelo y $73\,574\,084.90$ con el empinamiento. Como el fondo está en efectivo, su valor no cambia, y el déficit se convierte en excedente: $87\,236.10$ y $925\,915.10$. ¿Buenas noticias? Solo a medias. Que una subida de tasas «resuelva» el déficit quiere decir que una bajada lo agrava: el efectivo y las obligaciones no responden igual a la curva, y el fondo está apostando, sin proponérselo, a que las tasas suban. Volveremos sobre esto en el caso integrador.
+
+### Duraciones parciales
+
+¿Qué parte de cada cambio se debe a cada plazo? Recordemos lo que hacía la duración modificada del capítulo 7. Respondía una sola pregunta: si la tasa única sube un punto porcentual, ¿qué porcentaje de su valor pierden las obligaciones? Con una curva ya no hay una tasa, sino cuatro, $s_1$, $s_2$, $s_3$ y $s_5$, y la pregunta se parte en cuatro: si sube solo la tasa a un año y las demás se quedan quietas, ¿qué porcentaje se pierde? ¿Y si sube solo la de dos años? Cada respuesta es una duración parcial.
+
+La cuenta es sencilla porque cada pago se descuenta solo con la tasa de su plazo. El pago de cinco años solo «ve» la tasa $s_5$: si sube $s_1$, ese pago, claro está, no cambia de valor. Así, el valor de las obligaciones es una suma de funciones de una sola variable cada una, y para derivar respecto de $s_{t_r}$ solo cuenta el sumando de ese plazo. Si hay un solo pago en cada plazo,
+
+$$
+\begin{aligned}
+\frac{\partial VP_L}{\partial s_{t_r}}
+&=\frac{\partial}{\partial s_{t_r}}\Big[CF_r\,(1+s_{t_r})^{-t_r}\Big]
+&& \text{los demás sumandos no dependen de } s_{t_r}\\
+&=-t_r\,CF_r\,(1+s_{t_r})^{-t_r-1}
+&& \text{derivando la potencia}\\
+&=-\frac{t_r}{1+s_{t_r}}\,CF_r\,v(t_r)
+&& \text{porque } (1+s_{t_r})^{-t_r}=v(t_r)
+\end{aligned}
+$$
+
+que es negativa para $CF_r>0$: si sube la tasa de un plazo, baja el valor de los pagos de ese plazo, y solo de esos. Si varios pagos comparten un plazo, sus derivadas se suman. Las $n$ derivadas parciales, puestas en un vector, forman el **gradiente** de $VP$ respecto de las tasas spot,
+
+$$
+\nabla VP(\mathbf{s}):=\left(\frac{\partial VP}{\partial s_{t_1}},\ldots,\frac{\partial VP}{\partial s_{t_n}}\right)^{\!\top},
+$$
+
+que dice cuánto cambia el valor, en pesos, por unidad de cambio de cada tasa.
+
+::: {.callout-note title="Definición. Duración parcial" icon=false}
+La **duración parcial** (*key rate duration*) de una corriente de valor $VP$ respecto de la tasa spot del plazo $t$ es
+$$
+D_t:=-\frac{1}{VP}\,\frac{\partial VP}{\partial s_t},
+$$
+y el vector de duraciones parciales es $\mathbf{D}:=-\nabla VP/VP$. Con los pesos de valor presente calculados con la curva, $w_r:=CF_r\,v(t_r)/VP$, la duración parcial del plazo $t_r$ es $D_{t_r}=t_r\,w_r/(1+s_{t_r})$.
+:::
+
+La última fórmula sale de dividir la derivada anterior por $-VP$. Hagamos la cuenta a mano para el fondo de becas. Los pesos son los valores presentes de la tabla de las obligaciones divididos por $VP_L=75\,539\,288.43$:
+
+$$
+w_1=\frac{11\,299\,435.03}{75\,539\,288.43}=0.149584,\quad
+w_2=0.209694,\quad
+w_3=0.270157,\quad
+w_5=0.370566,
+$$
+
+que suman uno. Y las duraciones parciales son
+
+$$
+\begin{aligned}
+D_1&=\frac{1\,(0.149584)}{1.062}=0.140851,
+&\qquad
+D_2&=\frac{2\,(0.209694)}{1.066}=0.393421,\\
+D_3&=\frac{3\,(0.270157)}{1.070}=0.757449,
+&\qquad
+D_5&=\frac{5\,(0.370566)}{1.074}=1.725168.
+\end{aligned}
+$$
+
+Veamos qué dice, en pesos, el número más grande. $D_5=1.725168$ significa que si solo la tasa a cinco años sube un punto porcentual, de $7.4\%$ a $8.4\%$, y las otras tres se quedan quietas, las obligaciones pierden cerca del $1.7252\%$ de su valor: $75\,539\,288.43\times0.01725168\approx1\,303\,180$ pesos. El cambio exacto, $40\,000\,000\,(1.084^{-5}-1.074^{-5})$, es una caída de $1\,267\,554$; la diferencia la explica la curvatura, que veremos en seguida. El pago de cinco años pesa más que los demás por dos razones que se multiplican: es el más grande, con un peso $w_5=0.37$, y es el más lejano, con $t=5$.
+
+Ahora la segunda derivada. Derivando otra vez el mismo sumando,
+
+$$
+\frac{\partial^2VP_L}{\partial s_{t_r}^2}=t_r(t_r+1)\,CF_r\,(1+s_{t_r})^{-t_r-2},
+\qquad
+\frac{\partial^2VP_L}{\partial s_t\,\partial s_u}=0\quad\text{si } t\neq u.
+$$
+
+La segunda igualdad dice algo que conviene entender bien: mover la tasa de dos años no cambia cuánto afecta la tasa de cinco años al valor, porque ningún pago depende de las dos a la vez. Las segundas derivadas forman la **matriz hessiana** $\mathbf{H}$, de tamaño $n\times n$, y en nuestro caso es diagonal:
+
+$$
+\mathbf{H}=
+\begin{pmatrix}
+\partial^2VP/\partial s_{t_1}^2 & 0 & \cdots & 0\\
+0 & \partial^2VP/\partial s_{t_2}^2 & \cdots & 0\\
+\vdots & \vdots & \ddots & \vdots\\
+0 & 0 & \cdots & \partial^2VP/\partial s_{t_n}^2
+\end{pmatrix}.
+$$
+
+Por analogía con la convexidad del capítulo 7, la **convexidad parcial** del plazo $t$ es $C_t:=\dfrac{1}{VP}\,\dfrac{\partial^2VP}{\partial s_t^2}$, que para el plazo $t_r$ vale $t_r(t_r+1)\,w_r/(1+s_{t_r})^2$. Para el fondo, $C_1=2\,(0.149584)/1.062^2=0.265256$, $C_2=6\,(0.209694)/1.066^2=1.107190$, $C_3=12\,(0.270157)/1.070^2=2.831584$ y $C_5=30\,(0.370566)/1.074^2=9.637811$.
+
+Con el gradiente y la hessiana, el cambio del valor ante cualquier movimiento pequeño de la curva sale del desarrollo de Taylor de segundo orden en varias variables.
+
+::: {.callout-important title="Resultado. Aproximación por plazos" icon=false}
+Suponga que cada pago se descuenta solo con la tasa spot de su plazo, de modo que $\mathbf{H}$ es diagonal. Si la curva pasa de $\mathbf{s}$ a $\mathbf{s}+\Delta\mathbf{s}$, con $\Delta\mathbf{s}=(\Delta s_{t_1},\ldots,\Delta s_{t_n})$ pequeño,
+$$
+\boxed{
+\frac{\Delta VP}{VP}
+\approx
+-\mathbf{D}^{\top}\Delta\mathbf{s}+\frac{1}{2\,VP}\,\Delta\mathbf{s}^{\top}\mathbf{H}\,\Delta\mathbf{s}
+=-\sum_tD_t\,\Delta s_t+\frac12\sum_tC_t\,(\Delta s_t)^2.
+}
+$$
+Si el desplazamiento es paralelo, $\Delta\mathbf{s}=\Delta s\,\mathbf{1}$, con $\mathbf{1}=(1,\ldots,1)$, entonces
+$$
+\frac{\Delta VP}{VP}\approx-D_{\mathrm{curva}}\,\Delta s+\frac12\,C_{\mathrm{curva}}\,(\Delta s)^2,
+\qquad
+D_{\mathrm{curva}}:=\sum_tD_t,
+\qquad
+C_{\mathrm{curva}}:=\sum_tC_t=\frac{\nabla^2VP}{VP},
+$$
+donde $\nabla^2VP:=\sum_t\partial^2VP/\partial s_t^2$ es el laplaciano de $VP$.
+:::
+
+Veamos la deducción con cuidado.
+
+**Paso 1.** El desarrollo de Taylor de segundo orden de una función de varias variables alrededor de $\mathbf{s}$ es
+$$
+VP(\mathbf{s}+\Delta\mathbf{s})=VP(\mathbf{s})+\nabla VP(\mathbf{s})^{\top}\Delta\mathbf{s}+\tfrac12\,\Delta\mathbf{s}^{\top}\mathbf{H}(\mathbf{s})\,\Delta\mathbf{s}+o\big(\|\Delta\mathbf{s}\|^2\big).
+$$
+Al despreciar el residuo, restar $VP(\mathbf{s})$ y dividir por $VP$, el término lineal es $\nabla VP^{\top}\Delta\mathbf{s}/VP=-\mathbf{D}^{\top}\Delta\mathbf{s}$, por la definición de $\mathbf{D}$.
+
+**Paso 2.** Como $\mathbf{H}$ es diagonal, la forma cuadrática solo conserva los términos de la diagonal: $\Delta\mathbf{s}^{\top}\mathbf{H}\,\Delta\mathbf{s}=\sum_t\frac{\partial^2VP}{\partial s_t^2}(\Delta s_t)^2$, y al dividir por $2\,VP$ queda $\frac12\sum_tC_t(\Delta s_t)^2$.
+
+**Paso 3.** Con $\Delta\mathbf{s}=\Delta s\,\mathbf{1}$, el término lineal es $-(\mathbf{D}^{\top}\mathbf{1})\,\Delta s=-\big(\sum_tD_t\big)\Delta s$. Note que $\nabla VP^{\top}\mathbf{1}$ es la derivada direccional de $VP$ en la dirección $\mathbf{1}$, es decir, la derivada de $\varepsilon\mapsto VP(\mathbf{s}+\varepsilon\mathbf{1})$ en $\varepsilon=0$: la sensibilidad a un desplazamiento paralelo es la suma de las sensibilidades de los plazos.
+
+**Paso 4.** El término cuadrático es $\frac{(\Delta s)^2}{2\,VP}\,\mathbf{1}^{\top}\mathbf{H}\,\mathbf{1}$, y $\mathbf{1}^{\top}\mathbf{H}\,\mathbf{1}$ es la suma de *todas* las entradas de $\mathbf{H}$. Como las de fuera de la diagonal son cero, esa suma es la traza, que es el laplaciano: $\mathbf{1}^{\top}\mathbf{H}\,\mathbf{1}=\nabla^2VP$.
+
+El paso 4 tiene una sutileza que conviene no pasar por alto. La convexidad frente a un desplazamiento paralelo es, en general, $\mathbf{1}^{\top}\mathbf{H}\,\mathbf{1}/VP$, la suma de todas las segundas derivadas, cruzadas incluidas. Coincide con el laplaciano solo porque aquí cada pago depende de una sola tasa. Suponga que el fondo tuviera además un pago en el año 4, que no es un nodo, y que Paola descontara ese pago con la tasa interpolada $s_4=(s_3+s_5)/2$. Ese pago dependería de $s_3$ y de $s_5$ a la vez, la derivada cruzada $\partial^2VP/\partial s_3\,\partial s_5$ dejaría de ser cero y la convexidad paralela ya no sería el laplaciano: habría que sumar también las entradas de fuera de la diagonal.
+
+Para el fondo de becas, sumando las cifras anteriores, $D_{\mathrm{curva}}=3.016889$ y $C_{\mathrm{curva}}=13.841840$. Con un desplazamiento paralelo de $+50$ puntos básicos, $\Delta s=0.005$,
+
+$$
+\begin{aligned}
+\text{primer orden:}\quad&-75\,539\,288.43\,(3.016889)(0.005)=-1\,139\,468.27,\\
+\text{segundo orden:}\quad&-1\,139\,468.27+75\,539\,288.43\cdot\tfrac12\,(13.841840)(0.005)^2=-1\,126\,398.24,
+\end{aligned}
+$$
+
+frente a un cambio exacto de $-1\,126\,524.53$, el de la tabla de los tres escenarios. La convexidad corrige casi todo el error del primer orden: de casi $13\,000$ pesos a unos $126$.
+
+¿Qué pasa si la curva es plana, $s_t=i$ para todo $t$? Entonces $1+s_{t_r}=1+i$ y los pesos $w_r$ son los de siempre, así que
+
+$$
+D_{\mathrm{curva}}=\frac{1}{1+i}\sum_rt_r\,w_r=v\,D_{\mathrm{mac}}=D_{\mathrm{mod}}.
+$$
+
+Las duraciones parciales reparten la duración modificada entre los plazos. Con una curva que no es plana aparece además la cantidad $D_{\mathrm{FW}}:=\sum_rt_r\,w_r$, el promedio de los tiempos de pago con los pesos de la curva. Es la duración que propusieron Fisher y Weil en el trabajo de 1971 que citamos en el capítulo 7, y es la generalización natural de la duración de Macaulay: con una curva plana, $D_{\mathrm{FW}}=D_{\mathrm{mac}}$.
+
+Calculemos todo en R. Los pesos y las duraciones parciales salen de la misma `tibble` con las fórmulas que acabamos de usar a mano, y para auditarlas derivamos numéricamente con `pv_flow()`, sin usar la fórmula: subimos y bajamos una sola tasa en $h=10^{-6}$ y dividimos la diferencia de valores.
+
+```{r}
+#| label: duraciones-parciales
+
+paso <- 1e-6
+
+parciales <- becas |>
+  dplyr::mutate(
+    w = vp / sum(vp),                                # peso con la curva
+    D_t = tiempo * w / (1 + s),                      # duración parcial
+    C_t = tiempo * (tiempo + 1) * w / (1 + s)^2,     # convexidad parcial
+    D_t_numerica = purrr::map_dbl(
+      seq_along(s),
+      \(k) {
+        e_k <- as.numeric(seq_along(s) == k)         # mueve solo s_k
+        (pv_flow(flujo, i = s - paso * e_k, t = tiempo) -
+           pv_flow(flujo, i = s + paso * e_k, t = tiempo)) /
+          (2 * paso * vp_becas)
+      }
+    )
+  )
+
+D_curva_becas <- sum(parciales$D_t)
+D_FW_becas <- sum(parciales$tiempo * parciales$w)
+
+D_mac_equivalente <- duration_cash_flow(
+  cf = becas$flujo,
+  t = becas$tiempo,
+  rate = tasa_equivalente_becas,   # la tasa única y_L
+  duration = "macaulay"
+)
+D_mod_equivalente <- duration_cash_flow(
+  cf = becas$flujo,
+  t = becas$tiempo,
+  rate = tasa_equivalente_becas,
+  duration = "modified"
+)
+```
+
+```{r}
+#| label: tabla-duraciones-parciales
+#| echo: false
+#| results: asis
+
+parciales |>
+  dplyr::transmute(
+    `Plazo` = as.character(tiempo),
+    `Peso w` = w,
+    `Duración parcial` = D_t,
+    `Convexidad parcial` = C_t
+  ) |>
+  tabla_resultado(
+    titulo = "Duraciones y convexidades parciales del fondo de becas",
+    digits = 4,
+    align = c("c", "r", "r", "r")
+  )
+```
+
+```{r}
+#| label: tabla-auditoria-duraciones-parciales
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = paste("Duración parcial del plazo", parciales$tiempo),
+  analitico = parciales$D_t,
+  paquete = parciales$D_t_numerica,
+  digits = 6,
+  titulo = "Duraciones parciales: fórmula frente a derivada con pv_flow()"
+)
+```
+
+La tabla confirma las cifras que calculamos a mano, y la auditoría muestra que la fórmula y la derivada numérica coinciden. La duración de Fisher y Weil es $D_{\mathrm{FW}}=1\,(0.149584)+2\,(0.209694)+3\,(0.270157)+5\,(0.370566)=3.2323$ años, mayor que $D_{\mathrm{curva}}=3.0169$ porque no divide cada término por $1+s_t$. Más de la mitad de la sensibilidad a un desplazamiento paralelo, $1.7252$ de $3.0169$, viene del pago a cinco años, que es el más grande y el más lejano. Si Paola hubiera resumido la curva en la tasa equivalente $y_L=7.1413\%$, habría obtenido con `duration_cash_flow()` una duración de Macaulay de $3.2460$ y una modificada de $3.0296$: parecidas, pero no iguales, porque los pesos y los descuentos se calculan con otra tasa.
+
+¿Qué tan bien predicen las duraciones parciales los dos escenarios? Para cada uno, el aporte de primer orden del plazo $t$ es $-VP_L\,D_t\,\Delta s_t$:
+
+```{r}
+#| label: aportes-por-plazo
+
+aportes <- escenarios |>
+  dplyr::filter(escenario != "Base") |>
+  dplyr::left_join(
+    parciales |> dplyr::select(tiempo, flujo, s_base = s, v, D_t, C_t),
+    by = "tiempo"
+  ) |>
+  dplyr::mutate(
+    delta_s = s - s_base,
+    primer_orden = -vp_becas * D_t * delta_s,
+    segundo_orden = primer_orden + vp_becas * C_t * delta_s^2 / 2,
+    exacto = flujo * ((1 + s)^(-tiempo) - v)          # cambio exacto
+  )
+```
+
+```{r}
+#| label: tabla-aportes-por-plazo
+#| echo: false
+#| results: asis
+
+aportes |>
+  dplyr::summarise(
+    aporte_cinco = sum(primer_orden[tiempo == 5]),     # antes de sumar
+    dplyr::across(c(primer_orden, segundo_orden, exacto), sum),
+    .by = escenario
+  ) |>
+  dplyr::transmute(
+    Escenario = escenario,
+    `Primer orden` = primer_orden,
+    `Segundo orden` = segundo_orden,
+    `Cambio exacto` = exacto,
+    `Aporte del plazo 5` = aporte_cinco
+  ) |>
+  tabla_resultado(
+    titulo = "Cambio en el valor de las obligaciones, por aproximación",
+    digits = 2,
+    align = c("l", "r", "r", "r", "r")
+  )
+```
+
+La fila del desplazamiento paralelo repite las cuentas que hicimos a mano: $1\,139\,468.27$ de caída con el primer orden, $1\,126\,398.24$ con el segundo y $1\,126\,524.53$ exacta. Con el empinamiento, la caída exacta es de $1\,965\,203.54$, y el plazo de cinco años explica el $71\%$ de la aproximación de primer orden, contra el $57\%$ en el desplazamiento paralelo: el empinamiento golpea justo donde el fondo tiene su pago más grande. Ningún número calculado con una sola tasa permite ver eso. Aun así, la aproximación de primer orden no es mala: se equivoca en el $1.1\%$ del cambio con el desplazamiento paralelo y en el $2.5\%$ con el empinamiento. Dependiendo del nivel de exigencia de las proyecciones y de los cálculos, puede aceptarse, asumiendo el riesgo correspondiente; cuando no basta, la convexidad la corrige casi por completo.
+
+### Movimientos paralelos y no paralelos
+
+Un desplazamiento paralelo es solo uno de los movimientos posibles de una curva. De forma esquemática se distinguen cuatro:
+
+1. **Nivel:** todas las tasas cambian en magnitudes parecidas.
+2. **Pendiente:** las tasas cortas y las largas cambian de manera distinta, y la curva se empina o se aplana.
+3. **Curvatura:** las tasas intermedias se mueven de manera distinta que las de los extremos.
+4. **Movimiento localizado:** el cambio se concentra en un tramo de la curva.
+
+Estas categorías describen perturbaciones posibles; una curva real suele combinar varias. Lo importante es que la aproximación por plazos sirve para todas, porque pondera cada $\Delta s_t$ con su propia duración parcial.
+
+::: {.callout-warning title="La duración y el riesgo de curva" icon=false}
+Una sola duración, sea la modificada calculada con un rendimiento o la duración frente a un desplazamiento paralelo de la curva, mide la sensibilidad a un único movimiento. Dos movimientos de la curva de tamaño parecido pueden cambiar de manera muy distinta el valor de una corriente si afectan de manera distinta los plazos donde se concentran sus pagos. Para eso están las duraciones parciales.
+:::
+
+
+## Bonos con una curva spot: precio, rendimiento y tasa par
+
+Volvamos a los bonos del capítulo 6. Con una curva aparecen tres tasas asociadas a un mismo bono, y cada una responde a una pregunta distinta. La **curva spot** da el factor con que se descuenta cada flujo según su plazo. El **rendimiento al vencimiento** es la tasa única que reproduce el precio de ese bono en particular. La **tasa par** es la tasa cupón con la que un bono, valorado con la curva, costaría exactamente su valor nominal. Distinguirlas evita tomar una tasa resumen como si fuera un nodo de la curva.
+
+### El precio con la curva
+
+Un bono con valor nominal $F$, tasa cupón anual $c$, cupón $C=Fc$ y vencimiento en $n$ años paga $C,\ldots,C,C+F$. Con la curva, cada flujo se descuenta con el factor de su plazo:
+
+$$
+\boxed{
+P=C\sum_{t=1}^{n}v(t)+F\,v(n)=\sum_{t=1}^{n}CF_t\,(1+s_t)^{-t}.
+}
+$$
+
+El comité le pregunta a Paola por un bono a cinco años, con valor nominal 1000 y cupón anual del $7\%$: flujos de 70, 70, 70, 70 y 1070. Para el cupón del año 4 hace falta $s_4$, que no es un nodo de la curva del día; usamos la tasa interpolada de la sección anterior, $s_4=7.2\%$. Así,
+
+$$
+\begin{aligned}
+P&=70(1.062)^{-1}+70(1.066)^{-2}+70(1.070)^{-3}\\
+&\quad+70(1.072)^{-4}+1070(1.074)^{-5}=986.45.
+\end{aligned}
+$$
+
+El bono se vende con descuento: con esta curva, un cupón del $7\%$ no alcanza para que el precio llegue a 1000.
+
+```{r}
+#| label: bono-con-curva
+
+curva_cinco <- tibble::tibble(
+  plazo = 1:5,
+  s = c(0.062, 0.066, 0.070, s4_interpolada, 0.074)  # s_4 interpolada
+)
+
+flujos_bono <- c(70, 70, 70, 70, 1070)
+
+precio_bono <- pv_flow(
+  cf = flujos_bono,        # cupones y redención
+  i = curva_cinco$s,       # spot de cada plazo
+  t = curva_cinco$plazo
+)
+```
+
+### El rendimiento al vencimiento
+
+En el capítulo 6 definimos el rendimiento al vencimiento como la tasa que reproduce el precio de un bono con un solo factor de descuento. Con cupones anuales y redención a la par, es la tasa $y$ que satisface
+
+$$
+P=C\sum_{t=1}^{n}(1+y)^{-t}+F(1+y)^{-n},
+$$
+
+es decir, la tasa interna de retorno de la corriente $-P,C,\ldots,C,C+F$. Compárelo con la valoración por la curva: allí hay un factor para cada plazo; aquí, uno solo, elegido para que el total coincida. Para el bono del comité, con $P=986.4539$, el rendimiento es $y=7.3333\%$. Lo calculamos con `bond_ytm()`, como en el capítulo 6, y lo auditamos con `irr_flow()`:
+
+```{r}
+#| label: rendimiento-bono
+
+rendimiento_bono <- bond_ytm(
+  P = precio_bono,      # precio con la curva
+  face = 1000,          # valor nominal
+  c = 0.07,             # tasa cupón anual
+  n = 5,                # plazo, en años
+  k = 1                 # un cupón por año
+) |>
+  dplyr::pull(i_effective_annual)
+
+rendimiento_tir <- irr_flow(
+  cf = c(-precio_bono, flujos_bono),   # compra y cobros
+  t = 0:5
+) |>
+  dplyr::pull(irr)
+```
+
+```{r}
+#| label: tabla-auditoria-rendimiento
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c(
+    "Rendimiento al vencimiento",
+    "Precio con el rendimiento, frente al precio con la curva"
+  ),
+  analitico = c(rendimiento_tir, precio_bono),
+  paquete = c(
+    rendimiento_bono,
+    pv_flow(cf = flujos_bono, i = rendimiento_bono, t = 1:5)
+  ),
+  digits = 6,
+  titulo = "Auditoría del rendimiento al vencimiento"
+)
+```
+
+El rendimiento reproduce el precio, pero no coincide con ninguna de las tasas spot: es un promedio de ellas, ponderado por la forma en que el bono reparte sus pagos.
+
+::: {.callout-important title="Resultado. El rendimiento está entre las tasas spot" icon=false}
+Si $P=\sum_tCF_t\,(1+s_t)^{-t}$ con flujos positivos, y $s_{\min}$ y $s_{\max}$ son la menor y la mayor de las tasas spot usadas, entonces el rendimiento $y$ que reproduce $P$ satisface $s_{\min}\leq y\leq s_{\max}$.
+:::
+
+**Paso 1.** Sea $g(x):=\sum_tCF_t\,(1+x)^{-t}$, el precio con una tasa plana $x$. Como los flujos son positivos, $g$ es continua y estrictamente decreciente en $x>-1$, y por definición $g(y)=P$.
+
+**Paso 2.** Para cada $t$, $s_{\min}\leq s_t\leq s_{\max}$, así que $(1+s_{\max})^{-t}\leq(1+s_t)^{-t}\leq(1+s_{\min})^{-t}$. Al multiplicar por $CF_t>0$ y sumar, $g(s_{\max})\leq P\leq g(s_{\min})$.
+
+**Paso 3.** Como $g$ es decreciente y $g(y)=P$, de $g(s_{\max})\leq g(y)\leq g(s_{\min})$ se sigue $s_{\min}\leq y\leq s_{\max}$.
+
+En el ejemplo, $6.2\%\leq7.3333\%\leq7.4\%$, y el rendimiento queda muy cerca de $s_5$ porque el último flujo, de 1070, pesa mucho más que los cupones. Un bono con cupones más altos reparte más su valor en los primeros años y, con una curva creciente, tiene un rendimiento menor. Es el llamado efecto cupón (*coupon effect*): dos bonos con el mismo vencimiento y cupones distintos tienen rendimientos distintos aunque se valoren con la misma curva. Por eso el rendimiento de un bono no se puede usar para valorar otro.
+
+::: {.callout-warning title="Rendimiento al vencimiento y rendimiento realizado" icon=false}
+El rendimiento al vencimiento es una tasa interna asociada al precio y a los flujos prometidos. Como vimos en el capítulo 6, solo coincide con el rendimiento que de verdad obtiene el inversionista si este conserva el bono hasta el vencimiento y reinvierte cada cupón a esa misma tasa. No es una rentabilidad futura garantizada.
+:::
+
+### La tasa par
+
+La tasa par responde a otra pregunta: ¿qué tasa cupón debería tener un bono a $n$ años para que, valorado con la curva de hoy, su precio sea exactamente su valor nominal?
+
+::: {.callout-note title="Definición. Tasa par" icon=false}
+La **tasa par** (*par yield*) a $n$ años, $c_{\mathrm{par},n}$, es la tasa cupón anual con la que un bono a $n$ años, que se redime a la par, tiene precio $F$ cuando se valora con la curva spot.
+:::
+
+Con cupón $C=c_{\mathrm{par},n}F$, la condición es $F=c_{\mathrm{par},n}F\sum_{t=1}^{n}v(t)+F\,v(n)$. Al dividir por $F$ queda $1=c_{\mathrm{par},n}\sum_{t=1}^{n}v(t)+v(n)$, y al despejar $c_{\mathrm{par},n}$ se obtiene el resultado siguiente.
+
+::: {.callout-important title="Resultado. Tasa par" icon=false}
+$$
+\boxed{
+c_{\mathrm{par},n}=\frac{1-v(n)}{\displaystyle\sum_{t=1}^{n}v(t)}.
+}
+$$
+
+Con una curva plana, $v(t)=v^t$ y $c_{\mathrm{par},n}=(1-v^n)/a_{\angl{n}}=i$: la tasa par es la tasa de la curva, como en el capítulo 6, donde un bono con cupón igual al rendimiento se vende a la par.
+:::
+
+La tasa par depende de **todos** los factores de descuento hasta el plazo $n$, y no solo de $s_n$. Para el bono a cinco años, con la curva completada,
+
+$$
+c_{\mathrm{par},5}=\frac{1-0.699808}{0.941620+0.880006+0.816298+0.757218+0.699808}=7.3308\%.
+$$
+
+Un bono a cinco años con cupón del $7.3308\%$ cuesta exactamente 1000. Comprobémoslo construyendo el bono y valorándolo:
+
+```{r}
+#| label: tasa-par-manual
+
+v_cinco <- discount_factor_spot(t = curva_cinco$plazo, i = curva_cinco$s)
+
+tasa_par_manual <- (1 - dplyr::last(v_cinco)) / sum(v_cinco)
+
+precio_bono_par <- pv_flow(
+  cf = 1000 * tasa_par_manual + c(0, 0, 0, 0, 1000),  # cupones y redención
+  i = curva_cinco$s,
+  t = curva_cinco$plazo
+)
+```
+
+El precio del bono construido con la tasa par es `r formatear_numero(precio_bono_par, 2)`. El cálculo lo hace también la función `par_rate()`.
+
+::: {.callout-note title="Función tidyactuarial: `par_rate()`" icon=false}
+`par_rate()` calcula la tasa cupón anual con la que el precio de un bono, en una fecha de cupón y valorado con una curva spot, es igual a su valor nominal. A diferencia de `bond_ytm()`, no busca una tasa plana.
+
+```r
+par_rate(
+  .data = NULL,
+  t = NULL,
+  i = NULL,
+  n = NULL,
+  face = 100,
+  k = 1L,
+  R = NULL,
+  i_type = "effective",
+  m = 1L,
+  col_t = "t",
+  col_i = "i",
+  tol = 1e-10
+)
+```
+
+La función `par_rate()` funciona mediante los siguientes argumentos:
+
+1. `.data` (opcional): data frame con una curva en columnas numéricas, como la salida de `bootstrap_spot_curve()`, o con varias curvas en columnas-lista, como la salida de `yield_curve()`.
+2. `t` e `i` (obligatorios si `.data = NULL`): plazos de la curva, en años, y sus tasas spot.
+3. `n` (opcional): vencimiento del bono, en años. Por defecto, el mayor plazo de la curva.
+4. `face` (opcional): valor nominal, estrictamente positivo; por defecto, 100.
+5. `k` (opcional): número de cupones por año; las fechas de cupón son $1/k,2/k,\ldots,n$.
+6. `R` (opcional): valor de redención; por defecto, igual a `face`.
+7. `i_type` (opcional): convención de las tasas spot.
+8. `m` (condicional): frecuencia de conversión, cuando las tasas son nominales.
+9. `col_t` y `col_i` (condicionales): columnas de `.data` con los plazos y las tasas.
+10. `tol` (opcional): tolerancia numérica para alinear las fechas de cupón con los plazos de la curva; no autoriza ninguna interpolación.
+
+**Salida.** Una `tibble` con una fila por curva, las columnas de entrada y las columnas `n`, `face`, `k`, `R`, `annuity_factor` ($\sum_jv(j/k)$), `v_n` ($v(n)$), `c_par` (la tasa par, como tasa cupón nominal anual), `coupon_per_period` (el cupón en dinero por periodo), `repriced_price` y `repricing_error` (el precio reconstruido menos el nominal).
+
+Con $k$ cupones por año y redención $R$, la función impone $P=F$ en
+
+$$
+P=\frac{Fc}{k}\sum_{j=1}^{nk}v(j/k)+R\,v(n),
+\qquad\text{de donde}\qquad
+c_{\mathrm{par}}=\frac{k\left[F-R\,v(n)\right]}{F\displaystyle\sum_{j=1}^{nk}v(j/k)},
+$$
+
+que con $k=1$ y $R=F$ es la fórmula que acabamos de deducir. Cada fecha de cupón debe ser un plazo de la curva: la función no interpola ni extrapola. Supone cupones regulares, sin periodo inicial irregular ni cupón corrido, y redención cierta. Si las condiciones de la curva lo exigen, la tasa par puede salir negativa; la función no le impone un piso de cero.
+:::
+
+```{r}
+#| label: tasa-par-paquete
+
+resultado_par <- par_rate(
+  t = curva_cinco$plazo,    # plazos de la curva
+  i = curva_cinco$s,        # tasas spot efectivas anuales
+  n = 5,                    # vencimiento del bono
+  face = 1000,              # valor nominal
+  k = 1                     # un cupón por año
+)
+```
+
+```{r}
+#| label: tabla-auditoria-par-rate
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c(
+    "Tasa par a 5 años",
+    "Cupón anual del bono a la par",
+    "Precio del bono a la par"
+  ),
+  analitico = c(tasa_par_manual, 1000 * tasa_par_manual, precio_bono_par),
+  paquete = c(
+    resultado_par$c_par,
+    resultado_par$coupon_per_period,
+    resultado_par$repriced_price
+  ),
+  digits = 6,
+  titulo = "Auditoría de par_rate()"
+)
+```
+
+Como `bootstrap_spot_curve()` devuelve las columnas `t` e `i`, su salida entra directamente en `par_rate()`. Con la curva que reconstruyó Paola, la tasa par a tres años es
+
+```{r}
+#| label: tasa-par-bootstrap
+
+curva_bootstrap |>
+  par_rate(n = 3, face = 1000) |>
+  dplyr::pull(c_par)
+```
+
+y coincide con la de la curva completada, porque las dos curvas son iguales hasta el año 3. En cambio, `par_rate(n = 5)` sobre la curva reconstruida falla por la misma razón que antes falló el *bootstrap*: el cupón del año 4 no tiene un factor de descuento, y la función no lo inventa.
+
+### La tasa par como promedio de las forwards
+
+La tasa par también se puede escribir en términos de las forwards de un año. Como $1+f_{t-1,t}=v(t-1)/v(t)$, se tiene $v(t-1)-v(t)=v(t)\,f_{t-1,t}$, y al sumar desde $t=1$ hasta $n$ el lado izquierdo es telescópico: queda $v(0)-v(n)=1-v(n)$. Así llegamos al siguiente resultado.
+
+::: {.callout-important title="Resultado. La tasa par promedia las forwards" icon=false}
+$$
+\boxed{
+c_{\mathrm{par},n}=\frac{\displaystyle\sum_{t=1}^{n}v(t)\,f_{t-1,t}}{\displaystyle\sum_{t=1}^{n}v(t)}.
+}
+$$
+
+La tasa par es un promedio de las forwards anuales con pesos $v(t)$, que decrecen con el plazo. Si la curva spot es estrictamente creciente, entonces $c_{\mathrm{par},n}<s_n<f_{n-1,n}$.
+:::
+
+La desigualdad derecha es la del resultado sobre spots y forwards. Para la izquierda:
+
+**Paso 1.** Con la curva creciente, $s_t<s_n$ para $t<n$, y así $v(t)=(1+s_t)^{-t}>(1+s_n)^{-t}$.
+
+**Paso 2.** Un bono con cupón igual a $s_n$, valorado con la curva, cuesta $s_n\sum_tv(t)+v(n)>s_n\sum_t(1+s_n)^{-t}+(1+s_n)^{-n}=1$, porque la última suma es el precio de ese bono con la tasa plana $s_n$, que es la par.
+
+**Paso 3.** El bono a la par cumple $c_{\mathrm{par},n}\sum_tv(t)+v(n)=1$. Al comparar con el paso 2, $c_{\mathrm{par},n}\sum_tv(t)<s_n\sum_tv(t)$, y por tanto $c_{\mathrm{par},n}<s_n$.
+
+### Spot, forward, rendimiento y tasa par
+
+Las cuatro tasas responden a preguntas distintas:
+
+| Tasa | Intervalo o corriente | Pregunta que responde |
+|---|---|---|
+| Spot $s_t$ | Intervalo $[0,t]$ | ¿Con qué factor se descuenta hoy un pago cierto en $t$? |
+| Forward $f_{t,u}$ | Intervalo futuro $[t,u]$ | ¿Qué tasa entre $t$ y $u$ se puede fijar hoy con la curva? |
+| Rendimiento $y$ | Los flujos de un bono dado | ¿Qué tasa única reproduce su precio? |
+| Tasa par $c_{\mathrm{par},n}$ | Un bono hipotético a $n$ años | ¿Qué cupón hace que el precio sea el nominal? |
+
+La tasa interna de retorno de una corriente cualquiera, como la tasa equivalente $y_L$ de las obligaciones del fondo de becas, pertenece a la misma familia que el rendimiento: resume una corriente; la curva, en cambio, valora por plazo. Para la curva completada, las tres curvas se calculan juntas: la forward de cada año con `forward_curve()` y la tasa par de cada plazo con `par_rate()`, una vez por vencimiento.
+
+```{r}
+#| label: tres-curvas
+
+tres_curvas <- curva_cinco |>
+  dplyr::mutate(
+    forward = forward_curve(t = plazo, i = s)$f,       # f_{t-1, t}
+    par = purrr::map_dbl(
+      plazo,
+      \(n) par_rate(t = curva_cinco$plazo, i = curva_cinco$s, n = n)$c_par
+    )
+  )
+```
+
+```{r}
+#| label: tabla-tres-curvas
+#| echo: false
+#| results: asis
+
+tres_curvas |>
+  dplyr::transmute(
+    `Plazo` = as.character(plazo),
+    `Tasa par, en %` = 100 * par,
+    `Tasa spot, en %` = 100 * s,
+    `Forward del año, en %` = 100 * forward
+  ) |>
+  tabla_resultado(
+    titulo = "Tasa par, tasa spot y forward de cada año",
+    digits = 4,
+    align = c("c", "r", "r", "r")
+  )
+```
+
+```{r}
+#| label: grafico-tres-curvas
+#| fig-cap: >-
+#|   Con una curva spot creciente, la tasa par queda por debajo de la spot y
+#|   las forwards anuales por encima.
+
+ggplot2::ggplot(tres_curvas) +
+  ggplot2::geom_segment(
+    ggplot2::aes(
+      x = plazo - 1, xend = plazo, y = forward, yend = forward,
+      colour = "Forward del año"
+    ),
+    linewidth = 1.3
+  ) +
+  ggplot2::geom_line(
+    ggplot2::aes(x = plazo, y = s, colour = "Tasa spot"),
+    linewidth = 1.1
+  ) +
+  ggplot2::geom_point(
+    ggplot2::aes(x = plazo, y = s, colour = "Tasa spot"),
+    size = 2.5,
+    show.legend = FALSE
+  ) +
+  ggplot2::geom_line(
+    ggplot2::aes(x = plazo, y = par, colour = "Tasa par"),
+    linewidth = 1.1,
+    linetype = "dashed"
+  ) +
+  ggplot2::geom_point(
+    ggplot2::aes(x = plazo, y = par, colour = "Tasa par"),
+    size = 2.5,
+    show.legend = FALSE
+  ) +
+  escala_color_libro(
+    values = colores_libro[c("verde", "azul", "oro")],
+    breaks = c("Tasa par", "Tasa spot", "Forward del año")
+  ) +
+  ggplot2::scale_y_continuous(
+    labels = scales::label_percent(accuracy = 0.1)
+  ) +
+  ggplot2::labs(
+    x = "Plazo, en años",
+    y = "Tasa efectiva anual",
+    colour = NULL,
+    title = "Tres curvas a partir de la misma estructura"
+  ) +
+  ggplot2::theme_minimal() +
+  ggplot2::theme(legend.position = "bottom")
+```
+
+En cada plazo se cumple $c_{\mathrm{par},n}<s_n<f_{n-1,n}$, como dice el resultado. A cinco años, $c_{\mathrm{par},5}=7.3308\%$, $y=7.3333\%$ para el bono del $7\%$ y $s_5=7.4\%$: tres números parecidos, pero que responden a preguntas distintas y no se deben intercambiar. Note además el pequeño retroceso de la forward del cuarto año, $7.8022\%$, frente a la del tercero, $7.8045\%$. No dice nada del mercado: es un efecto de haber interpolado $s_4$ con una recta, que cambia bruscamente la pendiente de la curva spot en el año 3.
+
+### Los swaps de tasas de interés y la tasa par
+
+La tasa par tiene un pariente cercano en los mercados: la tasa *swap*. Antes de relacionarlas, conviene saber qué es un *swap*, y para eso partamos de un problema concreto. Suponga que una empresa tiene un crédito de $100$ millones a cinco años, con intereses anuales a tasa variable: al final de cada año paga, sobre los $100$ millones, la tasa a un año que regía en el mercado al comienzo de ese año. Los intereses del primer año se conocen hoy, porque la tasa a un año es $s_1=6.2\%$; los de los otros cuatro años no los conoce nadie. Si las tasas suben, sus intereses suben, y eso le preocupa. Le gustaría pagar una tasa fija, pero no quiere cancelar el crédito.
+
+La solución es un contrato aparte con un banco. Cada año, la empresa le paga al banco intereses a una tasa fija $K$ sobre $100$ millones, y el banco le paga a la empresa intereses a la tasa variable sobre los mismos $100$ millones. Con lo que recibe del banco, la empresa paga los intereses de su crédito, y lo que le queda, en neto, es pagar $K$ cada año, pase lo que pase con las tasas. Los $100$ millones nunca cambian de manos: solo sirven para calcular los intereses, y por eso se llaman el valor nominal, o nocional, del contrato.
+
+::: {.callout-note title="Definición. Swap de tasas de interés" icon=false}
+Un ***swap* de tasas de interés** fijo contra variable, con valor nominal $N$ y fechas de pago $t=1,\ldots,n$, es un contrato en el que una parte paga en cada fecha $t$ la cantidad $K\,N$, con una tasa fija $K$ pactada hoy, y la otra paga $r_{t-1}\,N$, donde $r_{t-1}$ es la tasa a un año que rija en el mercado en la fecha $t-1$. El nominal no se intercambia. Cada serie de pagos se llama una **pata** del contrato, y la **tasa *swap*** a $n$ años, $K_n$, es la tasa fija con la que el contrato vale cero al firmarse:
+$$
+K_n:=\text{el valor de } K \text{ con el que } VP(\text{pata fija})=VP(\text{pata variable}).
+$$
+:::
+
+La pata fija se valora como cualquier anualidad: sus pagos son ciertos, y valen hoy $K\,N\sum_{t=1}^{n}v(t)$. La pregunta natural es cómo valorar la pata variable, cuyos pagos dependen de tasas que todavía no se conocen. Bien, con la curva de hoy y el argumento de no arbitraje, se puede, y sin ninguna hipótesis sobre las tasas futuras.
+
+**Paso 1.** Recibir $N(1+r_{t-1})$ en $t$ equivale a tener $N$ pesos en $t-1$, sea cual sea $r_{t-1}$. Tome el pago variable de la fecha $t$, $r_{t-1}N$, y súmele $N$: queda $N(1+r_{t-1})$ en la fecha $t$. Esa es exactamente la cantidad que obtiene en $t$ quien deposite $N$ pesos en la fecha $t-1$ a un año, a la tasa que rija entonces.
+
+**Paso 2.** El pago variable de la fecha $t$ vale hoy $N\,v(t)\,f_{t-1,t}$. Tener $N$ pesos en $t-1$ y tener $N$ pesos en $t$ son pagos ciertos, que hoy valen $N\,v(t-1)$ y $N\,v(t)$. Como dos posiciones con los mismos pagos deben tener el mismo precio, el pago variable, que es la diferencia $N(1+r_{t-1})-N$, vale hoy
+$$
+\begin{aligned}
+VP(r_{t-1}N \text{ en } t)
+&=N\,v(t-1)-N\,v(t)
+&& \text{por no arbitraje}\\
+&=N\,v(t)\left[\frac{v(t-1)}{v(t)}-1\right]
+&& \text{sacando } N\,v(t) \text{ de factor común}\\
+&=N\,v(t)\,f_{t-1,t}
+&& \text{porque } v(t-1)/v(t)=1+f_{t-1,t}
+\end{aligned}
+$$
+
+**Paso 3.** Al sumar sobre $t$, la suma es telescópica, como en la tasa par como promedio de las forwards: $VP(\text{pata variable})=N\,[v(0)-v(n)]=N\,[1-v(n)]$.
+
+**Paso 4.** El contrato vale cero si $K\,N\sum_{t=1}^{n}v(t)=N\,[1-v(n)]$. Al despejar $K$ se obtiene el resultado siguiente.
+
+::: {.callout-important title="Resultado. Tasa swap y tasa par" icon=false}
+Si los pagos son anuales, una misma curva sirve para descontar y para fijar las tasas variables, y ninguna de las partes puede incumplir,
+$$
+\boxed{
+K_n=\frac{1-v(n)}{\displaystyle\sum_{t=1}^{n}v(t)}=c_{\mathrm{par},n}.
+}
+$$
+Además, el pago variable de cada fecha vale hoy lo mismo que valdría si la tasa variable resultara igual a la forward, $r_{t-1}=f_{t-1,t}$.
+:::
+
+El paso 2 tiene una consecuencia que conviene ver despacio, porque es la manera más sencilla de recordar el resultado. Sume a la pata variable el nominal $N$ al final: obtiene un bono de tasa variable, que paga cada año la tasa del momento y devuelve $N$ en la fecha $n$. Por los pasos 2 y 3, ese bono vale hoy $N[1-v(n)]+N\,v(n)=N$. Hoy es una fecha de ajuste de la tasa, y el mismo argumento, repetido desde cualquier otra fecha de ajuste, dice que un bono de tasa variable vale su nominal en cada una de ellas. Sume ahora $N$ a la pata fija: obtiene un bono con cupón $K$, que vale $N$ solo si $K$ es la tasa par. El *swap* es, en el fondo, el cambio de un bono de tasa variable por uno de tasa fija, y el cambio es justo cuando los dos valen su nominal.
+
+La última frase del resultado tampoco debe malinterpretarse. No dice que la tasa variable vaya a ser igual a la forward: dice que, para valorar hoy un pago variable, basta reemplazar la tasa desconocida por la forward, en el mismo sentido en que, con la cartera de dos cupones cero, la forward se podía asegurar hoy.
+
+Veamos los números para el crédito de la empresa, con la curva completada. La tasa *swap* a cinco años es la tasa par, $K_5=7.3308\%$, y la empresa pagará $7\,330\,799.90$ pesos cada año. La tabla siguiente valora hoy, año por año, lo que la empresa paga y lo que recibe:
+
+```{r}
+#| label: swap-cinco-anios
+
+nominal_swap <- 100000000
+
+swap_cinco <- curva_cinco |>
+  dplyr::mutate(
+    v = discount_factor_spot(t = plazo, i = s),     # v(t)
+    f = forward_curve(t = plazo, i = s)$f,          # f_{t-1, t}
+    pata_variable = nominal_swap * v * f,           # N v(t) f_{t-1, t}
+    pata_fija = nominal_swap * tasa_par_manual * v  # K N v(t)
+  )
+
+tasa_swap <- sum(swap_cinco$pata_variable) /
+  (nominal_swap * sum(swap_cinco$v))                # K con las forwards
+```
+
+```{r}
+#| label: tabla-swap-cinco-anios
+#| echo: false
+#| results: asis
+
+swap_cinco |>
+  dplyr::transmute(
+    `Año` = as.character(plazo),
+    `Forward` = scales::percent(f, accuracy = 0.01),
+    `Pata variable` = formatear_numero(pata_variable, 2),
+    `Pata fija` = formatear_numero(pata_fija, 2),
+    `Fija menos variable` = formatear_numero(pata_fija - pata_variable, 2)
+  ) |>
+  tabla_resultado(
+    titulo = "Valor presente de las patas del swap a cinco años, por año",
+    align = c("c", "r", "r", "r", "r")
+  )
+```
+
+En los dos primeros años, las forwards, $6.20\%$ y $7.00\%$, son menores que $K_5$, y en valor presente la empresa paga más de lo que recibe; en los tres últimos, con forwards de $7.80\%$, $7.80\%$ y $8.20\%$, ocurre lo contrario. Las diferencias suman cero: $1\,354\,563.39$ a favor del banco en los dos primeros años y la misma cantidad a favor de la empresa en los tres últimos. Las dos patas valen $100\,000\,000\,[1-v(5)]=30\,019\,249.91$, y la tasa fija que las iguala es la tasa par que calculó `par_rate()`:
+
+```{r}
+#| label: tabla-auditoria-swap
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c("Valor de la pata variable", "Tasa swap a 5 años"),
+  analitico = c(
+    nominal_swap * (1 - dplyr::last(swap_cinco$v)),
+    tasa_swap
+  ),
+  paquete = c(sum(swap_cinco$pata_variable), resultado_par$c_par),
+  digits = 6,
+  titulo = "La tasa swap es la tasa par"
+)
+```
+
+::: {.callout-warning title="La tasa swap del mercado no es la tasa par de los bonos" icon=false}
+El resultado vale en un modelo con una sola curva. En la práctica, los *swaps* se descuentan y se proyectan con curvas distintas de la de los bonos del Gobierno, y en su precio intervienen garantías, liquidez y convenciones de cada contrato, como la frecuencia de los pagos y el conteo de días. Por eso la tasa *swap* que se cotiza en el mercado y la tasa par de los TES son cantidades distintas, aunque se calculen con la misma fórmula.
+:::
+
+::: {.callout-note title="En Colombia: los swaps IBR" icon=false}
+En el mercado colombiano se negocian *swaps* IBR, también llamados OIS (*overnight index swaps*). En ellos, una parte paga una tasa fija y la otra una tasa variable igual al IBR *overnight* compuesto durante la vigencia del contrato. El IBR, Indicador Bancario de Referencia, es una tasa de interés de corto plazo para el peso colombiano que se calcula con las cotizaciones diarias de ocho bancos y que publica el Banco de la República para los plazos *overnight*, 1, 3, 6 y 12 meses.[^ibr]
+:::
+
+[^ibr]: Asobancaria, *ABC del IBR*, 2026, <https://www.asobancaria.com/wp-content/uploads/2026/06/ABC-del-IBR.pdf>, consultado en noviembre de 2026.
+
+
+## Caso integrador: ¿cómo invertir el fondo de becas?
+
+La revisión de suficiencia dejó dos cosas claras: el fondo tenía un déficit de $1\,039\,288.43$, y el efectivo responde a la curva de manera opuesta a las obligaciones. La empresa cliente acepta completar el fondo, de modo que hoy vale exactamente $VP_L=75\,539\,288.43$, y le pide a la aseguradora que lo invierta. Paola lleva al comité cuatro estrategias, todas con el mismo costo de hoy, $VP_L$, y, salvo la del efectivo, todas con bonos cupón cero valorados con la curva del día:
+
+1. **A. Efectivo.** Dejar el fondo como está.
+2. **B. Un cupón cero a cinco años.** Invertir todo en el plazo del pago más grande. El valor nominal es $VP_L(1.074)^5=107\,942\,953.36$.
+3. **C. Dos cupones cero, a uno y a cinco años, con la misma duración que las obligaciones.** Es el calce de duración del capítulo 7, pero con la curva: los dos activos se escogen para que el fondo tenga el mismo valor y la misma $D_{\mathrm{curva}}$ que las obligaciones.
+4. **D. Calce exacto.** Comprar cupones cero que paguen exactamente $12$, $18$, $25$ y $40$ millones en los años 1, 2, 3 y 5.
+
+### La estrategia C, paso a paso
+
+La estrategia C merece una explicación detallada, porque es la más ingeniosa de las cuatro y también la más engañosa. Su objetivo es que, si toda la curva se desplaza un poco hacia arriba o hacia abajo, los activos y las obligaciones cambien en la misma cantidad de pesos, de modo que el excedente no se mueva. Veámosla en cuatro pasos.
+
+**Paso 1. La duración de un cupón cero.** Un cupón cero con nominal $F$ a $t$ años vale $P=F(1+s_t)^{-t}$, y todo su valor depende de una sola tasa. Su duración parcial respecto de esa tasa es
+
+$$
+\begin{aligned}
+D&=-\frac{1}{P}\,\frac{dP}{ds_t}
+&& \text{por la definición de duración parcial}\\
+&=-\frac{1}{F(1+s_t)^{-t}}\Big[-t\,F(1+s_t)^{-t-1}\Big]
+&& \text{derivando la potencia}\\
+&=\frac{t}{1+s_t}.
+&&
+\end{aligned}
+$$
+
+Para el cupón cero a un año, $1/1.062=0.941620$; para el de cinco años, $5/1.074=4.655493$. En pesos: si la tasa a cinco años sube un punto porcentual, el cupón cero a cinco años pierde cerca del $4.66\%$ de su valor (exactamente el $4.53\%$, como vimos al comienzo del capítulo), y si la tasa a un año sube un punto, el de un año pierde cerca del $0.94\%$.
+
+**Paso 2. Ninguno de los dos sirve solo.** Las obligaciones tienen $D_{\mathrm{curva}}=3.016889$: ante una subida paralela de un punto, pierden cerca del $3.02\%$ de su valor. Si todo el fondo se invirtiera en el cupón cero a un año, los activos perderían cerca del $0.94\%$, menos que las obligaciones; si se invirtiera en el de cinco años, perderían cerca del $4.66\%$, más. La salida es mezclar los dos. Piense en una tina que se llena con dos llaves, una de agua a $20$ grados y otra a $60$, cuando se quiere el baño a $35$ grados: la temperatura de la mezcla es el promedio de las dos temperaturas, ponderado por la cantidad de agua que sale de cada llave, y basta escoger esas cantidades. Con la duración pasa lo mismo.
+
+**Paso 3. La duración de la mezcla es un promedio.** Suponga que se invierte una fracción $x$ del fondo en el cupón cero a un año, $A_1=x\,VP_A$, y el resto en el de cinco años, $A_5=(1-x)\,VP_A$. Si toda la curva se desplaza en $\varepsilon$, el valor de los activos es $A_1(\varepsilon)+A_5(\varepsilon)$, y
+
+$$
+\begin{aligned}
+D^{A}_{\mathrm{curva}}
+&=-\frac{1}{VP_A}\,\frac{d}{d\varepsilon}\Big[A_1(\varepsilon)+A_5(\varepsilon)\Big]_{\varepsilon=0}
+&& \text{duración frente al desplazamiento paralelo}\\
+&=\frac{A_1}{VP_A}\cdot\frac{1}{1+s_1}+\frac{A_5}{VP_A}\cdot\frac{5}{1+s_5}
+&& \text{por el paso 1, título por título}\\
+&=x\,(0.941620)+(1-x)\,(4.655493).
+&& \text{porque } A_1/VP_A=x
+\end{aligned}
+$$
+
+La duración de la mezcla es el promedio de las duraciones de los dos títulos, ponderado por la fracción del dinero que va a cada uno, como la temperatura de la tina.
+
+**Paso 4. La fracción $x$.** Basta igualar con la duración de las obligaciones: $x\,(0.941620)+(1-x)\,(4.655493)=3.016889$, de donde
+
+$$
+x=\frac{4.655493-3.016889}{4.655493-0.941620}=\frac{1.638604}{3.713873}=0.441212.
+$$
+
+La duración objetivo, $3.0169$, está más cerca de la del cupón a cinco años que de la del cupón a un año, y por eso el de cinco años recibe más dinero, el $55.88\%$. Con la tina: para un baño a $35$ grados se necesita el $62.5\%$ de agua fría, $(60-35)/(60-20)$, y la fórmula de $x$ es exactamente esa. En pesos, se invierten $33\,328\,813.52$ en el cupón cero a un año, que dentro de un año pagará $33\,328\,813.52\times1.062=35\,395\,199.96$, y $42\,210\,474.92$ en el de cinco años, que pagará $42\,210\,474.92\times1.074^5=60\,317\,265.62$.
+
+Comprobemos en pesos lo que significa haber igualado las duraciones. Por cada punto porcentual que suba toda la curva, los activos pierden, aproximadamente,
+
+$$
+\big[33\,328\,813.52\,(0.941620)+42\,210\,474.92\,(4.655493)\big](0.01)=2\,278\,936.54
+$$
+
+pesos, y las obligaciones, $75\,539\,288.43\,(3.016889)(0.01)=2\,278\,936.54$: la misma cantidad. Eso es todo lo que garantiza la estrategia C, y, como veremos, es menos de lo que parece.
+
+### Cinco escenarios para cuatro estrategias
+
+El excedente de cada estrategia es el valor de sus activos menos el de las obligaciones. Hay una manera elegante de calcularlo en R: se juntan en una sola corriente los flujos de los activos, con signo positivo, y los de las obligaciones, con signo negativo, y se valora esa corriente neta con la curva de cada escenario. A los tres escenarios de antes les agregamos dos: un desplazamiento paralelo de $-50$ puntos básicos y un aplanamiento, en el que las tasas cortas suben mucho más que las largas, parecido al escenario B del capítulo 7.
+
+```{r}
+#| label: caso-estrategias
+
+s_uno <- 0.062
+s_cinco <- 0.074
+fraccion_uno <- (5 / (1 + s_cinco) - D_curva_becas) /
+  (5 / (1 + s_cinco) - 1 / (1 + s_uno))             # x de la estrategia C
+
+estrategias <- dplyr::bind_rows(
+  tibble::tibble(estrategia = "A. Efectivo", tiempo = 0, flujo = vp_becas),
+  tibble::tibble(
+    estrategia = "B. Cupón cero a 5 años",
+    tiempo = 5,
+    flujo = vp_becas * (1 + s_cinco)^5
+  ),
+  tibble::tibble(
+    estrategia = "C. Cupones cero a 1 y 5 años",
+    tiempo = c(1, 5),
+    flujo = vp_becas * c(fraccion_uno * (1 + s_uno),
+                         (1 - fraccion_uno) * (1 + s_cinco)^5)
+  ),
+  becas |>
+    dplyr::transmute(estrategia = "D. Calce exacto", tiempo, flujo)
+)
+
+escenarios_caso <- tibble::tibble(
+  tiempo = c(1, 2, 3, 5),
+  `Base` = c(0.062, 0.066, 0.070, 0.074),
+  `+50 pb` = `Base` + 0.005,
+  `-50 pb` = `Base` - 0.005,
+  `Empinamiento` = c(0.065, 0.071, 0.077, 0.085),
+  `Aplanamiento` = `Base` + c(0.008, 0.006, 0.003, 0.001)
+) |>
+  tidyr::pivot_longer(-tiempo, names_to = "escenario", values_to = "s")
+```
+
+```{r}
+#| label: caso-excedentes
+
+flujos_netos <- estrategias |>
+  dplyr::bind_rows(
+    tidyr::expand_grid(
+      estrategia = unique(estrategias$estrategia),
+      becas |> dplyr::transmute(tiempo, flujo = -flujo)   # obligaciones
+    )
+  )
+
+excedentes_caso <- flujos_netos |>
+  tidyr::expand_grid(escenario = unique(escenarios_caso$escenario)) |>
+  dplyr::left_join(escenarios_caso, by = c("tiempo", "escenario")) |>
+  tidyr::replace_na(list(s = 0)) |>               # en t = 0, v(0) = 1
+  dplyr::summarise(
+    excedente = pv_flow(cf = flujo, i = s, t = tiempo),
+    .by = c(estrategia, escenario)
+  )
+```
+
+```{r}
+#| label: tabla-caso-excedentes
+#| echo: false
+#| results: asis
+
+excedentes_caso |>
+  dplyr::filter(escenario != "Base") |>
+  dplyr::mutate(excedente = round(excedente, 2) + 0) |>   # sin -0.00
+  tidyr::pivot_wider(names_from = escenario, values_from = excedente) |>
+  dplyr::rename(Estrategia = estrategia) |>
+  tabla_resultado(
+    titulo = "Excedente de cada estrategia después del movimiento",
+    digits = 2,
+    align = c("l", "r", "r", "r", "r")
+  )
+```
+
+Con la curva de hoy, las cuatro estrategias tienen excedente cero. La tabla muestra qué pasa después de cada movimiento. Recorrámosla fila por fila.
+
+El efectivo gana $1\,126\,524.53$ si la curva sube 50 puntos básicos y pierde $1\,152\,666.82$ si baja lo mismo. Es una apuesta a que las tasas suban, y el cupón cero a cinco años es la apuesta contraria: como su duración parcial, $4.6555$, es mayor que la de las obligaciones, $3.0169$, pierde cuando las tasas suben y gana cuando bajan. Ninguna de las dos es una inversión neutral.
+
+El calce de duración se comporta como en el capítulo 7: con los desplazamientos paralelos, en las dos direcciones, el excedente es pequeño y positivo, $1\,366.69$ y $1\,416.99$. La razón es la convexidad. La de un cupón cero a $t$ años es $t(t+1)/(1+s_t)^2$, y la de la mezcla es, como la duración, un promedio ponderado:
+
+$$
+C^{A}_{\mathrm{curva}}=x\,\frac{2}{1.062^2}+(1-x)\,\frac{30}{1.074^2}=0.441212\,(1.773295)+0.558788\,(26.008343)=15.3156,
+$$
+
+mayor que la de las obligaciones, $C_{\mathrm{curva}}=13.8418$. Los activos están en los dos extremos, como las pesas de una barra de gimnasio, mientras que las obligaciones están repartidas a lo largo de la curva, y esa dispersión es la que da convexidad. En la aproximación por plazos, los términos de primer orden de los activos y de las obligaciones se cancelan, y lo que queda es
+
+$$
+\Delta S\approx\tfrac12\,(15.3156-13.8418)\,(75\,539\,288.43)\,(\pm0.005)^2=1\,391.54,
+$$
+
+positivo en las dos direcciones y justo entre los dos valores exactos. Es la inmunización de Redington, ahora con una curva. Pero con el empinamiento, la estrategia C pierde $225\,433.92$. ¿Por qué? Porque igualó la sensibilidad **total**, no la de cada plazo.
+
+La tabla siguiente lo muestra con el **valor de un punto básico** (*PV01*) de cada plazo, $VP\cdot D_t\cdot0.0001$: lo que cambia el valor, en pesos, si la tasa spot de ese plazo sube un punto básico. Un punto básico es la centésima parte de un punto porcentual, $0.0001$. Por ejemplo, el PV01 de las obligaciones en el plazo de cinco años es $75\,539\,288.43\,(1.725168)(0.0001)=13\,031.80$: si la tasa a cinco años pasa de $7.40\%$ a $7.41\%$ y nada más se mueve, las obligaciones valen unos $13\,032$ pesos menos. El PV01 es la duración parcial expresada en pesos y no en porcentaje, y por eso los PV01 de los activos y de las obligaciones se pueden comparar y restar directamente.
+
+```{r}
+#| label: caso-valor-punto-basico
+
+valor_punto_basico <- estrategias |>
+  dplyr::filter(estrategia != "A. Efectivo",
+                estrategia != "B. Cupón cero a 5 años") |>
+  dplyr::bind_rows(
+    becas |> dplyr::transmute(estrategia = "Obligaciones", tiempo, flujo)
+  ) |>
+  dplyr::left_join(becas |> dplyr::select(tiempo, s), by = "tiempo") |>
+  dplyr::mutate(
+    pv01 = 0.0001 * tiempo * flujo * (1 + s)^(-tiempo - 1)  # VP D_t / 10^4
+  ) |>
+  dplyr::select(estrategia, tiempo, pv01) |>
+  tidyr::pivot_wider(
+    names_from = estrategia,
+    values_from = pv01,
+    values_fill = 0
+  ) |>
+  dplyr::arrange(tiempo)
+```
+
+```{r}
+#| label: tabla-caso-valor-punto-basico
+#| echo: false
+#| results: asis
+
+valor_punto_basico |>
+  dplyr::transmute(
+    Plazo = as.character(tiempo),
+    Obligaciones,
+    `C. Cupones cero a 1 y 5 años`,
+    `D. Calce exacto`
+  ) |>
+  tabla_resultado(
+    titulo = "Valor de un punto básico por plazo, en pesos",
+    digits = 2,
+    align = c("c", "r", "r", "r")
+  )
+```
+
+Las tres columnas suman lo mismo, $22\,789.37$ pesos por punto básico, y por eso las estrategias C y D sobreviven a un desplazamiento paralelo. Pero la estrategia C concentra $19\,651.06$ en el plazo de cinco años, frente a $13\,031.80$ de las obligaciones, y no tiene nada en los plazos 2 y 3. Hagamos la cuenta del empinamiento plazo por plazo: en ese escenario, las tasas a 1, 2, 3 y 5 años suben $30$, $50$, $70$ y $110$ puntos básicos, y la pérdida de primer orden de cada plazo es su PV01 por los puntos básicos que sube su tasa.
+
+```{r}
+#| label: tabla-empinamiento-por-plazo
+#| echo: false
+#| results: asis
+
+sube_empinamiento <- escenarios_caso |>
+  dplyr::filter(escenario %in% c("Base", "Empinamiento")) |>
+  tidyr::pivot_wider(names_from = escenario, values_from = s) |>
+  dplyr::transmute(tiempo, sube = round(1e4 * (Empinamiento - Base)))
+
+perdidas_plazo <- valor_punto_basico |>
+  dplyr::left_join(sube_empinamiento, by = "tiempo") |>
+  dplyr::transmute(
+    Plazo = as.character(tiempo),
+    Sube = paste(sube, "pb"),
+    Obligaciones = Obligaciones * sube,
+    `Estrategia C` = `C. Cupones cero a 1 y 5 años` * sube,
+    `C menos obligaciones` = `Estrategia C` - Obligaciones
+  )
+
+perdidas_plazo |>
+  dplyr::bind_rows(
+    perdidas_plazo |>
+      dplyr::summarise(dplyr::across(where(is.numeric), sum)) |>
+      dplyr::mutate(Plazo = "Total", Sube = "")
+  ) |>
+  tabla_resultado(
+    titulo = "Pérdida de primer orden con el empinamiento, en pesos",
+    digits = 2,
+    align = c("c", "r", "r", "r", "r")
+  )
+```
+
+En los plazos 2 y 3, las obligaciones pierden $549\,113.86$ y los activos nada, porque la estrategia C no tiene títulos allí; eso favorece al fondo. Pero en el plazo de cinco años, los activos tienen $19\,651.06-13\,031.80=6\,619.26$ pesos más por punto básico que las obligaciones, y esa es justamente la tasa que más sube: $6\,619.26\times110=728\,118.83$ pesos de pérdida adicional. Con el plazo 1, que también juega en contra, la estrategia C pierde en primer orden $241\,234.85$ más que las obligaciones; la caída exacta del excedente, $225\,433.92$, es algo menor por la convexidad.
+
+Una imagen cotidiana ayuda. Imagine dos mercados que hoy cuestan lo mismo: uno lleva mucho arroz y poca carne, y el otro poco arroz y mucha carne. Si todos los precios suben un $1\%$, los dos siguen costando lo mismo. Pero si solo sube la carne, el segundo queda más caro. La estrategia C y las obligaciones son esos dos mercados: hoy valen lo mismo y su PV01 total es el mismo, pero la estrategia C lleva mucha más «carne» en el plazo de cinco años, que es el precio que más sube con el empinamiento. La estrategia D, en cambio, tiene en cada plazo el mismo valor de un punto básico que las obligaciones: es el mismo mercado, producto por producto.
+
+Esto se puede decir en general. Por la aproximación por plazos, aplicada a los activos y a las obligaciones, el cambio del excedente es
+
+$$
+\Delta S\approx-\sum_t\left(VP_A\,D_t^{A}-VP_L\,D_t^{L}\right)\Delta s_t,
+$$
+
+donde $D_t^{A}$ y $D_t^{L}$ son las duraciones parciales de los activos y de las obligaciones. Para que el excedente no cambie en primer orden ante **cualquier** movimiento pequeño de la curva, hace falta que cada paréntesis sea cero: $VP_A\,D_t^{A}=VP_L\,D_t^{L}$ en cada plazo. Igualar solo la suma, que es lo que hace el calce de duración, protege frente a un único movimiento, el paralelo. Y con cupones cero, igualar el valor de un punto básico en cada plazo $t$ es igualar $t\,F_t\,v(t)/(1+s_t)$ con $t\,CF_t\,v(t)/(1+s_t)$, es decir, $F_t=CF_t$: es el calce exacto.
+
+::: {.callout-important title="La respuesta de Paola al comité" icon=false}
+El fondo de becas no se puede dejar en efectivo ni invertir en un solo plazo: las dos estrategias son apuestas sobre la dirección de las tasas. El calce de duración protege frente a desplazamientos paralelos, pero deja expuesto el fondo a los cambios de pendiente de la curva, justo donde están concentrados los pagos. La recomendación es el calce exacto, con cupones cero en los plazos 1, 2, 3 y 5: cuesta lo mismo hoy y deja el excedente en cero frente a cualquier movimiento de la curva. Si no hubiera títulos para todos los plazos, la segunda opción sería calzar el valor de un punto básico tramo por tramo, con los títulos disponibles, y revisar el calce periódicamente.
+:::
+
+
+## Errores frecuentes
+
+::: {.callout-warning title="Errores frecuentes" icon=false}
+Antes de usar una curva, comprobemos:
+
+1. **Una tasa para todos los pagos.** Si el problema da una curva spot, cada flujo se descuenta con la tasa de su plazo. Una tasa única equivale a suponer una curva plana.
+2. **El intervalo de una tasa spot.** La tasa $s_t$ vale para todo el intervalo $[0,t]$, no solo para el último año: $v(t)=(1+s_t)^{-t}$, y no $v(t)=\prod_k(1+s_k)^{-1}$.
+3. **Tasa spot y factor de descuento.** Son dos representaciones de la misma información, $v(t)=(1+s_t)^{-t}$, pero no son la misma magnitud.
+4. **La forma de la curva como pronóstico.** Una curva creciente no garantiza que las tasas vayan a subir.
+5. **La forward como tasa futura.** La forward es la tasa que se puede fijar hoy por no arbitraje; no es la tasa que se observará, salvo hipótesis adicionales.
+6. **La longitud del intervalo forward.** Como $f_{t,u}$ es una tasa anual, $f_{t,u}=\left[(1+s_u)^u/(1+s_t)^t\right]^{1/(u-t)}-1$; olvidar la potencia $1/(u-t)$ da la tasa del intervalo completo.
+7. **Una forward aplicada desde hoy.** La tasa $f_{t,u}$ descuenta de $u$ a $t$, no de $u$ a $0$.
+8. **El orden del *bootstrap*.** Cada nodo usa los factores de los anteriores, y cada título debe agregar un solo plazo nuevo. Un bono con cupón cuyo vencimiento deja un plazo intermedio sin factor no permite despejar el nodo.
+9. **Residuo positivo y tasa positiva.** $Q_n>0$ garantiza $v(n)>0$, pero la tasa spot es negativa si $Q_n$ es mayor que el último flujo.
+10. **Una curva sin auditoría.** Una curva obtenida por *bootstrap* debe reproducir los precios de los títulos con que se construyó; la columna `repricing_error` de la propia función no es una auditoría independiente.
+11. **Nodos observados e interpolados.** Una tasa interpolada es una hipótesis, y otra regla de interpolación daría otro valor.
+12. **El rendimiento de un bono para valorar otro.** El rendimiento resume los flujos de un bono en particular. Dos bonos con el mismo vencimiento y cupones distintos tienen rendimientos distintos aunque se valoren con la misma curva.
+13. **Tasa cupón, rendimiento y tasa par.** Pueden ser numéricamente parecidas y, aun así, responder a preguntas distintas.
+14. **La tasa par a partir de una sola tasa spot.** $c_{\mathrm{par},n}$ depende de todos los factores $v(1),\ldots,v(n)$, no solo de $s_n$.
+15. **Tres duraciones distintas.** $D_{\mathrm{curva}}$ es la sensibilidad a un desplazamiento paralelo de la curva, $D_{\mathrm{FW}}$ es un promedio de tiempos con los pesos de la curva, y la duración modificada calculada con un rendimiento es otra cosa. Solo coinciden con una curva plana, y aun así $D_{\mathrm{FW}}=D_{\mathrm{mac}}$ y $D_{\mathrm{curva}}=D_{\mathrm{mod}}$.
+16. **Todo movimiento como desplazamiento paralelo.** El nivel, la pendiente, la curvatura y los movimientos localizados cambian de manera distinta el valor de una corriente.
+17. **Calce de duración y calce por plazos.** Igualar la sensibilidad total protege frente al desplazamiento paralelo; para cualquier movimiento pequeño hay que igualar el valor de un punto básico en cada plazo.
+18. **El efectivo como activo neutral.** El efectivo no cambia de valor cuando cambia la curva, pero las obligaciones sí: un fondo en efectivo apuesta a que las tasas suban.
+19. **La convexidad paralela como laplaciano, siempre.** La convexidad frente a un desplazamiento paralelo es $\mathbf{1}^{\top}\mathbf{H}\,\mathbf{1}/VP$, la suma de todas las entradas de la hessiana. Coincide con el laplaciano solo si la hessiana es diagonal, es decir, si cada pago depende de una sola tasa; con nodos interpolados aparecen derivadas cruzadas.
+20. **La tasa *swap* del mercado como tasa par de los TES.** La igualdad $K_n=c_{\mathrm{par},n}$ vale con una sola curva. En el mercado, los *swaps* se valoran con otras curvas, garantías y convenciones, y las dos tasas son distintas.
+21. **Redondear a mitad de camino.** Las tasas y los factores se conservan con toda su precisión en el *bootstrap*, en las forwards y en las auditorías; el redondeo se hace al mostrar los resultados.
+:::
+
+::: {.callout-note title="Antes de confiar en una curva" icon=false}
+Compruebe, en este orden:
+
+1. la convención de las tasas: efectivas, nominales o fuerzas de interés;
+2. los plazos observados y los interpolados;
+3. que cada título del *bootstrap* agregue un solo plazo nuevo;
+4. que la curva reproduzca los precios con que se construyó;
+5. el intervalo al que se refiere cada tasa forward;
+6. el movimiento de la curva que se está modelando;
+7. la sensibilidad de los activos, y no solo la de las obligaciones;
+8. una auditoría independiente del cálculo.
+:::
+
+## Problemas tipo FM
+
+Los siguientes problemas son originales y están diseñados con una estructura y un nivel de integración semejantes a los de la preparación para el examen FM; no corresponden a preguntas oficiales de la Society of Actuaries. Se ciñen al temario vigente del examen, que incluye las tasas spot y forward, la curva de tasas, el valor presente de una corriente con esa curva y el calce exacto de obligaciones.[^fm-2026] El temario ya no incluye los *swaps* de tasas de interés, y tampoco menciona las duraciones parciales, la forward instantánea ni el modelo de Nelson y Siegel: esas secciones del capítulo van más allá del examen. Los problemas siguen una progresión: el primero pasa de forwards a spots y valora una corriente de obligaciones; el segundo compara el precio de un bono con su rendimiento y muestra el arbitraje que aparece cuando se confunden; el tercero calza exactamente unas obligaciones con bonos con cupón.
+
+[^fm-2026]: Society of Actuaries, «Financial Mathematics Exam—December 2026», temario del examen FM, <https://www.soa.org/globalassets/assets/files/edu/2026/fall/syllabi/2026-12-exam-fm-syllabus.pdf>, consultado en noviembre de 2026. Los temarios de junio y octubre de 2026 tienen los mismos temas.
+
+En cada problema seguimos la misma secuencia de los capítulos anteriores:
+
+$$
+\boxed{
+\text{Análisis}
+\longrightarrow
+\text{Resolución}
+\longrightarrow
+\text{Interpretación}
+\longrightarrow
+\text{Verificación computacional}.
+}
+$$
+
+La solución se hace primero a mano; `tidyactuarial` entra después para verificarla. Las cantidades van con seis decimales en los pasos intermedios y las tasas con cuatro decimales en porcentaje; cuando una suma tiene sumandos redondeados, el total sale de sumarlos sin redondear.
+
+### Problema 1. De las forwards a la curva
+
+Una aseguradora debe pagar COP 30 millones dentro de un año, COP 40 millones dentro de dos años y COP 50 millones dentro de cuatro años. En el mercado se observan estas tasas efectivas anuales: la tasa spot a un año es del $5\%$, la tasa forward a un año diferida un año es del $6\%$ y la tasa forward a dos años diferida dos años es del $7\%$. Determine:
+
+a. los factores de descuento $v(1)$, $v(2)$ y $v(4)$, y las tasas spot $s_2$ y $s_4$;
+b. el valor presente de las obligaciones;
+c. la tasa única $y$ que reproduce ese valor, y entre qué tasas spot debe quedar;
+d. la tasa forward a tres años diferida un año, y cuánto tendrá la aseguradora en el año 4 si fija hoy esa tasa para invertir COP 30 millones que recibirá en el año 1 por otra operación;
+e. por qué con estos datos no se puede valorar un pago en el año 3.
+
+#### Análisis
+
+Primero que todo, se traducen los datos a la notación del capítulo. La «tasa forward a $m$ años diferida $t$ años» es $f_{t,t+m}$, así que los datos son $s_1=5\%$, $f_{1,2}=6\%$ y $f_{2,4}=7\%$. Los tres intervalos, $[0,1]$, $[1,2]$ y $[2,4]$, van uno detrás de otro y sin huecos de $0$ a $4$. Eso es lo que permite encadenar la relación de no arbitraje $v(u)=v(t)\,(1+f_{t,u})^{-(u-t)}$ y obtener los factores de las tres fechas de pago.
+
+El plan tiene cinco pasos. Paso 1: los factores, encadenando las tasas. Paso 2: las tasas spot. Paso 3: el valor presente. Paso 4: la tasa única. Paso 5: la forward del intervalo $[1,4]$.
+
+#### Resolución
+
+**Paso 1.** Cada factor sale del anterior, descontando con la tasa del intervalo siguiente:
+
+$$
+\begin{aligned}
+v(1)&=(1.05)^{-1}=0.952381
+&& \text{con la tasa spot a un año}\\
+v(2)&=v(1)\,(1.06)^{-1}=0.898473
+&& \text{descontando un año con } f_{1,2}\\
+v(4)&=v(2)\,(1.07)^{-2}=0.784761
+&& \text{descontando dos años con } f_{2,4}
+\end{aligned}
+$$
+
+**Paso 2.** Con $s_t=v(t)^{-1/t}-1$,
+
+$$
+s_2=\big[(1.05)(1.06)\big]^{1/2}-1=1.113^{1/2}-1=5.4988\%,
+\qquad
+s_4=\big[(1.05)(1.06)(1.07)^2\big]^{1/4}-1=1.274274^{1/4}-1=6.2468\%.
+$$
+
+La tasa $s_4$ es el promedio geométrico de los factores de acumulación de los cuatro años, $1.05$, $1.06$ y $1.07$, este último con peso dos porque cubre dos años. Como en el resultado sobre la spot y las forwards, las forwards crecientes producen una curva spot creciente.
+
+**Paso 3.** Cada pago se descuenta con el factor de su fecha:
+
+$$
+VP=30\,(0.952381)+40\,(0.898473)+50\,(0.784761)
+=28.571429+35.938904+39.238038=103.748371.
+$$
+
+**Paso 4.** La tasa única es la solución de $103.748371=30(1+y)^{-1}+40(1+y)^{-2}+50(1+y)^{-4}$. Como los tres flujos son positivos, el resultado sobre el rendimiento garantiza que $s_1\leq y\leq s_4$, es decir, que $y$ está entre el $5\%$ y el $6.2468\%$. Resolviendo numéricamente, $y=5.9008\%$.
+
+**Paso 5.** Por la relación de no arbitraje entre las fechas 1 y 4,
+
+$$
+(1+f_{1,4})^3=\frac{v(1)}{v(4)}=(1.06)(1.07)^2=1.213594,
+\qquad
+f_{1,4}=1.213594^{1/3}-1=6.6656\%.
+$$
+
+Fíjese en que la tasa a un año, $5\%$, no interviene: el intervalo $[1,4]$ está cubierto por $f_{1,2}$ y $f_{2,4}$. Si la aseguradora fija hoy esa tasa, los COP 30 millones del año 1 se convierten en el año 4 en $30\,(1.213594)=36.407820$ millones.
+
+Falta la parte e. Para valorar un pago en el año 3 haría falta $v(3)=v(2)\,(1+f_{2,3})^{-1}$, y los datos no dan $f_{2,3}$: solo dan el producto $(1+f_{2,3})(1+f_{3,4})=(1.07)^2=1.1449$. Ese producto se obtiene con $f_{2,3}=f_{3,4}=7\%$, pero también con $f_{2,3}=6\%$ y $f_{3,4}=1.1449/1.06-1=8.0094\%$, y con infinitas parejas más. Cada pareja da un $v(3)$ distinto. Así pues, valorar un pago en el año 3 exige una hipótesis adicional, claro está, como la de que la forward es constante entre los años 2 y 4 o una interpolación de la curva spot.
+
+#### Interpretación del resultado
+
+Las obligaciones valen hoy COP $103.75$ millones. La curva que implican los datos es creciente, $5\%$, $5.4988\%$ y $6.2468\%$, y la tasa única $5.9008\%$ la resume solo para esta corriente: queda más cerca de $s_4$ que de $s_1$ porque el pago del año 4 es el más grande y el más lejano. La forward $f_{1,4}=6.6656\%$ es mayor que $s_4$, como corresponde a una curva creciente, y es una tasa que la aseguradora puede fijar hoy, no un pronóstico.
+
+#### Verificación con `tidyactuarial`
+
+Los factores se encadenan con `cumprod()`, y `forward_rate()` sirve para el camino de regreso: a partir de la curva spot debe recuperar las forwards del enunciado.
+
+```{r}
+#| label: fm-forwards-1
+
+plazos_fm1 <- c(1, 2, 4)
+obligaciones_fm1 <- c(30, 40, 50)                 # COP millones
+
+v_fm1 <- 1 / cumprod(c(1.05, 1.06, 1.07^2))       # encadena las tasas
+s_fm1 <- v_fm1^(-1 / plazos_fm1) - 1              # tasas spot
+
+vp_fm1 <- pv_flow(cf = obligaciones_fm1, i = s_fm1, t = plazos_fm1)
+
+y_fm1 <- irr_flow(
+  cf = c(-vp_fm1, obligaciones_fm1),              # valor hoy y pagos
+  t = c(0, plazos_fm1)
+) |>
+  dplyr::pull(irr)
+
+forwards_fm1 <- purrr::map2_dbl(
+  c(1, 2, 1),                                     # inicio del intervalo
+  c(2, 4, 4),                                     # final del intervalo
+  \(a, b) forward_rate(
+    t = plazos_fm1,
+    i = s_fm1,
+    t_start = a,
+    t_end = b
+  )$f
+)
+```
+
+```{r}
+#| label: tabla-auditoria-fm-forwards-1
+#| echo: false
+#| results: asis
+
+vp_mano_fm1 <- 30 / 1.05 + 40 / (1.05 * 1.06) +
+  50 / (1.05 * 1.06 * 1.07^2)                    # factores encadenados
+
+tabla_comparacion(
+  magnitud = c(
+    "Forward a un año diferida un año",
+    "Forward a dos años diferida dos años",
+    "Forward a tres años diferida un año",
+    "Valor presente de las obligaciones",
+    "Valor con la tasa única y"
+  ),
+  analitico = c(
+    0.06,
+    0.07,
+    (1.06 * 1.07^2)^(1 / 3) - 1,
+    vp_mano_fm1,
+    vp_mano_fm1
+  ),
+  paquete = c(
+    forwards_fm1,
+    vp_fm1,
+    sum(obligaciones_fm1 * (1 + y_fm1)^(-plazos_fm1))
+  ),
+  digits = 6,
+  titulo = "Auditoría del problema 1"
+)
+```
+
+La función recupera las dos forwards del enunciado a partir de la curva spot que construimos con ellas: el camino de ida y el de regreso son coherentes.
+
+#### Error frecuente
+
+Tomar la forward $f_{2,4}=7\%$ como si fuera la tasa spot a cuatro años y descontar el último pago con $(1.07)^{-4}$. Se obtiene $50\,(1.07)^{-4}=38.144761$ en lugar de $39.238038$, y el valor de las obligaciones baja a $102.655093$, COP $1.09$ millones menos. La tasa $f_{2,4}$ vale para el intervalo $[2,4]$, no para $[0,4]$: una forward no se aplica desde hoy.
+
+::: {.callout-important title="Resultado" icon=false}
+$v(1)=0.952381$, $v(2)=0.898473$ y $v(4)=0.784761$; $s_2=5.4988\%$ y $s_4=6.2468\%$. Las obligaciones valen COP $103.748371$ millones, con una tasa única de $5.9008\%$. La forward a tres años diferida un año es $6.6656\%$, y con ella COP 30 millones del año 1 se convierten en COP $36.407820$ millones en el año 4. Un pago en el año 3 no se puede valorar sin una hipótesis sobre $f_{2,3}$.
+:::
+
+### Problema 2. Un bono, su rendimiento y un arbitraje
+
+La curva spot del día, en tasas efectivas anuales, es $s_1=4.5\%$, $s_2=5.2\%$ y $s_3=5.8\%$. Considere un bono sin riesgo de crédito a tres años, con valor nominal 1000, cupón anual del $8\%$ y redención a la par. Determine:
+
+a. el precio del bono con la curva;
+b. su rendimiento al vencimiento, y por qué es menor que $s_3$;
+c. el precio del bono si un operador lo cotiza con un rendimiento del $5.8\%$, «porque es la tasa a tres años»;
+d. una estrategia de arbitraje con cupones cero frente a esa cotización, y la ganancia por bono y para una orden de 5000 bonos;
+e. el rendimiento con el que debería cotizarse el bono para que no haya arbitraje.
+
+#### Análisis
+
+El bono es un paquete de tres cupones cero: uno que paga 80 en el año 1, otro que paga 80 en el año 2 y otro que paga 1080 en el año 3. Con la curva, cada pieza tiene su precio, y el precio del paquete es la suma. El rendimiento, en cambio, es una sola tasa que reproduce ese precio. El operador del enunciado hace otra cosa: aplica a los tres flujos la tasa del último, como si el bono fuera un cupón cero a tres años. Si su precio no coincide con el del paquete, se puede comprar lo barato y vender lo caro.
+
+#### Resolución
+
+**Paso 1.** Con la curva,
+
+$$
+P=80\,(1.045)^{-1}+80\,(1.052)^{-2}+1080\,(1.058)^{-3}
+=76.555024+72.286718+911.941023=1060.782765.
+$$
+
+**Paso 2.** El rendimiento es la tasa $y$ que satisface $1060.782765=80\sum_{t=1}^{3}(1+y)^{-t}+1000\,(1+y)^{-3}$. Resolviendo numéricamente, $y=5.7371\%$. Como los flujos son positivos, el resultado sobre el rendimiento garantiza $4.5\%\leq y\leq5.8\%$. El rendimiento queda por debajo de $s_3$ porque los cupones de los años 1 y 2 se descuentan con tasas spot menores que $5.8\%$: es el efecto cupón. Solo un cupón cero a tres años, sin cupones intermedios, tendría un rendimiento igual a $s_3$.
+
+**Paso 3.** Al $5.8\%$, $a_{\angl{3}}=2.682934$ y $v^3=0.844390$, de modo que el precio cotizado es
+
+$$
+P_c=80\,(2.682934)+1000\,(0.844390)=1059.024545,
+$$
+
+menor que el precio con la curva. Como $5.8\%>y$, el operador descuenta los cupones con una tasa demasiado alta.
+
+**Paso 4.** El bono está barato frente a sus piezas. Hoy se compra el bono a la cotización y se venden en corto los tres cupones cero que replican sus flujos, al precio de la curva:
+
+| Operación | Hoy | Año 1 | Año 2 | Año 3 |
+|:---|---:|---:|---:|---:|
+| Comprar el bono | $-1059.024545$ | $+80$ | $+80$ | $+1080$ |
+| Vender en corto el cupón cero a un año | $+76.555024$ | $-80$ | | |
+| Vender en corto el cupón cero a dos años | $+72.286718$ | | $-80$ | |
+| Vender en corto el cupón cero a tres años | $+911.941023$ | | | $-1080$ |
+| Total | $+1.758220$ | $0$ | $0$ | $0$ |
+
+Los cupones y la redención del bono pagan exactamente lo que se debe por las ventas en corto, así que en el futuro no queda ningún flujo. La ganancia es de $1.758220$ por bono, hoy y sin riesgo; con una orden de 5000 bonos, $8791.10$.
+
+**Paso 5.** No hay arbitraje si el precio cotizado es el de la curva, $1060.782765$, es decir, si el bono se cotiza con su rendimiento, $y=5.7371\%$.
+
+#### Interpretación del resultado
+
+El error del operador es tratar un bono con cupón como si fuera un cupón cero: el rendimiento de un bono resume sus propios flujos, y la tasa spot del plazo de vencimiento solo es el rendimiento de un título que paga todo al final. La diferencia entre las dos tasas es de apenas unos seis puntos básicos, y aun así deja una ganancia segura. Es el café de los dos almacenes: en un mercado líquido, una cotización así dura muy poco.
+
+#### Verificación con `tidyactuarial`
+
+```{r}
+#| label: fm-arbitraje-2
+
+s_fm2 <- c(0.045, 0.052, 0.058)
+flujos_fm2 <- c(80, 80, 1080)                     # cupones y redención
+
+precio_curva_fm2 <- pv_flow(cf = flujos_fm2, i = s_fm2, t = 1:3)
+
+y_fm2 <- bond_ytm(
+  P = precio_curva_fm2,     # precio con la curva
+  face = 1000,              # valor nominal
+  c = 0.08,                 # tasa cupón anual
+  n = 3,                    # plazo, en años
+  k = 1                     # un cupón por año
+) |>
+  dplyr::pull(i_effective_annual)
+
+precio_cotizado_fm2 <- bond_price(
+  face = 1000,
+  c = 0.08,
+  n = 3,
+  k = 1,
+  y = 0.058                 # la tasa a tres años, mal usada
+)
+```
+
+```{r}
+#| label: tabla-auditoria-fm-arbitraje-2
+#| echo: false
+#| results: asis
+
+a_3_fm2 <- (1 - 1.058^(-3)) / 0.058
+precio_mano_fm2 <- 80 / 1.045 + 80 / 1.052^2 + 1080 / 1.058^3
+cotizado_mano_fm2 <- 80 * a_3_fm2 + 1000 * 1.058^(-3)
+
+tabla_comparacion(
+  magnitud = c(
+    "Precio con la curva",
+    "Precio con el rendimiento y",
+    "Precio cotizado al 5.8 %",
+    "Ganancia del arbitraje por bono"
+  ),
+  analitico = c(
+    precio_mano_fm2,
+    precio_mano_fm2,
+    cotizado_mano_fm2,
+    precio_mano_fm2 - cotizado_mano_fm2
+  ),
+  paquete = c(
+    precio_curva_fm2,
+    bond_price(face = 1000, c = 0.08, n = 3, k = 1, y = y_fm2),
+    precio_cotizado_fm2,
+    precio_curva_fm2 - precio_cotizado_fm2
+  ),
+  digits = 6,
+  titulo = "Auditoría del problema 2"
+)
+```
+
+#### Error frecuente
+
+Usar la tasa spot del vencimiento como rendimiento de un bono con cupón, que es exactamente lo que hizo el operador. Con una curva creciente, eso subvalora el bono, en este caso en $1.758220$ por cada 1000 de nominal; con una curva decreciente, lo sobrevaloraría.
+
+::: {.callout-important title="Resultado" icon=false}
+El bono vale $1060.782765$ con la curva y su rendimiento es $5.7371\%$, menor que $s_3=5.8\%$ por el efecto cupón. Cotizado al $5.8\%$, vale $1059.024545$; comprarlo y vender en corto los tres cupones cero que replican sus flujos deja $1.758220$ por bono sin riesgo, $8791.10$ con 5000 bonos. Sin arbitraje, el bono se cotiza con un rendimiento de $5.7371\%$.
+:::
+
+### Problema 3. Calce exacto con bonos con cupón
+
+Paola debe atender obligaciones de COP 20, 25 y 30 millones al final de los años 1, 2 y 3, y quiere calzarlas exactamente con tres bonos sin riesgo de crédito que se redimen a la par: el bono A, a un año, con cupón anual del $4\%$; el bono B, a dos años, con cupón anual del $5\%$; y el bono C, a tres años, con cupón anual del $6\%$. Los bonos se valoran con la curva del problema 2: $s_1=4.5\%$, $s_2=5.2\%$ y $s_3=5.8\%$. Determine:
+
+a. el valor nominal que debe comprar de cada bono;
+b. el precio de cada bono por cada 100 de valor nominal y su rendimiento al vencimiento;
+c. el costo total del calce, y compárelo con el valor de las obligaciones con la curva;
+d. qué le pasa al excedente si toda la curva sube 100 puntos básicos.
+
+#### Análisis
+
+Calzar exactamente quiere decir que, en cada fecha, los activos pagan lo mismo que las obligaciones. Sean $F_A$, $F_B$ y $F_C$ los valores nominales, en millones. En el año 3 solo paga el bono C; en el año 2 pagan B y el cupón de C; en el año 1 pagan los tres. Las condiciones forman un sistema triangular:
+
+$$
+\begin{aligned}
+1.04\,F_A+0.05\,F_B+0.06\,F_C&=20,\\
+1.05\,F_B+0.06\,F_C&=25,\\
+1.06\,F_C&=30.
+\end{aligned}
+$$
+
+Por eso el calce se resuelve de atrás hacia adelante: primero el bono más largo, que es el único que paga en la última fecha, y después los demás, descontando de cada obligación los cupones de los bonos ya comprados.
+
+#### Resolución
+
+**Paso 1.** De la última ecuación, $F_C=30/1.06=28.301887$. Sus cupones, $0.06\,F_C=1.698113$, llegan en los años 1 y 2.
+
+**Paso 2.** En el año 2 faltan $25-1.698113=23.301887$, de modo que $F_B=23.301887/1.05=22.192273$. Su cupón del año 1 es $0.05\,F_B=1.109614$.
+
+**Paso 3.** En el año 1 faltan $20-1.109614-1.698113=17.192273$, y $F_A=17.192273/1.04=16.531032$.
+
+**Paso 4.** Por cada 100 de nominal, con la curva,
+
+$$
+\begin{aligned}
+P_A&=104\,(1.045)^{-1}=99.521531,\\
+P_B&=5\,(1.045)^{-1}+105\,(1.052)^{-2}=4.784689+94.876317=99.661006,\\
+P_C&=6\,(1.045)^{-1}+6\,(1.052)^{-2}+106\,(1.058)^{-3}=5.741627+5.421504+89.505323=100.668453.
+\end{aligned}
+$$
+
+Sus rendimientos al vencimiento son $4.5000\%$, $5.1828\%$ y $5.7511\%$: tres tasas distintas, ninguna de las cuales es una tasa spot salvo la del bono a un año.
+
+**Paso 5.** El costo del calce es
+
+$$
+16.531032\,(0.995215)+22.192273\,(0.996610)+28.301887\,(1.006685)
+=16.451936+22.117043+28.491072=67.060050,
+$$
+
+y el valor de las obligaciones con la curva es
+
+$$
+VP_L=20\,(1.045)^{-1}+25\,(1.052)^{-2}+30\,(1.058)^{-3}
+=19.138756+22.589599+25.331695=67.060050.
+$$
+
+Son iguales, y no por casualidad. La cartera de bonos paga exactamente lo mismo que las obligaciones en cada fecha, y dos corrientes con los mismos flujos tienen el mismo valor con cualquier curva. Es la misma razón por la que, en el caso integrador, $VP_L$ era el costo del calce con cupones cero.
+
+**Paso 6.** Si toda la curva sube 100 puntos básicos, los activos y las obligaciones pasan a valer lo mismo, $65.750304$ millones, porque siguen teniendo los mismos flujos. El excedente sigue en cero, y seguiría en cero con cualquier otro movimiento de la curva, paralelo o no.
+
+#### Interpretación del resultado
+
+Paola necesita COP $67.06$ millones para dejar las tres obligaciones pagadas pase lo que pase con las tasas: compra 16.53 millones de nominal del bono A, 22.19 del B y 28.30 del C. El costo es el valor de las obligaciones con la curva, y no con ninguno de los tres rendimientos: cada rendimiento resume solo los flujos de su bono. El calce exacto es la protección más completa frente a los movimientos de la curva, y tiene una sola condición, claro está: que haya un bono que venza en cada fecha de pago.
+
+#### Verificación con `tidyactuarial`
+
+El sistema triangular se resuelve con `solve()`, y los precios y el valor de las obligaciones salen de `pv_flow()`.
+
+```{r}
+#| label: fm-calce-3
+
+obligaciones_fm3 <- c(20, 25, 30)                 # COP millones
+s_fm3 <- c(0.045, 0.052, 0.058)
+cupones_fm3 <- c(0.04, 0.05, 0.06)
+
+flujos_unitarios_fm3 <- matrix(   # flujo por unidad de nominal
+  c(1.04, 0, 0,                   # bono A
+    0.05, 1.05, 0,                # bono B
+    0.06, 0.06, 1.06),            # bono C
+  nrow = 3
+)
+
+nominales_fm3 <- solve(flujos_unitarios_fm3, obligaciones_fm3)
+
+precios_fm3 <- purrr::map_dbl(
+  1:3,
+  \(j) pv_flow(
+    cf = flujos_unitarios_fm3[1:j, j],   # flujos del bono j
+    i = s_fm3[1:j],
+    t = 1:j
+  )
+)
+
+rendimientos_fm3 <- purrr::map_dbl(
+  1:3,
+  \(j) bond_ytm(
+    P = 100 * precios_fm3[j],
+    face = 100,
+    c = cupones_fm3[j],
+    n = j,
+    k = 1
+  )$i_effective_annual
+)
+
+costo_fm3 <- sum(nominales_fm3 * precios_fm3)
+vp_L_fm3 <- pv_flow(cf = obligaciones_fm3, i = s_fm3, t = 1:3)
+
+excedente_100pb_fm3 <-
+  pv_flow(
+    cf = as.vector(flujos_unitarios_fm3 %*% nominales_fm3),
+    i = s_fm3 + 0.01,
+    t = 1:3
+  ) -
+  pv_flow(cf = obligaciones_fm3, i = s_fm3 + 0.01, t = 1:3)
+```
+
+```{r}
+#| label: tabla-auditoria-fm-calce-3
+#| echo: false
+#| results: asis
+
+F_C_fm3 <- 30 / 1.06
+F_B_fm3 <- (25 - 0.06 * F_C_fm3) / 1.05
+F_A_fm3 <- (20 - 0.05 * F_B_fm3 - 0.06 * F_C_fm3) / 1.04
+
+tabla_comparacion(
+  magnitud = c(
+    "Valor nominal del bono A",
+    "Valor nominal del bono B",
+    "Valor nominal del bono C",
+    "Costo del calce frente al valor de las obligaciones",
+    "Excedente después de +100 pb"
+  ),
+  analitico = c(
+    F_A_fm3,
+    F_B_fm3,
+    F_C_fm3,
+    20 / 1.045 + 25 / 1.052^2 + 30 / 1.058^3,
+    0
+  ),
+  paquete = c(nominales_fm3, costo_fm3, excedente_100pb_fm3),
+  digits = 6,
+  titulo = "Auditoría del problema 3"
+)
+```
+
+Los rendimientos que calcula `bond_ytm()` son `r formatear_numero(100 * rendimientos_fm3[1], 4)` %, `r formatear_numero(100 * rendimientos_fm3[2], 4)` % y `r formatear_numero(100 * rendimientos_fm3[3], 4)` %, los mismos del paso 4.
+
+#### Error frecuente
+
+Empezar por el bono más corto o ignorar los cupones de los bonos más largos. Si Paola comprara $F_A=20/1.04=19.230769$, $F_B=25/1.05=23.809524$ y $F_C=30/1.06=28.301887$, cada bono cubriría «su» obligación, pero los cupones de B y C se sumarían a los pagos de los años 1 y 2: recibiría $22.888589$ en el año 1 y $26.698113$ en el año 2, frente a obligaciones de 20 y 25. El calce dejaría de ser exacto y costaría $71.358639$ millones, $4.298588$ más de lo necesario.
+
+::: {.callout-important title="Resultado" icon=false}
+$F_A=16.531032$, $F_B=22.192273$ y $F_C=28.301887$ millones de nominal. Por cada 100 de nominal, los bonos valen $99.521531$, $99.661006$ y $100.668453$, con rendimientos de $4.5000\%$, $5.1828\%$ y $5.7511\%$. El calce cuesta COP $67.060050$ millones, exactamente el valor de las obligaciones con la curva, y su excedente es cero frente a cualquier movimiento de la curva.
+:::
+
+## Ejercicios del capítulo
+
+Los ejercicios siguen la progresión del capítulo:
+
+$$
+\text{factores de descuento}
+\longrightarrow
+\text{bootstrap}
+\longrightarrow
+\text{forwards}
+\longrightarrow
+\text{sensibilidad a la curva}
+\longrightarrow
+\text{bonos}.
+$$
+
+En todos conviene seguir el mismo orden: identificar los flujos, sus plazos y la tasa que corresponde a cada uno; plantear la ecuación de valor o la relación de no arbitraje; y solo después usar `tidyactuarial` para calcular o auditar. Salvo que se diga otra cosa, las tasas son efectivas anuales.
+
+### Ejercicios analíticos
+
+1. **Factores de descuento.** Para la curva $s_1=5.2\%$, $s_2=5.7\%$, $s_3=6.1\%$ y $s_5=6.8\%$:
+
+   a. Calcule $v(1)$, $v(2)$, $v(3)$ y $v(5)$.
+   b. Verifique los resultados con `discount_factor_spot()`.
+
+   Valor de control: $v(1)=0.9506$, $v(2)=0.8951$, $v(3)=0.8372$ y $v(5)=0.7197$.
+
+2. **De los factores a las tasas.** Se conocen $v(1)=0.947867$, $v(2)=0.886524$ y $v(4)=0.763169$.
+
+   a. Obtenga $s_1$, $s_2$ y $s_4$.
+   b. Calcule $f_{2,4}$ directamente con los factores, sin pasar por las tasas spot.
+
+   Valor de control: $s_1=5.5000\%$, $s_2=6.2074\%$, $s_4=6.9904\%$ y $f_{2,4}=7.7792\%$.
+
+3. **Curva, tasa plana y tasa equivalente.** Una aseguradora debe pagar COP 18, 25, 32 y 50 millones en los años 1, 2, 4 y 6. Las tasas spot de esos plazos son $5.5\%$, $5.9\%$, $6.6\%$ y $7.1\%$.
+
+   a. Valore las obligaciones con la curva y audite con `pv_flow()`.
+   b. Valórelas con una tasa plana del $6.5\%$ y explique el signo de la diferencia a partir de la ubicación de los pagos.
+   c. Calcule la tasa única $y_L$ que reproduce el valor con la curva.
+
+   Valor de control: con la curva, $97.2656$ millones; con la tasa plana, $98.0839$; la diferencia es $-0.8183$ millones, y $y_L=6.7396\%$.
+
+4. **Un *bootstrap* a mano.** Hay tres títulos con valor nominal 1000 que se redimen a la par: un cupón cero a un año que cuesta 950, un bono a dos años con cupón anual del $5\%$ que cuesta 985 y un bono a tres años con cupón anual del $6\%$ que cuesta 995.
+
+   a. Obtenga en orden $s_1$, $s_2$ y $s_3$, y muestre en cada paso el residuo $Q_n$ y el factor $v(n)$.
+   b. Reconstruya los tres precios con la curva obtenida.
+   c. Audite con `bootstrap_spot_curve()` y con `pv_flow()`.
+
+   Valor de control: $s_1=5.2632\%$; $Q_2=937.5000$ y $s_2=5.8301\%$; $Q_3=884.4286$ y $s_3=6.2220\%$.
+
+5. **Una tasa spot negativa.** En un paso del *bootstrap*, el último flujo de un bono a dos años es 1060 y el residuo es $Q_2=1075$.
+
+   a. Calcule $v(2)$ y $s_2$.
+   b. Explique por qué un residuo positivo no implica una tasa spot positiva.
+
+   Valor de control: $v(2)=1.0142$ y $s_2=-0.7001\%$.
+
+6. **Una forward de varios años.** Si $s_2=5.8\%$ y $s_5=7.1\%$, calcule la tasa forward a tres años diferida dos años, $f_{2,5}$, de dos maneras: con las tasas spot y con los factores de descuento.
+
+   Valor de control: $f_{2,5}=7.9755\%$ por las dos vías.
+
+7. **Un arbitraje.** Las tasas spot son $s_2=6\%$ y $s_3=6.5\%$. Un banco ofrece un contrato en el que la aseguradora le entrega COP 1 000 000 en $t=2$ y recibe COP 1 080 000 en $t=3$.
+
+   a. Calcule $K^\ast=v(2)/v(3)$ y la forward $f_{2,3}$.
+   b. Arme, con el contrato y con bonos cupón cero, una cartera sin costo inicial que deje una ganancia segura en $t=3$. Indique qué títulos compra y cuáles vende, y en qué cantidades.
+   c. Calcule la ganancia en $t=3$ y su valor hoy.
+
+   Valor de control: $K^\ast=1.075071$, $f_{2,3}=7.5071\%$; la ganancia es de COP 4 929.13 en $t=3$, que hoy valen COP 4 080.58.
+
+8. **La spot como promedio.** Las forwards anuales son $f_{0,1}=5\%$, $f_{1,2}=6\%$, $f_{2,3}=7\%$ y $f_{3,4}=7.5\%$.
+
+   a. Calcule $s_1$, $s_2$, $s_3$ y $s_4$.
+   b. Calcule $c_{\mathrm{par},4}$ con la fórmula de los factores y con la fórmula del promedio de las forwards.
+   c. Compruebe que $c_{\mathrm{par},4}<s_4<f_{3,4}$.
+
+   Valor de control: $s_1=5.0000\%$, $s_2=5.4988\%$, $s_3=5.9969\%$, $s_4=6.3707\%$ y $c_{\mathrm{par},4}=6.3050\%$.
+
+9. **Interpolación.** Una curva se observa en los plazos 1, 2, 4 y 7, con tasas spot de $5.0\%$, $5.6\%$, $6.4\%$ y $7.0\%$.
+
+   a. Obtenga $s_3$ y $s_5$ por interpolación lineal.
+   b. Calcule $f_{3,5}$ y audite con `forward_rate(method = "linear")`.
+   c. Explique qué parte del resultado viene de datos observados y qué parte de la hipótesis de interpolación.
+
+   Valor de control: $s_3=6.0\%$, $s_5=6.6\%$ y $f_{3,5}=7.5064\%$.
+
+10. **Duraciones parciales.** Retome las obligaciones y la curva del ejercicio 3.
+
+    a. Calcule los pesos $w_r$, las duraciones parciales $D_t$, $D_{\mathrm{curva}}$ y $D_{\mathrm{FW}}$.
+    b. Suponga que las cuatro tasas suben 10, 20, 40 y 60 puntos básicos. Estime el cambio de valor con la aproximación de primer orden y con la de segundo orden, y compárelas con el cambio exacto.
+    c. Identifique qué plazo explica la mayor parte del cambio.
+
+    Valor de control: los pesos son 0.1754, 0.2292, 0.2548 y 0.3406; las duraciones parciales, 0.1663, 0.4328, 0.9560 y 1.9083; $D_{\mathrm{curva}}=3.4634$ y $D_{\mathrm{FW}}=3.6966$. El cambio exacto es de $-1.5607$ millones; la aproximación de primer orden da $-1.5860$ y la de segundo orden, $-1.5604$.
+
+11. **El efecto cupón.** La curva es $s_1=5\%$, $s_2=5.5\%$, $s_3=6\%$ y $s_4=6.5\%$. Considere dos bonos a cuatro años, con valor nominal 1000 y cupones anuales del $2\%$ y del $10\%$.
+
+    a. Valore los dos bonos con la curva.
+    b. Calcule el rendimiento al vencimiento de cada uno con `bond_ytm()`.
+    c. Explique, con el resultado sobre el rendimiento y las tasas spot, por qué el bono con el cupón más alto tiene el rendimiento más bajo.
+    d. Calcule la tasa par a cuatro años y ubíquela entre los dos rendimientos.
+
+    Valor de control: el bono del $2\%$ vale 846.6786 y rinde $6.4727\%$; el del $10\%$ vale 1124.1007 y rinde $6.3868\%$; $c_{\mathrm{par},4}=6.4213\%$.
+
+12. **La tasa par a partir de los factores.** Los factores de descuento de los plazos 1 a 5 son 0.952381, 0.898452, 0.843176, 0.788031 y 0.734327.
+
+    a. Calcule $c_{\mathrm{par},5}$.
+    b. Construya el bono a la par y verifique que su precio es 1000.
+    c. Calcule las forwards anuales y compruebe la identidad $c_{\mathrm{par},5}=\sum_tv(t)\,f_{t-1,t}/\sum_tv(t)$.
+
+    Valor de control: $c_{\mathrm{par},5}=6.3010\%$; las forwards son $5.0000\%$, $6.0024\%$, $6.5557\%$, $6.9978\%$ y $7.3134\%$.
+
+13. **Un *swap* con la curva del ejercicio anterior.** Con los factores del ejercicio 12, considere un *swap* a cinco años, con pagos anuales y valor nominal de COP 50 millones.
+
+    a. Demuestre, con el argumento de no arbitraje, que el pago variable de la fecha $t$ vale hoy $N\,[v(t-1)-v(t)]$, y calcule el valor de cada uno.
+    b. Calcule el valor de la pata variable y la tasa *swap* $K_5$, y compárela con la tasa par del ejercicio 12.
+    c. Si el contrato se hubiera pactado con una tasa fija del $6\%$, ¿cuánto valdría hoy para quien paga la tasa fija? Explique el signo.
+
+    Valor de control: los pagos variables valen hoy 2 380 950, 2 696 450, 2 763 800, 2 757 250 y 2 685 200; la pata variable vale COP 13 283 650, $K_5=6.3010\%=c_{\mathrm{par},5}$, y el contrato al $6\%$ vale COP 634 549 para quien paga la tasa fija.
+
+14. **Una hessiana que no es diagonal.** Unas obligaciones pagan COP 10 millones en cada uno de los años 3, 4 y 5. La curva se observa en $s_3=6\%$ y $s_5=7\%$, y el plazo 4 se descuenta con la tasa interpolada $s_4=(s_3+s_5)/2$.
+
+    a. Escriba $VP$ como función de $(s_3,s_5)$ y calcule su gradiente y su hessiana. ¿Por qué la derivada cruzada no es cero?
+    b. Calcule las duraciones parciales respecto de $s_3$ y de $s_5$ y su suma.
+    c. Calcule la convexidad frente a un desplazamiento paralelo, $\mathbf{1}^{\top}\mathbf{H}\,\mathbf{1}/VP$, y compárela con $\nabla^2VP/VP$. Demuestre que la primera coincide con la convexidad de los tres pagos calculada como si cada uno tuviera su propia tasa.
+    d. Con un desplazamiento paralelo de $+100$ puntos básicos, compare el cambio exacto con la aproximación de segundo orden calculada con cada una de las dos convexidades.
+
+    Valor de control: $VP=23.2993$ millones; $\nabla VP=(-38.3604,\,-47.9147)$ millones; las entradas de $\mathbf{H}$ son 123.9377 y 221.0916 en la diagonal y 34.2667 fuera de ella, en millones; $D_{s_3}=1.6464$, $D_{s_5}=2.0565$ y su suma, $3.7029$; $\mathbf{1}^{\top}\mathbf{H}\,\mathbf{1}/VP=17.7500$ y $\nabla^2VP/VP=14.8086$. El cambio exacto es de $-842\,469.50$; con $\mathbf{1}^{\top}\mathbf{H}\,\mathbf{1}$, la aproximación da $-842\,073.41$, y con el laplaciano, $-845\,500.08$.
+
+15. **Verdadero o falso.** Justifique matemáticamente cada afirmación:
+
+    a. Si la curva es plana, la forward de cualquier intervalo es igual a la tasa de la curva.
+    b. En una curva creciente, $f_{t,u}<s_u$.
+    c. La tasa par a $n$ años depende solo de $s_n$.
+    d. Un residuo positivo en el *bootstrap* implica una tasa spot positiva.
+    e. El rendimiento al vencimiento de un bono con flujos positivos está entre la menor y la mayor de las tasas spot con que se valora.
+    f. Dos bonos con el mismo vencimiento, valorados con la misma curva, tienen el mismo rendimiento.
+    g. Con una curva plana, $D_{\mathrm{curva}}=D_{\mathrm{mod}}$.
+    h. Un calce de duración con la curva protege el excedente frente a un empinamiento.
+    i. Con cupones cero, igualar el valor de un punto básico en cada plazo equivale al calce exacto.
+    j. Una tasa forward es la tasa spot que se observará en el futuro.
+    k. Con una sola curva, la tasa fija de un *swap* que vale cero al firmarse es la tasa par.
+
+    Valor de control: son verdaderas a, e, g, i y k.
+
+### Ejercicios con R: `tidyactuarial` y el tidyverse
+
+Estos ejercicios se resuelven en R. Combinan las funciones de curvas de `tidyactuarial` con el tidyverse (`dplyr`, `tidyr`, `purrr` y `ggplot2`) para construir curvas, recorrer muchos escenarios a la vez y graficar. Como en el resto del capítulo, plantee primero la ecuación: el código debe confirmarla y extenderla, no reemplazarla.
+
+16. **Una tasa par con cupones semestrales.** Una curva tiene nodos cada seis meses, de $0.5$ a $3$ años, con tasas spot efectivas anuales de $5.0\%$, $5.2\%$, $5.4\%$, $5.6\%$, $5.8\%$ y $6.0\%$.
+
+    a. Con `par_rate(k = 2)`, calcule la tasa par de un bono a tres años con cupones semestrales y valor nominal 1000.
+    b. Construya el bono con `rep()` y verifique con `pv_flow()` que su precio es 1000.
+    c. Repita con cupón anual, `k = 1`, usando solo los nodos enteros.
+    d. Convierta la tasa par semestral, que es nominal, a efectiva anual, y compárela con la anual. ¿Por qué no coinciden?
+
+    Valor de control: con `k = 2`, $c_{\mathrm{par}}=5.8796\%$ nominal anual y un cupón semestral de 29.3979; con `k = 1`, $5.9689\%$; la tasa semestral equivale a $5.9660\%$ efectivo anual.
+
+17. **Una curva a partir de cinco títulos.** Los títulos tienen valor nominal 1000, se redimen a la par y vencen en los años 1 a 5. El primero es un cupón cero que cuesta 952.38; los otros pagan cupones anuales del $5\%$, $5.5\%$, $6\%$ y $6\%$, y cuestan 990, 985, 990 y 975.
+
+    a. Arme la `tibble` de los títulos, con las fechas y los flujos en columnas-lista generadas con `purrr::map()`.
+    b. Reconstruya la curva con `bootstrap_spot_curve()` y audite los precios con `pv_flow()`.
+    c. Calcule las forwards anuales con `forward_curve()` y la curva par con `purrr::map_dbl()` y `par_rate()`.
+    d. Grafique las tres curvas con la paleta del libro.
+    e. La curva spot es creciente, pero la forward del cuarto año es menor que la del tercero. ¿Contradice eso algún resultado del capítulo? ¿Qué dice sobre los precios observados?
+
+    Valor de control: las tasas spot son $5.0001\%$, $5.5556\%$, $6.1016\%$, $6.3451\%$ y $6.6885\%$; las forwards, $5.0001\%$, $6.1141\%$, $7.2020\%$, $7.0789\%$ y $8.0734\%$; las tasas par, $5.0001\%$, $5.5406\%$, $6.0582\%$, $6.2883\%$ y $6.5963\%$.
+
+18. **Muchos escenarios a la vez.** Retome el fondo de becas. Un movimiento de la curva con nivel $a$ y pendiente $b$ cambia la tasa del plazo $t$ en $\Delta s_t=a+b\,(t-3)/2$.
+
+    a. Con `tidyr::expand_grid()`, combine niveles de $-100$ a $100$ puntos básicos, cada 25, con pendientes de $-50$ a $50$ puntos básicos, cada 25.
+    b. Para cada combinación, calcule con `pv_flow()` el cambio exacto del valor de las obligaciones y las aproximaciones de primer y de segundo orden.
+    c. Encuentre el mayor error absoluto de cada aproximación y la combinación en que ocurre.
+    d. Grafique el error de la aproximación de primer orden contra el nivel, con un color para cada pendiente.
+
+    Valor de control: son 45 combinaciones; el mayor error de primer orden es 98 139.27 y el de segundo orden, 2 937.99, los dos con un nivel de $-100$ y una pendiente de $-50$ puntos básicos.
+
+19. **Calce de duración y de convexidad con tres cupones cero.** Retome el fondo de becas y suponga que solo hay cupones cero a 1, 3 y 5 años. Use la convexidad frente a un desplazamiento paralelo, $C_{\mathrm{curva}}=\sum_tC_t$.
+
+    a. Plantee el sistema lineal que iguala el valor, $D_{\mathrm{curva}}$ y $C_{\mathrm{curva}}$ de los activos con los de las obligaciones, y resuélvalo con `solve()`.
+    b. Calcule los valores nominales de los tres cupones cero.
+    c. Calcule el excedente en los cuatro escenarios no base del caso integrador y compárelo con el de la estrategia C.
+    d. Explique por qué igualar también la convexidad reduce tanto la pérdida por empinamiento, aunque no la elimine.
+
+    Valor de control: $C_{\mathrm{curva}}=13.8418$; las inversiones son 17 208 997.00, 32 329 849.49 y 26 000 441.94; los excedentes son 0.78, $-0.81$, $-1\,111.20$ y $42\,159.82$ con $+50$ pb, $-50$ pb, el empinamiento y el aplanamiento.
+
+20. **Una curva de Nelson y Siegel.** En el modelo de Nelson y Siegel, la tasa spot del plazo $t$, expresada como fuerza de interés, es
+
+    $$
+    \delta_t=\beta_0+\beta_1\,\frac{1-e^{-t/\tau}}{t/\tau}
+    +\beta_2\left(\frac{1-e^{-t/\tau}}{t/\tau}-e^{-t/\tau}\right).
+    $$
+
+    Use $\beta_0=0.075$, $\beta_1=-0.02$, $\beta_2=0.01$ y $\tau=2$.
+
+    a. Programe la fórmula y calcule $\delta_t$ para $t=1,\ldots,10$.
+    b. Con `yield_curve(i_type = "force")`, obtenga los factores de descuento y las tasas spot efectivas.
+    c. Con `forward_curve(i_type = "force")`, calcule las forwards anuales y grafíquelas junto con la curva spot.
+    d. La forward instantánea del modelo es $f(t)=\beta_0+\beta_1e^{-t/\tau}+\beta_2\,(t/\tau)\,e^{-t/\tau}$. Compare $\ln(1+f_{9,10})$ con $f(9.5)$ y explique por qué son tan parecidos.
+
+    Valor de control: $\delta_1=6.1065\%$, $\delta_5=7.0507\%$ y $\delta_{10}=7.2946\%$; $s_1=6.2968\%$, $s_5=7.3053\%$ y $s_{10}=7.5673\%$; $f_{9,10}=7.8141\%$, $\ln(1+f_{9,10})=7.5239\%$ y $f(9.5)=7.5238\%$.
+
+::: {.callout-note title="Práctica adicional" icon=false}
+Los ejercicios anteriores cubren las estructuras centrales de la curva spot, el *bootstrap*, las tasas forward, la sensibilidad a la curva y la tasa par.
+
+Para una práctica más extensa se pueden consultar las colecciones de problemas de Marcel B. Finan, *A Basic Course in the Theory of Interest and Derivatives Markets: A Preparation for the Actuarial Exam FM/2*, y de Stephen G. Kellison, *The Theory of Interest*, en el capítulo dedicado a la estructura temporal de las tasas.
+
+Para preparar el examen FM, cuyo temario de 2026 se describe en los problemas tipo FM, sirve practicar especialmente el paso de tasas spot a forwards y al revés, el valor de una corriente y de un bono con una curva, la comparación entre el rendimiento de un bono y las tasas spot, y el calce exacto de obligaciones.
+:::
+
+
+## Síntesis del capítulo
+
+Todo el capítulo salió de reemplazar la tasa única por una tasa para cada plazo. La curva spot y la curva de factores de descuento son dos representaciones de la misma información, y con ellas la ecuación de valor no cambia de forma: cada pago se multiplica por el factor de su plazo. Cuando la curva no se observa, se reconstruye a partir de precios con el *bootstrap*, que es una sucesión de ecuaciones de valor, cada una con una sola incógnita nueva; por eso cada título debe agregar un solo plazo, y por eso una curva reconstruida tiene que reproducir los precios con que se construyó.
+
+Las tasas forward salen de la curva por no arbitraje. Son las tasas que se pueden fijar hoy para un intervalo futuro con bonos cupón cero, y no un pronóstico. La tasa spot es un promedio geométrico de las forwards, y por eso, en una curva creciente, las forwards quedan por encima de ella. Llevadas al límite, las forwards dan la forward instantánea, que es la fuerza de interés del capítulo 1 vista desde la curva de hoy.
+
+Con una curva, el valor de unas obligaciones es una función de varias tasas, y su sensibilidad se describe con el gradiente y la hessiana de esa función. El gradiente, dividido por el valor y con el signo cambiado, es el vector de duraciones parciales; como cada pago depende de una sola tasa, la hessiana es diagonal, y por eso la convexidad frente a un desplazamiento paralelo es el laplaciano dividido por el valor. La suma de las duraciones parciales es la sensibilidad a un desplazamiento paralelo, que con una curva plana es la duración modificada. Para proteger un excedente frente a cualquier movimiento pequeño de la curva no basta igualar la sensibilidad total, como en el calce de duración del capítulo 7: hay que igualar el valor de un punto básico en cada plazo, y con cupones cero eso es el calce exacto.
+
+Por último, un bono tiene asociadas tres tasas que no se deben confundir. La curva spot lo valora flujo por flujo; el rendimiento al vencimiento es la tasa única que reproduce su precio, un promedio de las tasas spot que depende de sus cupones; y la tasa par es el cupón que lo haría valer su nominal, un promedio de las forwards. Con una sola curva, la tasa par es también la tasa fija de un *swap* de tasas de interés que vale cero al firmarse, porque cada pago variable vale hoy lo mismo que si la tasa variable fuera la forward.
+
+::: {.callout-important title="Resultado. El mapa del capítulo" icon=false}
+$$
+\text{precios}
+\;\xrightarrow{\ \textit{bootstrap}\ }\;
+v(t)
+\;\longleftrightarrow\;
+s_t
+\;\xrightarrow{\ \text{no arbitraje}\ }\;
+f_{t,u},
+\qquad
+\begin{cases}
+\text{rendimiento } y: & \text{resume los flujos de un bono},\\
+\text{tasa par } c_{\mathrm{par},n}: & \text{cupón con precio igual al nominal}.
+\end{cases}
+$$
+:::
+
+### Identidades fundamentales
+
+Con $v(t)=(1+s_t)^{-t}$ y los pesos $w_r=CF_r\,v(t_r)/VP$:
+
+| Magnitud | Expresión |
+|---|---|
+| Valor de una corriente con una curva | $VP=\sum_rCF_r\,v(t_r)=\sum_rCF_r\,(1+s_{t_r})^{-t_r}$ |
+| Tasa spot a partir del factor | $s_t=v(t)^{-1/t}-1$ |
+| Un paso del *bootstrap* | $Q_n=P_n-\sum_{t<n}CF_{n,t}\,v(t)$, $\ v(n)=\dfrac{Q_n}{CF_{n,n}}$ |
+| Tasa forward | $f_{t,u}=\left[\dfrac{(1+s_u)^u}{(1+s_t)^t}\right]^{1/(u-t)}-1=\left[\dfrac{v(t)}{v(u)}\right]^{1/(u-t)}-1$ |
+| Factor de descuento forward | $v(t,u)=\dfrac{v(u)}{v(t)}=(1+f_{t,u})^{-(u-t)}$ |
+| La spot como promedio de las forwards | $(1+s_n)^n=\prod_{k=1}^{n}(1+f_{k-1,k})$ |
+| Forward instantánea | $f(t)=-\dfrac{d}{dt}\ln v(t)$, $\ v(t)=\exp\left(-\int_0^tf(r)\,dr\right)$ |
+| Duración parcial | $\mathbf{D}=-\dfrac{\nabla VP}{VP}$; para el plazo $t_r$, $D_{t_r}=\dfrac{t_r\,w_r}{1+s_{t_r}}$ |
+| Convexidad parcial | $C_t=\dfrac{1}{VP}\dfrac{\partial^2VP}{\partial s_t^2}$; para el plazo $t_r$, $\dfrac{t_r(t_r+1)\,w_r}{(1+s_{t_r})^2}$ |
+| Aproximación por plazos | $\dfrac{\Delta VP}{VP}\approx-\mathbf{D}^{\top}\Delta\mathbf{s}+\dfrac{1}{2\,VP}\,\Delta\mathbf{s}^{\top}\mathbf{H}\,\Delta\mathbf{s}=-\sum_tD_t\,\Delta s_t+\dfrac12\sum_tC_t\,(\Delta s_t)^2$ |
+| Duraciones con la curva | $D_{\mathrm{curva}}=\sum_tD_t$, $\ D_{\mathrm{FW}}=\sum_rt_r\,w_r$ |
+| Convexidad paralela | $C_{\mathrm{curva}}=\dfrac{\mathbf{1}^{\top}\mathbf{H}\,\mathbf{1}}{VP}=\dfrac{\nabla^2VP}{VP}=\sum_tC_t$, si $\mathbf{H}$ es diagonal |
+| Cambio del excedente | $\Delta S\approx-\sum_t\left(VP_A\,D_t^{A}-VP_L\,D_t^{L}\right)\Delta s_t$ |
+| Precio de un bono con la curva | $P=C\sum_{t=1}^{n}v(t)+F\,v(n)$ |
+| Rendimiento al vencimiento | $P=C\sum_{t=1}^{n}(1+y)^{-t}+F(1+y)^{-n}$, con $s_{\min}\leq y\leq s_{\max}$ |
+| Tasa par | $c_{\mathrm{par},n}=\dfrac{1-v(n)}{\sum_{t=1}^{n}v(t)}=\dfrac{\sum_{t=1}^{n}v(t)\,f_{t-1,t}}{\sum_{t=1}^{n}v(t)}$ |
+| Curva creciente | $c_{\mathrm{par},n}<s_n<f_{n-1,n}$ |
+| Pago variable de un *swap* | $VP(r_{t-1}N\text{ en }t)=N\,[v(t-1)-v(t)]=N\,v(t)\,f_{t-1,t}$ |
+| Tasa *swap* con una sola curva | $K_n=\dfrac{1-v(n)}{\sum_{t=1}^{n}v(t)}=c_{\mathrm{par},n}$ |
+
+## Transición al capítulo siguiente
+
+Con este capítulo termina la Parte I. Empezamos con el valor del dinero en el tiempo y pasamos por las ecuaciones de valor, las anualidades, la amortización, los bonos, la duración y la inmunización, hasta llegar a una estructura temporal completa de tasas. En todo ese recorrido, los pagos eran ciertos: el fondo de becas paga sus $40\,000\,000$ en el año 5, pase lo que pase. Con una curva, el valor de un pago cierto $C_t$ en la fecha $t$ es
+
+$$
+C_t\,v(t).
+$$
+
+En la Parte II aparece una fuente nueva de incertidumbre. Muchas de las obligaciones de una aseguradora dependen de que ocurra un evento ligado a la vida de una persona: una renta se paga solo mientras el pensionado viva; un seguro de vida, solo si el asegurado muere. Si un beneficio $B_t$ se paga en $t$ únicamente cuando ocurre un evento $E_t$, su valor presente es la variable aleatoria
+
+$$
+Z_t=B_t\,v(t)\,\mathbf{1}_{E_t},
+$$
+
+donde $\mathbf{1}_{E_t}$ vale $1$ si el evento ocurre y $0$ si no. Si el factor financiero se considera determinista, la linealidad del valor esperado y la igualdad $\mathbb{E}[\mathbf{1}_{E_t}]=\Pr(E_t)$ dan
+
+$$
+\boxed{
+\mathbb{E}[Z_t]=B_t\,v(t)\,\Pr(E_t).
+}
+$$
+
+Esta expresión anticipa la idea central de lo que sigue: el valor actuarial de un pago combina el descuento financiero, que ya sabemos calcular con una tasa o con una curva, con la probabilidad de que el pago llegue a hacerse. En el capítulo siguiente, Paola empezará a modelar esa probabilidad con la teoría de la sobrevida.
+
+

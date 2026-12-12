@@ -231,9 +231,12 @@ pre code {
 }
 
 // Tablas: cifras alineadas para comparar resultados -------------------------
+// table.table iguala la especificidad de la regla de Quarto que deja solo
+// .5rem de margen, para que el texto no quede pegado a la tabla.
 
 .table,
-table {
+table,
+table.table {
   font-family: $headings-font-family;
   font-size: 0.92rem;
   font-variant-numeric: lining-nums tabular-nums;
@@ -256,6 +259,12 @@ table {
   > tbody > tr:last-child > td {
     border-bottom: 1px solid rgba($tinta, 0.5);
   }
+}
+
+// Dentro de un recuadro, Quarto le quita el margen al último elemento de
+// cada bloque; si después de la tabla sigue texto, se le devuelve.
+.callout .callout-body > .cell:not(:last-child) > table.table:last-child {
+  margin-bottom: 1.6rem;
 }
 
 caption,

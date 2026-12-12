@@ -1,32 +1,47 @@
 project:
   type: book
   output-dir: _book
-  execute-dir: project
+  execute-dir: project   # el código se ejecuta desde la raíz: source("R/configuracion-libro.R") funciona en todos los capítulos
 
 lang: es
 
 book:
-  title: "Matemática Actuarial con R y tidyactuarial"
-  subtitle: "Desarrollos matemáticos y cálculo reproducible"
+  title: "Matemática actuarial con R y tidyactuarial"
+  subtitle: "Libro en construcción"
   author: "Julián Mauricio Fajardo"
+  date: today
+  date-format: "D [de] MMMM [de] YYYY"
   repo-url: https://github.com/JulianFajardo1908/libro-tidyactuarial
-  repo-actions: [issue, source]
+  repo-actions: [issue]
   site-url: https://julianfajardo1908.github.io/libro-tidyactuarial/
+  search: true
   chapters:
-    - index.qmd
-    - 01-tasas-interes.qmd
-    - 02-ecuaciones-valor.qmd
-  page-footer:
-    left: "Julián Mauricio Fajardo"
-    right:
-      - text: "Paquete tidyactuarial"
-        href: https://julianfajardo1908.github.io/tidyactuarial/
-      - text: "CRAN"
-        href: https://cran.r-project.org/package=tidyactuarial
+    - index.qmd      # dedicatoria: Quarto siempre pone index.qmd primero
+    - prefacio.qmd
+    - part: "Teoría del interés"
+      chapters:
+        - 01-tasas-interes.qmd
+        - 02-ecuaciones-valor.qmd
+        - 03-anualidades-ciertas.qmd
+        - 04-anualidades-variables-continuas.qmd
+        - 05-amortizacion-prestamos.qmd
+        - 06-bonos.qmd
+        - 07-duracion-convexidad-inmunizacion.qmd
+        - 08-curvas-spot-forward.qmd
+    # Parte II: capítulos en revisión. Se activan al aprobarlos
+    # (quitar el # de cada línea). Su estado está en docs/estado-capitulos.md.
+    # - part: "Matemática actuarial de vida"
+    #   chapters:
+    #     - 09-supervivencia-tablas-vida.qmd
+    #     - 10-kaplan-meier.qmd
+    #     - 11-seguros-vida.qmd
+    #     - 12-anualidades-contingentes-vida.qmd
+    #     - 13-primas-seguros-vida.qmd
+    #     - 14-reservas-seguros-vida.qmd
 
 format:
   html:
-    theme: [cosmo, estilo-libro.scss]
+    theme: [default, estilo-libro.scss]
     toc: true
     toc-depth: 2
     number-sections: true
@@ -39,3 +54,4 @@ execute:
   warning: false
   message: false
   error: false
+  freeze: auto   # en su computador, solo se vuelven a ejecutar los capítulos que cambian
