@@ -1,0 +1,13 @@
+# Perfil «web» (por defecto): agrega la Parte II para que la web muestre el
+# libro completo. Los capítulos 9, 10, 12 y 14 siguen en revisión del autor.
+# El PDF (quarto render --profile pdf --to pdf) no usa este perfil: es el tomo 1.
+book:
+  chapters:
+    - part: "Matemática actuarial de vida"
+      chapters:
+        - 09-supervivencia-tablas-vida.qmd
+        - 10-kaplan-meier.qmd
+        - 11-seguros-vida.qmd
+        - 12-anualidades-contingentes-vida.qmd
+        - 13-primas-seguros-vida.qmd
+        - 14-reservas-seguros-vida.qmd

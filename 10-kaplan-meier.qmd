@@ -1,0 +1,2664 @@
+---
+title: "Kaplan–Meier, censura y tablas de vida empíricas"
+---
+
+```{r}
+#| label: setup-kaplan-meier
+#| include: false
+#| message: false
+#| warning: false
+
+source("R/configuracion-libro.R")
+
+options(
+  libro_digits_numero = 4,
+  libro_digits_tabla = 4,
+  libro_digits_comparacion = 6,
+  libro_max_cols = 6
+)
+```
+
+```{r}
+#| label: control-funciones-kaplan-meier
+#| include: false
+
+funciones_requeridas <- c(
+  "km_lifetable",
+  "plot_km",
+  "t_px",
+  "t_qx",
+  "e_x",
+  "mortality_law_table",
+  "simulate_lifetime"
+)
+
+funciones_faltantes <- setdiff(
+  funciones_requeridas,
+  getNamespaceExports("tidyactuarial")
+)
+
+if (length(funciones_faltantes) > 0) {
+  stop(
+    "Faltan funciones requeridas en tidyactuarial: ",
+    paste(funciones_faltantes, collapse = ", ")
+  )
+}
+```
+
+::: {.hidden}
+$$
+\def\angl#1{\enclose{actuarial}{#1}}
+$$
+:::
+
+
+## Propósito del capítulo
+
+Al final del capítulo anterior quedó una pregunta abierta: ¿de dónde sale una tabla como la RV08? Paola tiene ahora una razón práctica para responderla. La aseguradora lanzó hace unos años un seguro para mascotas, y el comité quiere agregarle un amparo que pague una suma fija si el perro asegurado muere; ese monto cubrirá sus gastos funerarios. Para fijar la prima hace falta la probabilidad de que un perro siga vivo a cada duración de la póliza. Y aquí no hay resolución de la Superintendencia que la entregue: no existe una tabla oficial de mortalidad de perros asegurados. Hay que construirla con la experiencia de la propia compañía. Por su formación de contadora, Paola sabe adónde va a parar una prima mal calculada: si se queda corta, los siniestros del amparo superarán año tras año lo que se recaude, y la diferencia aparecerá como pérdida en el estado de resultados.
+
+La experiencia existe: 257 perros que entraron a la cartera y fueron observados durante un máximo de ocho años. Sin embargo, la mayoría de esos perros no murió durante la observación. Unos siguen asegurados cuando se cierra el estudio; otros salieron antes porque el propietario canceló la póliza, cambió de dueño o dejó de reportar información. De cada uno de ellos sabemos que vivió *por lo menos* hasta su salida, pero no cuándo murió. ¿Cómo se estima ${}_tp_x$ con datos así? Bien, ni contar a esos perros como muertos, ni contarlos como vivos para siempre, ni borrarlos de la base da la respuesta correcta. Lo veremos con un ejemplo de ocho perros antes de dar la fórmula.
+
+En este capítulo estudiaremos primero la información incompleta, la censura y el conjunto de vidas en riesgo. Con eso deduciremos el estimador de Kaplan y Meier de dos maneras, como producto de probabilidades condicionales y como estimador de máxima verosimilitud, y mediremos su incertidumbre con la fórmula de Greenwood. Después veremos qué cambia cuando las vidas entran tarde a la observación, que es lo que ocurre en cualquier estudio de mortalidad por edad, incluida la experiencia de la que salió la RV08. Con la curva estimada construiremos una tabla de vida empírica, con sus $l_x$, $q_x$, $L_x$ y una expectativa futura de vida temporal, y la compararemos con otra manera de estimar: suponer una fuerza de mortalidad constante en cada año y estimarla por máxima verosimilitud. Luego usaremos las mismas herramientas para otra salida que le importa a la aseguradora, la cancelación de las pólizas, y mediremos su persistencia. Para terminar, Paola comparará la mortalidad de perros pequeños, medianos y grandes.
+
+Como en los capítulos anteriores, primero va la matemática y después el código. `km_lifetable()` estima la curva y construye la tabla, `plot_km()` la grafica, y `t_px()`, `t_qx()` y `e_x()`, que ya conocemos, calculan con ella.
+
+::: {.callout-important title="Ahora la tabla se estima" icon=false}
+En el capítulo 9 la tabla era un dato, y con ella calculábamos ${}_tp_x=l_{x+t}/l_x$. En este capítulo la tabla es una incógnita: la estimamos con observaciones incompletas, y cada probabilidad que salga de ella hereda la incertidumbre de una muestra finita.
+:::
+
+
+## Perspectiva histórica
+
+Estimar la mortalidad con observaciones incompletas es un problema tan viejo como las compañías de seguros. Cuando una compañía estudiaba la mortalidad de sus asegurados, nunca los seguía desde que nacían hasta que morían: cada uno entraba a la observación al comprar la póliza, a una edad distinta, y salía al morir, al cancelar o al cerrarse el estudio. La respuesta actuarial clásica fue contar, para cada edad, cuánto tiempo estuvo cada persona expuesta al riesgo de morir, y dividir las muertes por esa exposición. Es una idea que volveremos a encontrar, con otro nombre, al final del capítulo.
+
+En 1926, el estadístico británico Major Greenwood, estudiando la duración de la vida de pacientes con cáncer, dedujo una fórmula para la varianza de una probabilidad de sobrevida estimada con una tabla de vida.[^greenwood-1926] Esa fórmula se sigue usando hoy, casi sin cambios, y la deduciremos en este capítulo.
+
+El estimador que da título al capítulo se publicó en 1958. Edward Kaplan y Paul Meier trabajaban por separado en el mismo problema, estimar una curva de sobrevida cuando algunos tiempos de vida no se observan completos, y enviaron manuscritos parecidos al *Journal of the American Statistical Association*. Según contó el propio Kaplan, cuando le mostró su manuscrito a John Tukey, este le habló del trabajo de Meier; la revista les recomendó escribir un artículo conjunto, y conciliar los dos enfoques les tomó cuatro años de correspondencia.[^stalpers-2018] El resultado fue el estimador *producto límite*, que no supone ninguna forma para la sobrevida y usa, en cada muerte, solo las vidas que en ese momento seguían en riesgo.[^km-1958] Durante sus primeros diez años casi nadie lo citó; hoy es uno de los artículos más citados de toda la estadística, sobre todo por su uso en ensayos clínicos.
+
+Unos años después, Wayne Nelson propuso estimar, en lugar de la sobrevida, el riesgo acumulado, sumando en cada muerte el cociente entre las muertes y las vidas en riesgo, para analizar la confiabilidad de equipos industriales.[^nelson-1972] Odd Aalen dio en 1978 la teoría de ese estimador con los procesos de conteo,[^aalen-1978] y desde entonces se le conoce como estimador de Nelson y Aalen. Los dos estimadores, el de Kaplan y Meier y el de Nelson y Aalen, usan exactamente la misma información, y veremos que uno es siempre menor o igual que el otro.
+
+::: {.callout-note title="En Colombia: la experiencia detrás de la RV08" icon=false}
+La tabla RV08 no salió de un modelo teórico. La Superintendencia Financiera la construyó con las estadísticas de mortalidad que, según la Circular Externa 071 de 2000, le reportaron las administradoras de fondos de pensiones y las aseguradoras de vida que pagan rentas vitalicias, con la experiencia de 2005 a 2008.[^res-1555-km] En esos datos, cada pensionado entra a la observación a la edad que tenía en 2005 o al empezar a recibir su renta, y la mayoría seguía viva al terminar el periodo. Son datos con entradas tardías y censura, exactamente el tipo de datos que estudiamos en este capítulo.
+:::
+
+[^greenwood-1926]: M. Greenwood, «The Natural Duration of Cancer», *Reports on Public Health and Medical Subjects*, n.º 33, His Majesty's Stationery Office, Londres, 1926.
+
+[^stalpers-2018]: L. J. A. Stalpers y E. L. Kaplan, «Edward L. Kaplan and the Kaplan–Meier Survival Curve», *BSHM Bulletin: Journal of the British Society for the History of Mathematics*, vol. 33, n.º 2, 2018, pp. 109-135, <https://doi.org/10.1080/17498430.2018.1450055>.
+
+[^km-1958]: E. L. Kaplan y P. Meier, «Nonparametric Estimation from Incomplete Observations», *Journal of the American Statistical Association*, vol. 53, n.º 282, 1958, pp. 457-481, <https://doi.org/10.1080/01621459.1958.10501452>.
+
+[^nelson-1972]: W. Nelson, «Theory and Applications of Hazard Plotting for Censored Failure Data», *Technometrics*, vol. 14, n.º 4, 1972, pp. 945-966, <https://doi.org/10.1080/00401706.1972.10488991>.
+
+[^aalen-1978]: O. Aalen, «Nonparametric Inference for a Family of Counting Processes», *The Annals of Statistics*, vol. 6, n.º 4, 1978, pp. 701-726, <https://doi.org/10.1214/aos/1176344247>.
+
+[^res-1555-km]: Superintendencia Financiera de Colombia, Resolución 1555 del 30 de julio de 2010, considerandos, <https://normativa.colpensiones.gov.co/colpensiones/compilacion/docs/resolucion_superfinanciera_1555_2010.htm>.
+
+
+## Notación y convenciones
+
+Seguimos la notación del capítulo anterior, la del libro de Klugman, Panjer y Willmot para la estimación con datos incompletos[^loss-models] y la de Dickson, Hardy y Waters para la estimación de la fuerza de mortalidad. El tiempo se mide en años desde un origen que hay que declarar en cada problema: la entrada a la póliza en la cartera de perros, el nacimiento en un estudio por edad. Un sombrero sobre un símbolo indica que la cantidad se estima con datos.
+
+| Símbolo | Significado | Símbolo | Significado |
+|---|---|---|---|
+| $T$ | Tiempo hasta la muerte, medido desde el origen | $C$ | Tiempo hasta la censura |
+| $Y$ | Tiempo observado, $\min(T,C)$ | $\delta$ | Indicador de muerte observada, $\mathbf{1}\{T\leq C\}$ |
+| $e_i$ | Tiempo de ingreso de la vida $i$ a la observación | $n$ | Número de vidas observadas |
+| $t_1<\cdots<t_m$ | Tiempos distintos en que se observan muertes | $d_j$ | Muertes observadas en $t_j$ |
+| $r_j$ | Vidas en riesgo justo antes de $t_j$ | $\widehat{S}(t)$ | Estimador de Kaplan y Meier de $S(t)=\Pr(T>t)$ |
+| $\widehat{H}(t)$ | Estimador de Nelson y Aalen del riesgo acumulado | $\widehat{S}(t^-)$ | Valor de la curva justo antes de $t$ |
+| $l_x$, $d_x$, $q_x$ | Columnas de la tabla empírica, con $l_x=l_0\,\widehat{S}(x)$ | $L_x$ | Años vividos por la cohorte entre $x$ y $x+1$ |
+| $E^c_x$ | Exposición observada entre $x$ y $x+1$, en años | $\widehat{\mu}_x$ | Fuerza de mortalidad estimada en $[x,x+1)$ |
+| $\mathring{e}_{x:\angl{n}}$ | Expectativa completa temporal a $n$ años | $z$ | Cuantil normal, $z=1.96$ al 95 % |
+| $\widehat{S}^{(\tau)}(t)$ | Persistencia: probabilidad estimada de que la póliza siga vigente en $t$ | $\widehat{F}^{(c)}(t)$ | Probabilidad estimada de que la póliza se cancele antes de $t$ |
+
+Algunas aclaraciones. En la cartera de perros, $x$ es la *duración desde la entrada a la póliza*, no la edad del perro: ${}_tp_x$ es la probabilidad de que un perro que lleva $x$ años asegurado siga vivo $t$ años más. Cambiar el nombre de la columna no convierte duraciones en edades. Las vidas en riesgo se escriben $r_j$, como en el capítulo anterior; la función `km_lifetable()` las guarda en la columna `n_risk`. Y las probabilidades estimadas llevan sombrero, $\widehat{S}$, ${}_t\widehat{p}_x$, cuando queremos subrayar que vienen de una muestra; en las tablas empíricas, donde no hay confusión posible, lo omitimos.
+
+::: {.callout-warning title="Una muerte no es una salida" icon=false}
+Ojo con las salidas de la base. Todas parecen iguales, una fecha en la que el perro dejó de estar en la cartera, pero solo la muerte es el evento que se estudia. Un retiro, un cambio de propietario o el cierre del estudio son censuras, y confundirlas con muertes es el error más costoso de este capítulo. En la sección de persistencia los papeles se invierten: allí lo que interesa es la cancelación de la póliza, y la muerte del perro pasa a ser otra manera de salir de la cartera.
+:::
+
+[^loss-models]: S. A. Klugman, H. H. Panjer y G. E. Willmot, *Loss Models: From Data to Decisions*, 5.ª ed., Wiley, 2019.
+
+
+## Observaciones incompletas: la censura
+
+Antes de abrir la base completa, Paola toma ocho perros y se hace una pregunta sencilla: ¿cuál es la probabilidad de que un perro asegurado siga vivo seis años después de entrar a la póliza? En notación del capítulo anterior, quiere estimar $S(6)=\Pr(T>6)$, donde $T$ es el tiempo, en años desde la entrada, hasta la muerte del perro. Los ocho perros se observaron así:
+
+| Perro | Años observados | Motivo de salida | ¿Murió? |
+|:---:|:---:|:---|:---:|
+| 1 | 1 | Fallecimiento | Sí |
+| 2 | 2 | Retiro de la póliza | No |
+| 3 | 3 | Fallecimiento | Sí |
+| 4 | 4 | Fallecimiento | Sí |
+| 5 | 5 | Cambio de propietario | No |
+| 6 | 6 | Fallecimiento | Sí |
+| 7 | 7 | Fin del estudio | No |
+| 8 | 8 | Fin del estudio | No |
+
+Cuatro perros murieron en los primeros seis años: el 1, el 3, el 4 y el 6. El perro 6 murió exactamente a los seis años, de modo que no sobrevivió *más* de seis. Los perros 7 y 8 sí pasaron de los seis años. El problema son los perros 2 y 5: de ellos solo sabemos que vivieron por lo menos 2 y 5 años, respectivamente.
+
+### Tres caminos que no funcionan
+
+Veamos qué pasa si tratamos a esos dos perros de las tres maneras que se le ocurrirían a cualquiera.
+
+El primer camino es contarlos como vivos. Si los perros 2 y 5 hubieran sobrevivido a los seis años, habría $8-4=4$ sobrevivientes, y la estimación sería $4/8=0.5$. Pero nada garantiza que el perro 2, que salió a los dos años, haya llegado a los seis. Este camino sobrestima la sobrevida.
+
+El segundo es contarlos como muertos. Entonces solo los perros 7 y 8 sobrevivirían, y la estimación sería $2/8=0.25$. Ahora suponemos lo contrario, que el perro 5 murió antes de los seis años, y tampoco hay razón para ello. Este camino subestima la sobrevida.
+
+El tercero es borrarlos de la base. Quedan seis perros, de los cuales sobreviven dos, y la estimación sería $2/6\approx0.3333$. Parece el más prudente, pero también falla, y por una razón más sutil. El perro 2 estaba vivo y en observación cuando murió el perro 1. Al borrarlo, la muerte del año 1 se reparte entre seis perros en lugar de ocho, y la mortalidad del primer año queda inflada. Algo parecido ocurre con el perro 5 en los años 3 y 4. Borrar una censura no es neutral: desecha años de vida que sí se observaron, y todos esos años son de sobrevida.
+
+La respuesta correcta, que deduciremos en la sección siguiente, es $\widehat{S}(6)=7/18\approx0.3889$. Ninguno de los tres caminos la da, porque ninguno usa lo que de verdad sabemos de los perros 2 y 5: que vivieron 2 y 5 años, y nada más.
+
+### Censura por la derecha
+
+Pongamos nombre a lo que acabamos de ver.
+
+::: {.callout-note title="Definición. Censura por la derecha" icon=false}
+Sea $T$ el tiempo hasta la muerte de una vida y $C$ el tiempo hasta que deja de observarse por otra causa. Hay **censura por la derecha** cuando, en lugar de $T$, se observa el par
+$$
+Y:=\min(T,C),\qquad \delta:=\mathbf{1}\{T\leq C\}.
+$$
+Si $\delta=1$, la muerte se observó en el tiempo $Y$. Si $\delta=0$, la vida fue censurada en $Y$ y solo se sabe que $T>Y$.
+:::
+
+La convención $T\leq C$ asigna la muerte cuando los dos tiempos coinciden: un perro que muere el día en que se cierra el estudio cuenta como muerto. Se llama censura *por la derecha* porque lo que no se observa es la cola derecha de la vida, lo que habría pasado después de $Y$.
+
+La pregunta natural es qué hace falta suponer para que las vidas censuradas no distorsionen la estimación. Bien, la idea es que salir de la observación no diga nada sobre el riesgo de morir.
+
+::: {.callout-note title="Definición. Censura independiente" icon=false}
+La censura es **independiente** si $T$ y $C$ son variables aleatorias independientes.
+:::
+
+Veamos qué garantiza este supuesto. Tome un tiempo $t$ y un incremento pequeño $h>0$, y calcule la probabilidad de morir en $[t,t+h)$ para una vida que a los $t$ años sigue viva y sigue en observación:
+
+$$
+\begin{aligned}
+&\Pr(t\leq T<t+h\mid T\geq t,\ C\geq t)\\
+&\quad=\frac{\Pr(t\leq T<t+h,\ C\geq t)}{\Pr(T\geq t,\ C\geq t)}
+&& \text{probabilidad condicional}\\
+&\quad=\frac{\Pr(t\leq T<t+h)\,\Pr(C\geq t)}{\Pr(T\geq t)\,\Pr(C\geq t)}
+&& \text{por la independencia de } T \text{ y } C\\
+&\quad=\Pr(t\leq T<t+h\mid T\geq t)
+&& \text{cancelando } \Pr(C\geq t)
+\end{aligned}
+$$
+
+Esto quiere decir que las vidas que siguen en observación en el tiempo $t$ mueren, en el instante siguiente, con la misma intensidad que todas las vidas que siguen vivas en $t$, observadas o no. Son una muestra representativa de los sobrevivientes, y por eso podemos estimar el riesgo de morir en $t$ solo con ellas.
+
+Ahora bien, el supuesto no se puede comprobar con los datos. Anastasios Tsiatis demostró en 1975 que la distribución de los pares observados $(Y,\delta)$ no determina la distribución de $T$ a menos que se suponga que $T$ y $C$ son independientes: un modelo con censura dependiente y otro con censura independiente pueden producir exactamente los mismos datos.[^tsiatis-1975] Que la censura sea independiente es un juicio sobre la manera en que las vidas salen de la observación, y ese juicio le corresponde al actuario. En la cartera de Paola, el cierre del estudio es una censura administrativa, y es razonable tratarla como independiente si la fecha de entrada de cada perro no tiene que ver con su salud. Cuidado con el retiro de la póliza: si algunos propietarios cancelan cuando el perro enferma, los perros censurados están más enfermos que los que se quedan, y la curva estimada saldrá más optimista que la real.
+
+### Vidas en riesgo
+
+Con la censura definida, podemos contar quién está expuesto a morir en cada momento.
+
+::: {.callout-note title="Definición. Tiempos de muerte, muertes y vidas en riesgo" icon=false}
+Sean $(Y_i,\delta_i)$, para $i=1,\ldots,n$, las observaciones, y sean $t_1<t_2<\cdots<t_m$ los tiempos distintos en que se observa al menos una muerte. Para cada $j$,
+$$
+d_j:=\sum_{i=1}^{n}\mathbf{1}\{Y_i=t_j,\ \delta_i=1\},
+\qquad
+r_j:=\sum_{i=1}^{n}\mathbf{1}\{Y_i\geq t_j\}.
+$$
+$d_j$ es el número de muertes en $t_j$ y $r_j$ el número de **vidas en riesgo** justo antes de $t_j$.
+:::
+
+La desigualdad $Y_i\geq t_j$ incluye en el conjunto en riesgo a las vidas censuradas exactamente en $t_j$, y la razón es sencilla. Si una muerte y una censura se registran el mismo día, ¿cuál ocurrió primero? Se conviene que la muerte, porque la vida censurada seguía en observación hasta ese día y también estaba expuesta a morir en él. Así, si justo antes de un tiempo hay diez perros, mueren dos y se retira uno, la probabilidad condicional de sobrevivir ese instante se estima con $1-2/10$, y después quedan siete perros en riesgo.
+
+En los ocho perros, los tiempos de muerte son $t_1=1$, $t_2=3$, $t_3=4$ y $t_4=6$, con una muerte en cada uno. Justo antes del año 1 están los ocho perros, $r_1=8$. Antes del año 3 ya salieron el perro 1, que murió, y el perro 2, que se retiró, y quedan $r_2=6$. Antes del año 4 quedan $r_3=5$. Y antes del año 6 ya salieron también el perro 4, que murió, y el perro 5, que cambió de dueño, de modo que $r_4=3$. Observe que las censuras no aparecen como muertes, pero sí reducen los denominadores siguientes.
+
+[^tsiatis-1975]: A. Tsiatis, «A Nonidentifiability Aspect of the Problem of Competing Risks», *Proceedings of the National Academy of Sciences of the United States of America*, vol. 72, n.º 1, 1975, pp. 20-22, <https://doi.org/10.1073/pnas.72.1.20>.
+
+
+## Estimador de Kaplan y Meier
+
+En el capítulo anterior vimos que, en una tabla de vida, la probabilidad de sobrevivir varios años es el producto de las probabilidades de sobrevivir cada uno: ${}_np_x=p_x\,p_{x+1}\cdots p_{x+n-1}$. La idea de Kaplan y Meier es la misma, con una diferencia: en lugar de partir el tiempo en años, lo parten en los instantes en que se observa una muerte, y estiman cada probabilidad condicional solo con las vidas que en ese instante siguen en riesgo.
+
+### Producto límite
+
+Suponga que nadie muere en el instante $0$, de modo que $S(0)=1$, y tome una partición $0=s_0<s_1<\cdots<s_K=t$ del intervalo $[0,t]$. Entonces
+
+$$
+\begin{aligned}
+S(t)
+&=\frac{S(s_1)}{S(s_0)}\cdot\frac{S(s_2)}{S(s_1)}\cdots\frac{S(s_K)}{S(s_{K-1})}
+&& \text{producto telescópico, con } S(s_0)=1\\
+&=\prod_{k=1}^{K}\Pr(T>s_k\mid T>s_{k-1})
+&& \text{probabilidad condicional}
+\end{aligned}
+$$
+
+Cada factor es la probabilidad de sobrevivir el intervalo $(s_{k-1},s_k]$ para quien llegó vivo a $s_{k-1}$, y lo natural es estimarlo con las vidas que estaban en observación al comenzar ese intervalo:
+
+$$
+\widehat{\Pr}(T>s_k\mid T>s_{k-1})
+=1-\frac{\text{muertes observadas en }(s_{k-1},s_k]}{\text{vidas en riesgo al comenzar el intervalo}}.
+$$
+
+Ahora refinemos la partición hasta que cada intervalo contenga a lo sumo uno de los tiempos observados. En los intervalos sin muertes el factor estimado es $1$, y no cambia el producto. En el intervalo que contiene el tiempo de muerte $t_j$, las vidas en riesgo al comenzar el intervalo son exactamente las que tienen $Y_i\geq t_j$, es decir, $r_j$, y el factor es $1-d_j/r_j$. En el límite, el producto deja de depender de la partición, y de ahí el nombre que le dieron Kaplan y Meier: estimador *producto límite*.
+
+::: {.callout-note title="Definición. Estimador de Kaplan y Meier" icon=false}
+Con los tiempos de muerte $t_1<\cdots<t_m$, las muertes $d_j$ y las vidas en riesgo $r_j$, el **estimador de Kaplan y Meier** de la función de sobrevida es
+$$
+\widehat{S}(t):=\prod_{j:\,t_j\leq t}\left(1-\frac{d_j}{r_j}\right),
+$$
+con $\widehat{S}(t)=1$ para $t<t_1$.
+:::
+
+De la definición salen varias propiedades que conviene tener presentes. $\widehat{S}$ es una función escalonada, continua por la derecha, que solo baja en los tiempos de muerte; en $t_j$ el salto es $\widehat{S}(t_j^-)\,d_j/r_j$, la sobrevida que se traía multiplicada por la proporción de muertes. Las censuras no producen saltos: su único efecto es reducir los $r_j$ siguientes. Si la observación más larga es una censura, $\widehat{S}$ termina en un valor positivo y no dice nada de lo que pasa después; si es una muerte con $r_m=d_m$, la curva llega a cero.
+
+### Ocho perros, a mano
+
+Veamos el estimador en acción con el caso pequeño de la sección anterior, antes de pasar a los 257 perros.
+
+::: {.callout-tip title="Ejemplo. Producto límite con los ocho perros" icon=false}
+Ya contamos las vidas en riesgo en cada tiempo de muerte de los ocho perros, y el producto se arma así:
+
+| $t_j$ | $r_j$ | $d_j$ | $1-d_j/r_j$ | $\widehat{S}(t_j)$ | Valor decimal |
+|:---:|:---:|:---:|:---:|:---:|:---:|
+| 1 | 8 | 1 | $7/8$ | $7/8$ | 0.8750 |
+| 3 | 6 | 1 | $5/6$ | $35/48$ | 0.7292 |
+| 4 | 5 | 1 | $4/5$ | $7/12$ | 0.5833 |
+| 6 | 3 | 1 | $2/3$ | $7/18$ | 0.3889 |
+
+$$
+\begin{aligned}
+\widehat{S}(3)&=\frac78\cdot\frac56=\frac{35}{48}
+&& \text{el perro 2 ya no está en riesgo}\\
+\widehat{S}(4)&=\frac{35}{48}\cdot\frac45=\frac{7}{12}
+&& \text{multiplicando por el factor del año 4}\\
+\widehat{S}(6)&=\frac{7}{12}\cdot\frac23=\frac{7}{18}
+&& \text{el perro 5 ya no está en riesgo}
+\end{aligned}
+$$
+
+Así pues, $\widehat{S}(6)=7/18\approx0.3889$, el valor que anunciamos. Las censuras de los años 7 y 8 no cambian la curva, que termina en $7/18$ porque los dos últimos perros seguían vivos al cerrar el estudio.
+:::
+
+Fíjese en dónde quedó este valor: entre $0.3333$, el de borrar las censuras, y $0.5$, el de contarlas como vivas. Bradley Efron mostró en 1967 una manera de verlo que explica por qué.[^efron-1967] Empiece dándole a cada perro una probabilidad de $1/8$. Cada vez que hay una muerte, la curva baja en la probabilidad del perro que murió. Cada vez que hay una censura, la probabilidad del perro censurado no desaparece ni se le asigna a una muerte: se reparte por partes iguales entre los perros que siguen en observación, que son los únicos que pudieron haber muerto después. Con los ocho perros:
+
+$$
+\begin{aligned}
+\widehat{S}(1)&=1-\tfrac18=\tfrac78
+&& \text{muere el perro 1}\\
+\tfrac18+\tfrac16\cdot\tfrac18&=\tfrac{7}{48}
+&& \text{el perro 2 reparte su } \tfrac18 \text{ entre los 6 restantes}\\
+\widehat{S}(4)&=\tfrac78-\tfrac{7}{48}-\tfrac{7}{48}=\tfrac{7}{12}
+&& \text{mueren los perros 3 y 4}\\
+\tfrac{7}{48}+\tfrac13\cdot\tfrac{7}{48}&=\tfrac{7}{36}
+&& \text{el perro 5 reparte su } \tfrac{7}{48} \text{ entre los 3 restantes}\\
+\widehat{S}(6)&=\tfrac{7}{12}-\tfrac{7}{36}=\tfrac{7}{18}
+&& \text{muere el perro 6}
+\end{aligned}
+$$
+
+Es la misma curva. La censura le entrega su probabilidad a quienes la sobrevivieron, que es exactamente lo que ninguno de los tres caminos ingenuos hacía: el primero se la daba a la sobrevida indefinida, el segundo a una muerte que no se observó y el tercero a todos, incluidos los que ya habían muerto.
+
+### Kaplan y Meier como máxima verosimilitud
+
+La deducción anterior es intuitiva, pero no dice por qué este estimador y no otro. Kaplan y Meier mostraron que el producto límite es el estimador de máxima verosimilitud de $S$ cuando no se supone ninguna forma para la distribución. Veamos la demostración para el caso en que la distribución pone su probabilidad en los tiempos de muerte observados, que es donde la pone el estimador de máxima verosimilitud.
+
+**Paso 1.** Sea $h_j:=\Pr(T=t_j\mid T\geq t_j)$ la probabilidad de morir en $t_j$ para quien llegó vivo a ese instante. Entonces $\Pr(T>t)=\prod_{j:\,t_j\leq t}(1-h_j)$, y estimar $S$ es lo mismo que estimar $h_1,\ldots,h_m$.
+
+**Paso 2.** Una vida que muere en $t_j$ aporta a la verosimilitud la probabilidad de haber sobrevivido los tiempos anteriores y morir en $t_j$, que es $h_j\prod_{k<j}(1-h_k)$. Una vida censurada en $c$, con $t_j\leq c<t_{j+1}$, aporta la probabilidad de seguir viva en $c$, que es $\prod_{k\leq j}(1-h_k)$. Como la censura es independiente, la distribución de $C$ aparece como un factor aparte que no depende de los $h_j$ y no cambia el máximo.
+
+**Paso 3.** La verosimilitud es $\prod_{j}h_j^{\,d_j}(1-h_j)^{\,r_j-d_j}$. Fije $t_j$. Cada una de las $r_j$ vidas en riesgo en $t_j$ aporta un factor $h_j$ si muere ahí o un factor $1-h_j$ si sobrevive ese instante, y las vidas que ya salieron no aportan nada sobre $h_j$. Como mueren $d_j$ y sobreviven $r_j-d_j$,
+$$
+L(h_1,\ldots,h_m)=\prod_{j=1}^{m}h_j^{\,d_j}\,(1-h_j)^{\,r_j-d_j}.
+$$
+
+**Paso 4.** La log-verosimilitud se separa en una suma de términos que dependen de un solo $h_j$:
+
+$$
+\begin{aligned}
+\ell&=\sum_{j=1}^{m}\Big[d_j\ln h_j+(r_j-d_j)\ln(1-h_j)\Big]
+&& \text{tomando logaritmo}\\
+\frac{\partial\ell}{\partial h_j}&=\frac{d_j}{h_j}-\frac{r_j-d_j}{1-h_j}=0
+&& \text{derivando respecto de } h_j\\
+\widehat{h}_j&=\frac{d_j}{r_j}
+&& \text{despejando}
+\end{aligned}
+$$
+
+La segunda derivada, $-d_j/h_j^2-(r_j-d_j)/(1-h_j)^2$, es negativa, así que se trata de un máximo. Por la propiedad de invarianza de los estimadores de máxima verosimilitud, el estimador de $S(t)=\prod(1-h_j)$ es $\prod(1-\widehat{h}_j)$, que es el de Kaplan y Meier.
+
+::: {.callout-important title="Resultado. Kaplan y Meier es el estimador de máxima verosimilitud" icon=false}
+Con censura por la derecha independiente, el estimador de máxima verosimilitud no paramétrico de la probabilidad de morir en $t_j$ es $\widehat{h}_j=d_j/r_j$, y el de la función de sobrevida es
+$$
+\boxed{\widehat{S}(t)=\prod_{j:\,t_j\leq t}\left(1-\frac{d_j}{r_j}\right)}
+$$
+:::
+
+La pregunta natural es qué pasa cuando no hay censura. Si el estimador es bueno, debería dar la respuesta obvia, la proporción de vidas que sobreviven.
+
+::: {.callout-important title="Resultado. Sin censura, Kaplan y Meier es la proporción de sobrevivientes" icon=false}
+Si ninguna de las $n$ vidas es censurada, para todo $t\geq0$
+$$
+\boxed{\widehat{S}(t)=\frac{\#\{i:\ Y_i>t\}}{n}}
+$$
+:::
+
+Para verlo, note que sin censura las únicas salidas son muertes, de modo que las vidas en riesgo en un tiempo de muerte son las del anterior menos las que murieron: $r_{j+1}=r_j-d_j$, con $r_1=n$. Si $t_k\leq t<t_{k+1}$,
+
+$$
+\begin{aligned}
+\widehat{S}(t)
+&=\prod_{j=1}^{k}\frac{r_j-d_j}{r_j}
+&& \text{por la definición}\\
+&=\frac{r_2}{r_1}\cdot\frac{r_3}{r_2}\cdots\frac{r_{k+1}}{r_k}
+&& \text{porque } r_{j+1}=r_j-d_j\\
+&=\frac{r_{k+1}}{n}
+&& \text{cancelando en cadena}
+\end{aligned}
+$$
+
+y $r_{k+1}$, las vidas que siguen vivas después de $t_k$, es el número de vidas con $Y_i>t$. Es la tabla de vida del capítulo anterior, ${}_tp_0=l_t/l_0$, con los perros de la muestra en el papel de la cohorte. Kaplan y Meier generaliza esa proporción al caso en que algunas vidas no se observan hasta el final.
+
+### Kaplan y Meier con `km_lifetable()`
+
+En `tidyactuarial`, el estimador se calcula con `km_lifetable()`. La función recibe los tiempos observados y los indicadores de muerte, cuenta las vidas en riesgo, multiplica los factores y, con la curva estimada, construye una tabla de vida en los cortes que se le indiquen.
+
+::: {.callout-note title="Función tidyactuarial: `km_lifetable()`" icon=false}
+`km_lifetable()` estima la función de sobrevida de Kaplan y Meier con censura por la derecha y, si se da, entrada tardía, y construye con ella una tabla de vida empírica.
+
+```r
+km_lifetable(
+  time,
+  status,
+  entry = NULL,
+  breaks = NULL,
+  radix = 100000,
+  conf_level = 0.95,
+  assumption = c("UDD", "CF", "Balducci")
+)
+```
+
+La función `km_lifetable()` funciona mediante los siguientes argumentos:
+
+1. `time` (obligatorio): los tiempos observados $Y_i$, hasta la muerte o la censura, todos en la misma unidad.
+2. `status` (obligatorio): los indicadores $\delta_i$, con $1$ si se observó la muerte y $0$ si hubo censura. Debe tener el mismo largo que `time`.
+3. `entry` (opcional): los tiempos de ingreso $e_i$ a la observación, en la misma escala que `time`, con $e_i\leq Y_i$. Con `NULL`, el valor por defecto, todas las vidas entran en $0$.
+4. `breaks` (opcional): los cortes de la tabla de vida. Con `NULL`, la función usa los enteros desde $0$ hasta el mayor tiempo observado, redondeado hacia arriba.
+5. `radix` (opcional): el valor de $l_0$ de la tabla, por defecto $100\,000$. No cambia ninguna probabilidad.
+6. `conf_level` (opcional): el nivel de los intervalos de confianza de la curva, por defecto $0.95$.
+7. `assumption` (opcional): el supuesto dentro de cada intervalo de la tabla, `"UDD"`, `"CF"` o `"Balducci"`, que se usa para calcular $L_x$ y las columnas que dependen de él. No afecta la curva.
+
+**Salida.** Una lista con dos tibbles. `km` tiene una fila por cada tiempo observado distinto, sea de muerte o de censura, con las columnas `time`, `n_risk` ($r_j$), `d` ($d_j$), `censored`, `S` ($\widehat{S}$), `varS`, `seS`, `ci_low` y `ci_high`. `lifetable` tiene una fila por intervalo $[x,x')$ entre cortes consecutivos, con las columnas `x`, `x_next`, `width`, `lx`, `dx`, `qx`, `px`, `mx`, `ax`, `Lx`, `Tx` y `ex`.
+:::
+
+Con los ocho perros:
+
+```{r}
+#| label: km-ocho-perros
+
+ocho_perros <- tibble::tibble(
+  perro = 1:8,
+  tiempo = 1:8,                       # años observados, Y
+  murio = c(1, 0, 1, 1, 0, 1, 0, 0)   # 1 si murió, 0 si fue censurado
+)
+
+km_ocho <- km_lifetable(
+  time = ocho_perros$tiempo,          # tiempos observados
+  status = ocho_perros$murio,         # indicadores de muerte
+  breaks = 0:8,                       # cortes anuales de la tabla
+  radix = 100000,                     # cohorte de 100 000
+  conf_level = 0.95,                  # intervalos al 95 %
+  assumption = "UDD"                  # supuesto dentro de cada año
+)
+
+km_ocho$km |>
+  dplyr::select(time, n_risk, d, censored, S)
+```
+
+La salida tiene ocho filas, una por perro, porque los ocho tiempos son distintos. En las filas de censura, `d` vale cero y la curva no cambia. Comparemos con el cálculo a mano:
+
+```{r}
+#| label: auditoria-km-ocho
+#| echo: false
+#| results: asis
+
+s_ocho_mano <- c(7 / 8, 35 / 48, 7 / 12, 7 / 18)
+
+s_ocho_paquete <- km_ocho$km |>
+  dplyr::filter(d > 0) |>
+  dplyr::pull(S)
+
+tabla_comparacion(
+  magnitud = paste0("S(", c(1, 3, 4, 6), ")"),
+  analitico = s_ocho_mano,
+  paquete = s_ocho_paquete,
+  digits = 6,
+  titulo = "Ocho perros: el producto a mano y km_lifetable()"
+)
+```
+
+El cálculo a mano y la función coinciden en todas las cifras. Con ocho perros, el camino a mano fue casi tan corto como el código: cuatro fracciones. Con los 257 perros de la cartera, y dieciséis tiempos de muerte, ya no lo será, y por eso conviene haber comprobado antes, en un caso pequeño, que la función hace lo que dice la fórmula.
+
+[^efron-1967]: B. Efron, «The Two Sample Problem with Censored Data», *Proceedings of the Fifth Berkeley Symposium on Mathematical Statistics and Probability*, vol. 4, University of California Press, 1967, pp. 831-853.
+
+
+## Incertidumbre de la curva
+
+El valor $\widehat{S}(6)=7/18$ salió de ocho perros. Si Paola hubiera tenido ochocientos y la misma proporción de muertes, el estimador daría lo mismo, pero nadie confiaría igual en los dos números. Hace falta medir cuánto puede variar $\widehat{S}(t)$ de una muestra a otra.
+
+### Fórmula de Greenwood
+
+La deducción usa dos veces el método delta, que ya usamos en capítulos anteriores: si $\widehat{\theta}$ tiene varianza pequeña y $g$ es derivable, $\operatorname{Var}\big(g(\widehat{\theta})\big)\approx g'(\theta)^2\operatorname{Var}(\widehat{\theta})$.
+
+**Paso 1.** Pasamos a logaritmos para convertir el producto en una suma: $\ln\widehat{S}(t)=\sum_{t_j\leq t}\ln(1-\widehat{h}_j)$, con $\widehat{h}_j=d_j/r_j$.
+
+**Paso 2.** La varianza estimada de cada $\widehat{h}_j$ es $\widehat{h}_j(1-\widehat{h}_j)/r_j$. La calculamos con la verosimilitud de la sección anterior. La segunda derivada de $\ell$ respecto de $h_j$, evaluada en $\widehat{h}_j$, es
+
+$$
+\begin{aligned}
+-\frac{\partial^2\ell}{\partial h_j^2}\bigg|_{\widehat{h}_j}
+&=\frac{d_j}{\widehat{h}_j^{\,2}}+\frac{r_j-d_j}{(1-\widehat{h}_j)^2}
+&& \text{derivando dos veces}\\
+&=\frac{r_j^2}{d_j}+\frac{r_j^2}{r_j-d_j}
+&& \text{reemplazando } \widehat{h}_j=d_j/r_j\\
+&=\frac{r_j^3}{d_j\,(r_j-d_j)}
+&& \text{sumando las fracciones}
+\end{aligned}
+$$
+
+y su inverso estima la varianza: $\widehat{\operatorname{Var}}(\widehat{h}_j)=d_j(r_j-d_j)/r_j^3=\widehat{h}_j(1-\widehat{h}_j)/r_j$, la varianza de una proporción binomial con $r_j$ ensayos. Como $\ell$ es una suma de términos que dependen de un solo $h_j$, las derivadas cruzadas son cero, y los $\widehat{h}_j$ son asintóticamente independientes.
+
+**Paso 3.** $\widehat{\operatorname{Var}}\big(\ln\widehat{S}(t)\big)=\sum_{t_j\leq t}d_j/[r_j(r_j-d_j)]$. Aplicamos el método delta con $g(h)=\ln(1-h)$, cuya derivada es $-1/(1-h)$, y sumamos:
+
+$$
+\begin{aligned}
+\widehat{\operatorname{Var}}\big(\ln\widehat{S}(t)\big)
+&=\sum_{t_j\leq t}\frac{1}{(1-\widehat{h}_j)^2}\cdot\frac{\widehat{h}_j(1-\widehat{h}_j)}{r_j}
+&& \text{por la independencia asintótica}\\
+&=\sum_{t_j\leq t}\frac{\widehat{h}_j}{r_j\,(1-\widehat{h}_j)}
+&& \text{simplificando}\\
+&=\sum_{t_j\leq t}\frac{d_j}{r_j\,(r_j-d_j)}
+&& \text{reemplazando } \widehat{h}_j=d_j/r_j
+\end{aligned}
+$$
+
+**Paso 4.** Volvemos de los logaritmos con $g(u)=e^u$, cuya derivada en $\ln S$ es $S$: $\widehat{\operatorname{Var}}\big(\widehat{S}(t)\big)=\widehat{S}(t)^2\,\widehat{\operatorname{Var}}\big(\ln\widehat{S}(t)\big)$.
+
+::: {.callout-important title="Resultado. Fórmula de Greenwood" icon=false}
+Para $t$ menor que el último tiempo de muerte con $r_j>d_j$,
+$$
+\boxed{\widehat{\operatorname{Var}}\big(\widehat{S}(t)\big)=\widehat{S}(t)^2\sum_{j:\,t_j\leq t}\frac{d_j}{r_j\,(r_j-d_j)}}
+$$
+:::
+
+La fórmula tiene sentido: cada muerte suma un término que crece cuando $r_j$ es pequeño, de modo que la varianza aumenta a medida que la curva avanza y quedan menos vidas en riesgo. Y, como en la sección anterior, conviene preguntarse qué da cuando no hay censura.
+
+::: {.callout-important title="Resultado. Sin censura, Greenwood es la varianza binomial" icon=false}
+Si ninguna de las $n$ vidas es censurada, la fórmula de Greenwood se reduce a
+$$
+\boxed{\widehat{\operatorname{Var}}\big(\widehat{S}(t)\big)=\frac{\widehat{S}(t)\,\big(1-\widehat{S}(t)\big)}{n}}
+$$
+:::
+
+Sin censura, $r_{j+1}=r_j-d_j$ y $\widehat{S}(t)=r_{k+1}/n$ para $t_k\leq t<t_{k+1}$. Cada término de la suma se parte en dos fracciones que se cancelan en cadena:
+
+$$
+\begin{aligned}
+\sum_{j=1}^{k}\frac{d_j}{r_j\,(r_j-d_j)}
+&=\sum_{j=1}^{k}\left(\frac{1}{r_j-d_j}-\frac{1}{r_j}\right)
+&& \text{fracciones parciales}\\
+&=\sum_{j=1}^{k}\left(\frac{1}{r_{j+1}}-\frac{1}{r_j}\right)
+&& \text{porque } r_{j+1}=r_j-d_j\\
+&=\frac{1}{r_{k+1}}-\frac1n
+&& \text{porque } r_1=n\\
+\widehat{S}(t)^2\left(\frac{1}{r_{k+1}}-\frac1n\right)
+&=\frac{r_{k+1}}{n^2}-\frac{r_{k+1}^2}{n^3}
+&& \text{multiplicando por } \widehat{S}(t)^2\\
+&=\frac{1}{n}\cdot\frac{r_{k+1}}{n}\left(1-\frac{r_{k+1}}{n}\right)
+&& \widehat{S}(t)^2=r_{k+1}^2/n^2
+\end{aligned}
+$$
+
+que es $\widehat{S}(t)\big(1-\widehat{S}(t)\big)/n$. Es la varianza de la proporción de éxitos en $n$ ensayos de Bernoulli, que es lo que $\widehat{S}(t)$ es cuando no hay censura.
+
+### Intervalos de confianza
+
+Con la varianza, lo primero que se le ocurre a uno es el intervalo simétrico $\widehat{S}(t)\pm z\sqrt{\widehat{\operatorname{Var}}(\widehat{S}(t))}$. Veamos qué da con los ocho perros.
+
+::: {.callout-tip title="Ejemplo. Un intervalo simétrico con probabilidades negativas" icon=false}
+A los seis años, la suma de Greenwood de los ocho perros es
+
+$$
+\frac{1}{8\cdot7}+\frac{1}{6\cdot5}+\frac{1}{5\cdot4}+\frac{1}{3\cdot2}=0.267857,
+$$
+
+la varianza es $(7/18)^2(0.267857)=0.040509$, el error estándar es $0.201269$, y el intervalo al 95 % va de $0.3889-1.96(0.2013)=-0.0056$ a $0.7834$. ¡Una probabilidad negativa!
+:::
+
+El intervalo simétrico no sabe que $S(t)$ vive en $[0,1]$, y con muestras pequeñas o en las colas se sale de ese rango.
+
+La solución es construir el intervalo para una transformación de $S$ que pueda tomar cualquier valor real, y volver. La que usa `km_lifetable()` es $u=\ln\big(-\ln S\big)$, que lleva $(0,1)$ en toda la recta. Por el método delta, con $g(s)=\ln(-\ln s)$ y $g'(s)=1/(s\ln s)$,
+
+$$
+\widehat{\operatorname{Var}}(\widehat{u})
+=\frac{1}{\widehat{S}^2(\ln\widehat{S})^2}\,\widehat{\operatorname{Var}}(\widehat{S})
+=\frac{1}{(\ln\widehat{S})^2}\sum_{t_j\leq t}\frac{d_j}{r_j\,(r_j-d_j)}.
+$$
+
+Llamemos $s_u$ a la raíz de esa cantidad. El intervalo para $u$ es $\widehat{u}\pm z\,s_u$, y para volver a $S$ usamos $S=\exp(-e^{u})$, que es decreciente: el extremo superior de $u$ da el extremo inferior de $S$. Como $e^{\widehat{u}}=-\ln\widehat{S}$,
+
+$$
+\begin{aligned}
+\exp\left(-e^{\widehat{u}+z s_u}\right)
+&=\exp\left(-e^{\widehat{u}}\,e^{z s_u}\right)
+&& \text{separando la exponencial}\\
+&=\exp\left(e^{z s_u}\ln\widehat{S}\right)
+&& \text{porque } e^{\widehat{u}}=-\ln\widehat{S}\\
+&=\widehat{S}^{\,e^{z s_u}}
+&& \text{por la definición de potencia}
+\end{aligned}
+$$
+
+::: {.callout-important title="Resultado. Intervalo de confianza log-log" icon=false}
+Si $0<\widehat{S}(t)<1$, un intervalo de confianza aproximado al nivel $1-\alpha$ para $S(t)$ es
+$$
+\boxed{\left(\widehat{S}(t)^{\,\theta},\ \widehat{S}(t)^{\,1/\theta}\right),
+\qquad
+\theta=\exp\left(\frac{z}{\left|\ln\widehat{S}(t)\right|}\sqrt{\sum_{j:\,t_j\leq t}\frac{d_j}{r_j\,(r_j-d_j)}}\right)}
+$$
+con $z$ el cuantil $1-\alpha/2$ de la normal estándar.
+:::
+
+Como $\theta>1$ y $0<\widehat{S}<1$, se cumple $\widehat{S}^{\,\theta}<\widehat{S}<\widehat{S}^{\,1/\theta}$, y los dos extremos quedan siempre dentro de $(0,1)$. El intervalo no es simétrico alrededor de $\widehat{S}$, y no tiene por qué serlo.
+
+Volvamos a los ocho perros, ahora con el intervalo log-log.
+
+::: {.callout-tip title="Ejemplo. Intervalo log-log con los ocho perros" icon=false}
+A los seis años, $|\ln(7/18)|=0.944462$ y, con la misma suma de Greenwood del ejemplo anterior,
+
+$$
+\begin{gathered}
+\theta=\exp\left(\frac{1.96\sqrt{0.267857}}{0.944462}\right)=2.9271,\\
+\left((7/18)^{2.9271},\ (7/18)^{1/2.9271}\right)=(0.0630,\ 0.7242).
+\end{gathered}
+$$
+
+Los dos extremos son probabilidades. Claro está, con ocho perros el intervalo es enorme: la probabilidad de que un perro llegue a los seis años de póliza podría ser cualquier cosa entre 6 % y 72 %. Esa es la información que hay en ocho observaciones.
+:::
+
+Verifiquemos las cuatro varianzas y el intervalo con las fórmulas, a partir de los $r_j$ y $d_j$ que contamos a mano:
+
+```{r}
+#| label: greenwood-ocho
+
+greenwood_ocho <- tibble::tibble(
+  tiempo = c(1, 3, 4, 6),                     # tiempos de muerte
+  r = c(8, 6, 5, 3),                          # vidas en riesgo
+  d = c(1, 1, 1, 1)                           # muertes
+) |>
+  dplyr::mutate(
+    S = cumprod(1 - d / r),                   # Kaplan y Meier
+    suma = cumsum(d / (r * (r - d))),         # suma de Greenwood
+    varianza = S^2 * suma,                    # varianza de Greenwood
+    theta = exp(qnorm(0.975) * sqrt(suma) / abs(log(S))),
+    ic_inferior = S^theta,                    # extremo inferior
+    ic_superior = S^(1 / theta)               # extremo superior
+  )
+```
+
+`cumprod()` y `cumsum()` acumulan fila por fila: la primera multiplica los factores de Kaplan y Meier hasta cada tiempo de muerte, y la segunda suma los términos de Greenwood hasta ese mismo tiempo.
+
+```{r}
+#| label: auditoria-greenwood-ocho
+#| echo: false
+#| results: asis
+
+filas_muerte <- km_ocho$km |>
+  dplyr::filter(d > 0)
+
+seis_mano <- dplyr::filter(greenwood_ocho, tiempo == 6)
+seis_paquete <- dplyr::filter(filas_muerte, time == 6)
+
+tabla_comparacion(
+  magnitud = c(
+    paste0("Var S(", c(1, 3, 4, 6), ")"),
+    "Extremo inferior en 6",
+    "Extremo superior en 6"
+  ),
+  analitico = c(
+    greenwood_ocho$varianza,
+    seis_mano$ic_inferior,
+    seis_mano$ic_superior
+  ),
+  paquete = c(
+    filas_muerte$varS,
+    seis_paquete$ci_low,
+    seis_paquete$ci_high
+  ),
+  digits = 6,
+  titulo = "Ocho perros: Greenwood e intervalo log-log"
+)
+```
+
+Las columnas `varS`, `ci_low` y `ci_high` de `km_lifetable()` son, entonces, la fórmula de Greenwood y el intervalo log-log al nivel `conf_level`. Le sugerimos cambiar `conf_level` a `0.90` para ver cómo se angosta el intervalo, o a `0.99`, para ver cómo se extiende.
+
+::: {.callout-warning title="Intervalos puntuales, no una banda" icon=false}
+Ojo: cada intervalo vale para un $t$ fijo. Decir que, con 95 % de confianza, *toda la curva* está entre `ci_low` y `ci_high` es incorrecto: la probabilidad de que la curva verdadera se salga de los intervalos en *algún* tiempo es mayor que 5 %. Para una banda simultánea hacen falta otros métodos, que no estudiaremos aquí.
+:::
+
+
+## Experiencia de la cartera de perros
+
+Con el estimador deducido y verificado en un caso pequeño, Paola abre la base completa. La aseguradora tiene registrados 257 perros, clasificados por tamaño, con el tiempo que cada uno estuvo en observación desde la entrada a la póliza, si murió o no, y el motivo de la salida. Como muchos perros comparten los mismos valores, la base viene agregada: cada fila dice cuántos perros tuvieron ese tamaño, ese tiempo y ese desenlace.
+
+```{r}
+#| label: perfil-cartera
+
+perfil_cartera <- tibble::tribble(
+  ~tamano,   ~tiempo, ~murio, ~motivo,                ~n,
+  "pequeno",     0.8,      1, "fallecimiento",         3,
+  "pequeno",     1.2,      0, "retiro",                8,
+  "pequeno",     1.6,      1, "fallecimiento",         4,
+  "pequeno",     2.0,      0, "fin_estudio",          12,
+  "pequeno",     2.7,      1, "fallecimiento",         5,
+  "pequeno",     3.4,      0, "cambio_propietario",    7,
+  "pequeno",     4.1,      1, "fallecimiento",         6,
+  "pequeno",     5.0,      0, "fin_estudio",          16,
+  "pequeno",     6.2,      1, "fallecimiento",         5,
+  "pequeno",     7.4,      0, "fin_estudio",          11,
+  "mediano",     0.6,      1, "fallecimiento",         4,
+  "mediano",     1.0,      0, "retiro",               10,
+  "mediano",     1.9,      1, "fallecimiento",         7,
+  "mediano",     2.5,      0, "perdida_seguimiento",   8,
+  "mediano",     3.0,      1, "fallecimiento",         9,
+  "mediano",     3.8,      0, "fin_estudio",          14,
+  "mediano",     4.5,      1, "fallecimiento",         8,
+  "mediano",     5.6,      0, "fin_estudio",          17,
+  "mediano",     6.5,      1, "fallecimiento",         7,
+  "mediano",     7.8,      0, "fin_estudio",          10,
+  "grande",      0.5,      1, "fallecimiento",         5,
+  "grande",      0.9,      0, "retiro",                7,
+  "grande",      1.4,      1, "fallecimiento",         8,
+  "grande",      2.2,      1, "fallecimiento",        10,
+  "grande",      2.9,      0, "perdida_seguimiento",   8,
+  "grande",      3.5,      1, "fallecimiento",        11,
+  "grande",      4.2,      0, "fin_estudio",          12,
+  "grande",      5.1,      1, "fallecimiento",         9,
+  "grande",      6.0,      1, "fallecimiento",         7,
+  "grande",      7.2,      0, "fin_estudio",           9
+)
+```
+
+Para estimar necesitamos una fila por perro, y el código siguiente la arma en dos pasos encadenados con el pipe `|>`, que pasa el resultado de cada línea como primer argumento de la siguiente. Primero, `tidyr::uncount()` repite cada fila tantas veces como indica `n`: la fila de los 3 perros pequeños que murieron a los $0.8$ años se convierte en tres filas iguales. No agrega información, solo cambia la forma de la base. Después, `dplyr::mutate()` agrega una columna nueva, `perro`, con `dplyr::row_number()`, que numera las filas de 1 a 257, y el argumento `.before = 1` le pide que la ponga de primera, a la izquierda de `tamano`; sin él, la columna nueva quedaría al final. Así, cada perro queda con su número de identificación al comienzo de la fila, como en un registro de pólizas.
+
+```{r}
+#| label: base-individual
+
+perros <- perfil_cartera |>
+  tidyr::uncount(weights = n) |>                   # una fila por perro
+  dplyr::mutate(
+    perro = dplyr::row_number(),                   # numera de 1 a 257
+    .before = 1                                    # y la pone de primera
+  )
+
+resumen_tamano <- perros |>
+  dplyr::summarise(
+    perros = dplyr::n(),                           # perros observados
+    muertes = sum(murio),                          # muertes observadas
+    censuras = sum(murio == 0),                    # salidas sin muerte
+    .by = tamano
+  ) |>
+  dplyr::mutate(prop_censura = censuras / perros)
+
+resumen_motivo <- perros |>
+  dplyr::count(motivo, sort = TRUE) |>             # perros por motivo
+  dplyr::mutate(proporcion = n / sum(n))
+```
+
+El argumento `.by = tamano` de `dplyr::summarise()` hace los conteos por separado para cada tamaño, y `dplyr::count()` cuenta los perros de cada motivo de salida, de mayor a menor con `sort = TRUE`.
+
+```{r}
+#| label: tabla-resumen-tamano
+#| echo: false
+#| results: asis
+
+resumen_tamano |>
+  dplyr::bind_rows(
+    tibble::tibble(
+      tamano = "total",
+      perros = sum(resumen_tamano$perros),
+      muertes = sum(resumen_tamano$muertes),
+      censuras = sum(resumen_tamano$censuras)
+    ) |>
+      dplyr::mutate(prop_censura = censuras / perros)
+  ) |>
+  dplyr::transmute(
+    Tamaño = c("Pequeño", "Mediano", "Grande", "Total"),
+    Perros = as.character(perros),
+    Muertes = as.character(muertes),
+    Censuras = as.character(censuras),
+    `Proporción censurada` = prop_censura
+  ) |>
+  tabla_resultado(
+    titulo = "La cartera de perros por tamaño",
+    digits = 4,
+    align = c("l", "r", "r", "r", "r")
+  )
+```
+
+```{r}
+#| label: tabla-resumen-motivo
+#| echo: false
+#| results: asis
+
+resumen_motivo |>
+  dplyr::transmute(
+    Motivo = dplyr::case_match(
+      motivo,
+      "fallecimiento" ~ "Fallecimiento",
+      "fin_estudio" ~ "Fin del estudio",
+      "retiro" ~ "Retiro de la póliza",
+      "perdida_seguimiento" ~ "Pérdida de seguimiento",
+      "cambio_propietario" ~ "Cambio de propietario"
+    ),
+    Perros = as.character(n),
+    Proporción = proporcion
+  ) |>
+  tabla_resultado(
+    titulo = "Motivos de salida de la observación",
+    digits = 4,
+    align = c("l", "r", "r")
+  )
+```
+
+De los 257 perros, solo 108 murieron durante la observación; los otros 149, el 58 %, son censuras. Una proporción así de alta no invalida el estimador, porque el estimador fue construido para eso. Lo que importa es *por qué* salieron. Los 101 perros que estaban vivos al cerrar el estudio son censuras administrativas. Los 25 retiros, las 16 pérdidas de seguimiento y los 7 cambios de propietario merecen una revisión. Paola, que como contadora no usa un registro sin conciliarlo, compara las fechas de salida con las del pago de primas y de los reclamos, busca registros duplicados o con estados inconsistentes, y averigua si algún retiro ocurrió después de un diagnóstico. Que el motivo esté registrado como administrativo no prueba que la censura sea independiente.
+
+Observe también que la censura no se reparte igual entre los tamaños: es del 70 % en los perros pequeños y del 42 % en los grandes. Eso no es un problema para estimar cada curva por separado, pero sí una señal de que los tres grupos podrían tener mortalidades distintas, y lo estudiaremos en el problema del final del capítulo.
+
+### Curva de toda la cartera
+
+Estimamos la curva con los 257 perros. Usamos cortes anuales de 0 a 8 para la tabla de vida, que estudiaremos más adelante; la curva no depende de ellos.
+
+```{r}
+#| label: km-cartera
+
+km_cartera <- km_lifetable(
+  time = perros$tiempo,         # años desde la entrada a la póliza
+  status = perros$murio,        # 1 si murió, 0 si fue censurado
+  breaks = 0:8,                 # cortes anuales de la tabla
+  radix = 100000,               # cohorte de 100 000
+  conf_level = 0.95,            # intervalos al 95 %
+  assumption = "UDD"            # supuesto dentro de cada año
+)
+
+curva_cartera <- km_cartera$km
+```
+
+Comprobemos los primeros saltos a mano. Las primeras muertes ocurren a los $0.5$, $0.6$ y $0.8$ años, con 5, 4 y 3 muertes, y la primera censura no llega sino a los $0.9$ años. Antes de esa censura, entonces, la cartera se comporta como una muestra sin censura: $r_1=257$, $r_2=257-5=252$ y $r_3=252-4=248$. El producto se cancela en cadena, como en el resultado de la sección anterior:
+
+$$
+\begin{aligned}
+\widehat{S}(0.5)&=\frac{252}{257}=0.980545
+&& \text{mueren 5 de 257}\\
+\widehat{S}(0.6)&=\frac{252}{257}\cdot\frac{248}{252}=\frac{248}{257}=0.964981
+&& \text{mueren 4 de 252}\\
+\widehat{S}(0.8)&=\frac{248}{257}\cdot\frac{245}{248}=\frac{245}{257}=0.953307
+&& \text{mueren 3 de 248}
+\end{aligned}
+$$
+
+Para verificar el resto de la curva sin usar la función, contamos directamente en la base, para cada tiempo de muerte, cuántos perros tienen $Y_i\geq t_j$, y multiplicamos:
+
+```{r}
+#| label: km-cartera-a-mano
+
+km_a_mano <- perros |>
+  dplyr::filter(murio == 1) |>                      # solo las muertes
+  dplyr::count(tiempo, name = "d") |>               # muertes por tiempo
+  dplyr::mutate(
+    r = purrr::map_int(                             # vidas en riesgo:
+      tiempo,                                       # para cada t_j,
+      \(t) sum(perros$tiempo >= t)                  # cuenta los Y_i >= t_j
+    ),
+    S = cumprod(1 - d / r)                          # producto límite
+  )
+```
+
+La columna `r` es la definición de las vidas en riesgo escrita en R. `purrr::map_int()` recorre los tiempos de muerte uno por uno, y a cada uno le aplica la función `\(t) sum(perros$tiempo >= t)`: la comparación `perros$tiempo >= t` da un `TRUE` por cada perro que seguía en observación en $t_j$ y un `FALSE` por cada uno que ya había salido, y `sum()` cuenta los `TRUE`, porque R los toma como unos. Ese conteo es $r_j=\sum_i\mathbf{1}\{Y_i\geq t_j\}$, un número entero, y por eso se usa `map_int()` y no `map_dbl()`.
+
+```{r}
+#| label: auditoria-km-cartera
+#| echo: false
+#| results: asis
+
+tiempos_control <- c(0.5, 0.6, 0.8, 4.5, 6.5)
+
+control_cartera <- km_a_mano |>
+  dplyr::filter(tiempo %in% tiempos_control) |>
+  dplyr::left_join(
+    curva_cartera |>
+      dplyr::select(tiempo = time, S_paquete = S),
+    by = "tiempo"
+  )
+
+stopifnot(isTRUE(all.equal(
+  km_a_mano$S,
+  curva_cartera |> dplyr::filter(d > 0) |> dplyr::pull(S)
+)))
+
+cinco_anios <- dplyr::filter(curva_cartera, time == 4.5)   # S(5) = S(4.5)
+
+tabla_comparacion(
+  magnitud = paste0("S(", formatear_numero(control_cartera$tiempo, 1), ")"),
+  analitico = control_cartera$S,
+  paquete = control_cartera$S_paquete,
+  digits = 6,
+  titulo = "La cartera: producto contado en la base y km_lifetable()"
+)
+```
+
+Los dieciséis tiempos de muerte coinciden; la tabla muestra cinco. Ahora miremos la cola de la curva, donde la información escasea:
+
+```{r}
+#| label: tabla-cola-cartera
+#| echo: false
+#| results: asis
+
+curva_cartera |>
+  dplyr::filter(d > 0, time >= 4) |>
+  dplyr::transmute(
+    `Tiempo` = formatear_numero(time, 1),
+    `En riesgo` = as.character(n_risk),
+    Muertes = as.character(d),
+    `Factor` = 1 - d / n_risk,
+    `Sobrevida` = S
+  ) |>
+  tabla_resultado(
+    titulo = "Los últimos seis tiempos de muerte de la cartera",
+    digits = 4,
+    align = c("c", "r", "r", "r", "r")
+  )
+```
+
+En el primer tiempo de muerte, 5 muertes entre 257 perros dan un factor de $0.9805$. En el último, 7 muertes entre 37 dan $0.8108$. El mismo número de muertes pesa mucho más cuando quedan pocos perros, y por eso la cola de la curva es la parte menos confiable.
+
+Eso se ve en los intervalos. A los cinco años, la curva vale $\widehat{S}(5)=\widehat{S}(4.5)=`r formatear_numero(cinco_anios$S, 4)`$, porque no hay muertes entre $4.5$ y $5$, con un error estándar de `r formatear_numero(cinco_anios$seS, 4)` y un intervalo log-log al 95 % de $(`r formatear_numero(cinco_anios$ci_low, 4)`,\ `r formatear_numero(cinco_anios$ci_high, 4)`)$. Con 257 perros, la probabilidad de llegar a cinco años de póliza queda entre 53 % y 67 %. Es un rango de catorce puntos porcentuales, y Paola tendrá que decirlo cuando presente la tabla.
+
+### Gráfica de la curva
+
+Para graficar la curva, `tidyactuarial` tiene `plot_km()`.
+
+::: {.callout-note title="Función tidyactuarial: `plot_km()`" icon=false}
+`plot_km()` dibuja la curva de Kaplan y Meier como una función escalonada y, si se pide, los intervalos de confianza puntuales como una franja. No vuelve a estimar nada: grafica una curva ya calculada.
+
+```r
+plot_km(
+  km,
+  time_col = "time",
+  surv_col = "S",
+  lower_col = "ci_low",
+  upper_col = "ci_high",
+  conf_int = TRUE,
+  title = NULL
+)
+```
+
+La función `plot_km()` funciona mediante los siguientes argumentos:
+
+1. `km` (obligatorio): la tabla de la curva, o la lista completa que devuelve `km_lifetable()`, de la cual toma la componente `km`.
+2. `time_col` y `surv_col` (opcionales): los nombres de las columnas con los tiempos y la sobrevida.
+3. `lower_col` y `upper_col` (opcionales): los nombres de las columnas con los extremos de los intervalos.
+4. `conf_int` (opcional): con `TRUE`, el valor por defecto, dibuja la franja de los intervalos si las columnas existen.
+5. `title` (opcional): el título de la gráfica.
+
+**Salida.** Un objeto `ggplot`, al que se le pueden agregar etiquetas y capas con `+`.
+:::
+
+Antes de usarla, dos advertencias. La curva que devuelve `km_lifetable()` empieza en el primer tiempo observado, así que le agregamos el punto $(0,1)$ para que la gráfica arranque en el origen. Y el estilo de `plot_km()` no es el del libro: dibuja la curva en negro, la franja en gris y escribe «Time» en el eje, y no tiene argumentos para cambiar los colores. Como devuelve un objeto `ggplot`, sí se puede ajustar con `+`. Con `conf_int = FALSE` quitamos la franja gris; con `ggplot2::aes(colour = ...)` le damos a la curva un nombre, que `escala_color_libro()` pinta con el azul del libro; y la franja la dibujamos con `ggplot2::geom_rect()`, un rectángulo por escalón, que va desde cada tiempo observado hasta el siguiente, `dplyr::lead(time)`, y desde `ci_low` hasta `ci_high`.
+
+```{r}
+#| label: grafico-km-cartera
+#| fig-cap: >-
+#|   Curva de Kaplan y Meier de los 257 perros, con intervalos log-log
+#|   al 95 %.
+
+curva_grafico <- curva_cartera |>
+  dplyr::bind_rows(
+    tibble::tibble(time = 0, S = 1, ci_low = 1, ci_high = 1)   # origen
+  ) |>
+  dplyr::arrange(time) |>
+  dplyr::mutate(hasta = dplyr::lead(time, default = max(time)))
+
+plot_km(curva_grafico, conf_int = FALSE) +        # solo la escalera
+  ggplot2::aes(colour = "Kaplan y Meier") +       # nombre para la leyenda
+  ggplot2::geom_rect(                             # un rectángulo por escalón
+    ggplot2::aes(
+      xmin = time, xmax = hasta, ymin = ci_low, ymax = ci_high,
+      fill = "Intervalo log-log al 95 %"
+    ),
+    colour = NA, alpha = 0.2, inherit.aes = FALSE
+  ) +
+  ggplot2::geom_hline(
+    yintercept = 0.5, linetype = "dashed",
+    colour = purrr::pluck(colores_libro, "oro")
+  ) +
+  escala_color_libro(values = purrr::keep_at(colores_libro, "azul")) +
+  escala_relleno_libro(values = purrr::keep_at(colores_libro, "azul")) +
+  ggplot2::labs(
+    x = "Años desde la entrada a la póliza",
+    y = "Sobrevida estimada",
+    colour = NULL,
+    fill = NULL,
+    title = "La franja se ensancha a medida que quedan menos perros"
+  ) +
+  ggplot2::theme(legend.position = "bottom")
+```
+
+La curva baja en cada muerte y se queda horizontal entre muertes; las censuras no se ven. La franja se ensancha hacia la derecha, a medida que quedan menos perros. Y la meseta del final, después de $6.5$ años, no significa que los perros dejen de morir: significa que no hubo más muertes *observadas*, porque los últimos perros salieron vivos al cerrar el estudio.
+
+La línea punteada marca $0.5$, y permite leer la mediana de la vida en la póliza. Como la curva es escalonada, la ecuación $\widehat{S}(t)=0.5$ en general no tiene solución, y la mediana se define como el primer tiempo en que la curva queda en $0.5$ o por debajo: $\widehat{t}_{0.5}:=\min\{t:\ \widehat{S}(t)\leq0.5\}$. En la cartera, $\widehat{S}(5.1)=0.5346$ y $\widehat{S}(6)=0.4582$, así que
+
+```{r}
+#| label: mediana-cartera
+
+mediana_cartera <- curva_cartera |>
+  dplyr::filter(S <= 0.5) |>
+  dplyr::slice_min(time) |>
+  dplyr::pull(time)
+
+mediana_cartera
+```
+
+la mediana estimada es de seis años: según la curva, a los seis años de póliza ya ha muerto más de la mitad de los perros, el $1-0.4582=54.18$ %. Cuidado: si la curva no llegara a $0.5$ dentro del seguimiento, la mediana no se podría estimar, y lo correcto sería decirlo así, en lugar de extrapolar.
+
+
+## Vidas que entran tarde
+
+Hasta aquí, todos los perros entraron a la observación en el tiempo $0$, porque medimos el tiempo desde la entrada a la póliza. Pero suponga que el comité le pide a Paola una tabla por *edad* del perro, no por antigüedad de la póliza, porque la prima de un perro de seis años no debería ser la misma que la de un cachorro. Entonces el origen del tiempo es el nacimiento, y cada perro entra a la observación a la edad que tenía al comprar la póliza. Es la misma situación de la RV08: un pensionado que entró al estudio a los 62 años no aporta ninguna información sobre la mortalidad antes de los 62, y además está en el estudio *porque* sobrevivió hasta esa edad.
+
+### Truncamiento por la izquierda
+
+::: {.callout-note title="Definición. Entrada tardía o truncamiento por la izquierda" icon=false}
+Una vida tiene **entrada tardía** en $e_i>0$ si solo se incluye en la observación cuando $T_i>e_i$, y desde ese momento se observa como antes: hasta su muerte o su censura en $Y_i$. Los datos son las ternas $(e_i,Y_i,\delta_i)$, con $e_i<Y_i$. Se dice también que la observación está **truncada por la izquierda** en $e_i$.
+:::
+
+Note la diferencia con la censura. Una vida censurada en $c$ está en los datos, y sabemos que vivió más de $c$. Una vida truncada en $e$ ni siquiera habría estado en los datos si hubiera muerto antes de $e$. Por eso la información de una vida con entrada tardía es condicional: aporta a la verosimilitud $\Pr(T=y)/\Pr(T>e)$ si muere en $y$, y $\Pr(T>y)/\Pr(T>e)$ si es censurada en $y$.
+
+Con el modelo discreto de la sección del estimador, el denominador se cancela con los primeros factores del numerador. Para una vida censurada en $y$,
+
+$$
+\begin{aligned}
+\frac{\Pr(T>y)}{\Pr(T>e)}
+&=\frac{\prod_{t_k\leq y}(1-h_k)}{\prod_{t_k\leq e}(1-h_k)}
+&& \text{por el paso 1 de esa demostración}\\
+&=\prod_{k:\,e<t_k\leq y}(1-h_k)
+&& \text{cancelando los factores de } t_k\leq e
+\end{aligned}
+$$
+
+y algo análogo ocurre con una muerte en $y$. La vida aporta factores solo en los tiempos de muerte posteriores a su entrada, y los pasos 3 y 4 de la demostración se repiten sin cambios, con un solo ajuste: en cada $t_j$, solo están en riesgo las vidas que ya entraron.
+
+::: {.callout-important title="Resultado. Kaplan y Meier con entradas tardías" icon=false}
+Con censura por la derecha y entradas tardías, independientes del tiempo de muerte, el estimador de máxima verosimilitud es el producto límite con las vidas en riesgo
+$$
+\boxed{r_j=\sum_{i=1}^{n}\mathbf{1}\{e_i<t_j\leq Y_i\}}
+$$
+:::
+
+Cuidado con la entrada más temprana. Si es $e_{\min}>0$, nadie estuvo en observación antes de $e_{\min}$, y los datos no dicen nada sobre la mortalidad en $[0,e_{\min}]$. Lo que el producto estima, en rigor, es la sobrevida condicional $\Pr(T>t\mid T>e_{\min})=S(t)/S(e_{\min})$.
+
+### Ocho perros por edad
+
+Veamos un caso pequeño, ahora con entradas tardías.
+
+::: {.callout-tip title="Ejemplo. Ocho perros observados por edad" icon=false}
+Paola toma ocho perros y registra, en años de edad, cuándo entraron a la póliza y cuándo salieron:
+
+| Perro | Edad al entrar, $e_i$ | Edad al salir, $Y_i$ | ¿Murió? |
+|:---:|:---:|:---:|:---:|
+| 1 | 0.5 | 3.2 | Sí |
+| 2 | 1.0 | 3.5 | No |
+| 3 | 2.0 | 4.5 | Sí |
+| 4 | 2.5 | 7.0 | No |
+| 5 | 3.0 | 5.5 | Sí |
+| 6 | 4.0 | 6.0 | No |
+| 7 | 5.0 | 6.5 | Sí |
+| 8 | 6.0 | 7.5 | No |
+
+Las muertes ocurren a las edades $3.2$, $4.5$, $5.5$ y $6.5$. A los $3.2$ años están en riesgo los perros que entraron antes y siguen en observación: los perros 1 a 5, porque el 6 entra a los 4 años. A los $4.5$ ya salieron el 1, que murió, y el 2, que fue censurado, pero entró el 6: quedan el 3, el 4, el 5 y el 6. A los $5.5$ salió el 3 y entró el 7: quedan el 4, el 5, el 6 y el 7. A los $6.5$ salieron el 5 y el 6, y entró el 8: quedan el 4, el 7 y el 8. Así,
+
+$$
+\begin{aligned}
+\widehat{S}(3.2)&=1-\tfrac15=0.80
+&& r_1=5\\
+\widehat{S}(4.5)&=0.80\left(1-\tfrac14\right)=0.60
+&& r_2=4\\
+\widehat{S}(5.5)&=0.60\left(1-\tfrac14\right)=0.45
+&& r_3=4\\
+\widehat{S}(6.5)&=0.45\left(1-\tfrac13\right)=0.30
+&& r_4=3
+\end{aligned}
+$$
+
+Como la entrada más temprana es $0.5$, estos valores estiman $\Pr(T>t\mid T>0.5)$, la sobrevida de un perro que ya cumplió seis meses.
+:::
+
+¿Y si ignoramos las entradas y tratamos a todos como si hubieran estado en observación desde que nacieron? Entonces el perro 8 estaría en riesgo desde la edad $0$, aunque la aseguradora no lo conocía antes de sus seis años, y los conjuntos en riesgo serían $8$, $6$, $5$ y $3$. Con `km_lifetable()`, las dos versiones se calculan cambiando un argumento:
+
+```{r}
+#| label: km-entradas-tardias
+
+perros_edad <- tibble::tibble(
+  perro = 1:8,
+  ingreso = c(0.5, 1, 2, 2.5, 3, 4, 5, 6),          # edad al entrar
+  salida = c(3.2, 3.5, 4.5, 7, 5.5, 6, 6.5, 7.5),   # edad al salir
+  murio = c(1, 0, 1, 0, 1, 0, 1, 0)                 # indicador de muerte
+)
+
+km_con_ingreso <- km_lifetable(
+  time = perros_edad$salida,       # edad al salir
+  status = perros_edad$murio,      # indicador de muerte
+  entry = perros_edad$ingreso      # edad al entrar a la observación
+)
+
+km_sin_ingreso <- km_lifetable(
+  time = perros_edad$salida,
+  status = perros_edad$murio       # todos entran en la edad 0
+)
+
+comparacion_ingreso <- km_con_ingreso$km |>
+  dplyr::filter(d > 0) |>
+  dplyr::select(edad = time, r_con = n_risk, S_con = S) |>
+  dplyr::left_join(
+    km_sin_ingreso$km |>
+      dplyr::select(edad = time, r_sin = n_risk, S_sin = S),
+    by = "edad"
+  )
+```
+
+```{r}
+#| label: auditoria-entradas-tardias
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = paste0("S(", formatear_numero(comparacion_ingreso$edad, 1), ")"),
+  analitico = c(0.80, 0.60, 0.45, 0.30),
+  paquete = comparacion_ingreso$S_con,
+  digits = 6,
+  titulo = "Ocho perros por edad: producto a mano y km_lifetable() con entry"
+)
+
+comparacion_ingreso |>
+  dplyr::transmute(
+    Edad = formatear_numero(edad, 1),
+    `En riesgo, con ingreso` = as.character(r_con),
+    `S con ingreso` = S_con,
+    `En riesgo, sin ingreso` = as.character(r_sin),
+    `S sin ingreso` = S_sin
+  ) |>
+  tabla_resultado(
+    titulo = "El efecto de ignorar las entradas tardías",
+    digits = 4,
+    align = c("c", "r", "r", "r", "r")
+  )
+```
+
+Ignorar las entradas da $\widehat{S}(6.5)=0.3889$ en lugar de $0.30$: sobrestima la sobrevida. La razón es que cuenta como expuestos a morir a perros que en esas edades no estaban en observación y que, por la manera en que se armó la base, *no podían* aparecer muertos en ellas: si el perro 8 hubiera muerto a los tres años, nunca habría comprado la póliza. Ese tiempo en el que una vida figura en riesgo sin poder morir se llama, con razón, *tiempo inmortal*, y siempre empuja la curva hacia arriba.
+
+::: {.callout-warning title="Empates entre entradas y muertes" icon=false}
+Ojo con los empates. La definición del resultado cuenta en riesgo en $t_j$ a las vidas con $e_i<t_j$. `km_lifetable()` usa la desigualdad $e_i\leq t_j$: una vida que entra exactamente en un tiempo de muerte queda en riesgo en ese tiempo. Con los datos de este capítulo da lo mismo, porque ninguna entrada coincide con una muerte. Con datos reales, registrados en días o meses, los empates son frecuentes, y conviene revisarlos antes de estimar: una vida que entra el mismo día en que otra muere no estuvo, en rigor, expuesta a esa muerte.
+:::
+
+En la cartera de Paola, todas las entradas son en el tiempo $0$, porque medimos la antigüedad de la póliza, y no hace falta el argumento `entry`. Para la tabla por edad que pide el comité, haría falta la edad de cada perro al entrar, que la base actual no tiene. Paola lo anota como una mejora del registro.
+
+
+## Riesgo acumulado y estimador de Nelson y Aalen
+
+En el capítulo anterior vimos que la sobrevida y la fuerza de mortalidad están ligadas por ${}_tp_0=\exp\left(-\int_0^t\mu_s\,ds\right)$. La integral del exponente tiene nombre propio.
+
+::: {.callout-note title="Definición. Riesgo acumulado" icon=false}
+Si $T$ tiene fuerza de mortalidad $\mu_s$, su **riesgo acumulado** hasta $t$ es
+$$
+H(t):=\int_0^t\mu_s\,ds=-\ln S(t).
+$$
+:::
+
+Note muy bien que $H(t)$ suma intensidades instantáneas de morir, no probabilidades, y por eso puede ser mayor que $1$. Si $\mu_s\,ds$ es, aproximadamente, la probabilidad de morir en $[s,s+ds)$ para quien llegó vivo a $s$, y en $t_j$ esa probabilidad se estima con $d_j/r_j$, lo natural es estimar $H$ sumando esos cocientes.
+
+::: {.callout-note title="Definición. Estimador de Nelson y Aalen" icon=false}
+Con los tiempos de muerte $t_j$, las muertes $d_j$ y las vidas en riesgo $r_j$, el **estimador de Nelson y Aalen** del riesgo acumulado es
+$$
+\widehat{H}(t):=\sum_{j:\,t_j\leq t}\frac{d_j}{r_j},
+$$
+y su varianza se estima con $\widehat{\operatorname{Var}}\big(\widehat{H}(t)\big)=\sum_{j:\,t_j\leq t}d_j/r_j^2$.
+:::
+
+La varianza sale de un argumento parecido al de Greenwood: dado $r_j$, el número de muertes $d_j$ es aproximadamente Poisson cuando la probabilidad de morir en cada instante es pequeña, de modo que $\operatorname{Var}(d_j/r_j)\approx\operatorname{E}(d_j)/r_j^2$, y $\operatorname{E}(d_j)$ se estima con el propio $d_j$.
+
+Con $\widehat{H}$ se obtiene otra estimación de la sobrevida, $\widehat{S}_{\mathrm{NA}}(t):=\exp\big(-\widehat{H}(t)\big)$. Los dos estimadores usan exactamente los mismos $d_j$ y $r_j$; la diferencia está en que Kaplan y Meier multiplica $1-d_j/r_j$ y Nelson y Aalen multiplica $\exp(-d_j/r_j)$. ¿Cuál da más? La respuesta la da una desigualdad.
+
+::: {.callout-important title="Resultado. Kaplan y Meier nunca supera a Nelson y Aalen" icon=false}
+Para todo $t\geq0$,
+$$
+\boxed{\widehat{S}(t)\leq\exp\big(-\widehat{H}(t)\big)}
+$$
+con igualdad si y solo si no hay muertes observadas hasta $t$.
+:::
+
+**Paso 1.** La función $g(x)=e^{-x}$ es convexa, y su recta tangente en $x=0$ es $1-x$. Una función convexa queda por encima de sus tangentes, así que $1-x\leq e^{-x}$ para todo $x$ real, con igualdad solo en $x=0$.
+
+**Paso 2.** $\widehat{S}(t)\leq\exp\big(-\widehat{H}(t)\big)$. Aplicamos la desigualdad del paso 1 con $x=d_j/r_j$, que está en $[0,1]$, de modo que los dos lados son no negativos y se pueden multiplicar:
+
+$$
+\begin{aligned}
+\widehat{S}(t)&=\prod_{t_j\leq t}\left(1-\frac{d_j}{r_j}\right)\\
+&\leq\prod_{t_j\leq t}\exp\left(-\frac{d_j}{r_j}\right)
+&& \text{multiplicando desigualdades entre no negativos}\\
+&=\exp\left(-\sum_{t_j\leq t}\frac{d_j}{r_j}\right)
+&& \text{sumando los exponentes}\\
+&=\exp\big(-\widehat{H}(t)\big)
+\end{aligned}
+$$
+
+La igualdad exige $d_j/r_j=0$ en todos los factores, es decir, ninguna muerte hasta $t$.
+
+La diferencia entre los dos es pequeña mientras los cocientes $d_j/r_j$ sean pequeños, porque $e^{-x}=1-x+x^2/2-\cdots$, y la brecha en cada factor es del orden de $x^2/2$. En la cola, donde $r_j$ es chico y los cocientes crecen, la brecha se abre. Veámoslo en la cartera:
+
+```{r}
+#| label: nelson-aalen-cartera
+
+nelson_aalen <- curva_cartera |>
+  dplyr::filter(d > 0) |>
+  dplyr::transmute(
+    tiempo = time,
+    S_km = S,                                    # Kaplan y Meier
+    H = cumsum(d / n_risk),                      # riesgo acumulado
+    var_H = cumsum(d / n_risk^2),                # varianza de H
+    S_na = exp(-H)                               # Nelson y Aalen
+  )
+
+all(nelson_aalen$S_km <= nelson_aalen$S_na)     # la desigualdad
+```
+
+```{r}
+#| label: tabla-nelson-aalen
+#| echo: false
+#| results: asis
+
+nelson_aalen |>
+  dplyr::filter(tiempo %in% c(0.5, 4.5, 6.5)) |>
+  dplyr::transmute(
+    Tiempo = formatear_numero(tiempo, 1),
+    `Riesgo acumulado` = H,
+    `Error estándar` = sqrt(var_H),
+    `Nelson y Aalen` = S_na,
+    `Kaplan y Meier` = S_km,
+    Brecha = S_na - S_km
+  ) |>
+  tabla_resultado(
+    titulo = "Nelson y Aalen frente a Kaplan y Meier en la cartera",
+    digits = 6,
+    align = c("c", "r", "r", "r", "r", "r")
+  )
+```
+
+En la primera muerte, $\widehat{H}(0.5)=5/257=0.019455$, y las dos sobrevidas difieren en la cuarta cifra decimal: $1-5/257=0.980545$ frente a $e^{-5/257}=0.980733$. A los $6.5$ años la brecha es de dos puntos porcentuales, y el riesgo acumulado, $1.056$, ya pasó de $1$, lo que confirma que no es una probabilidad.
+
+```{r}
+#| label: grafico-nelson-aalen
+#| fig-cap: >-
+#|   Sobrevida estimada con Kaplan y Meier y con Nelson y Aalen. Las dos
+#|   curvas usan los mismos datos y se separan en la cola.
+
+nelson_aalen |>
+  dplyr::bind_rows(tibble::tibble(tiempo = 0, S_km = 1, S_na = 1)) |>
+  dplyr::select(tiempo, `Kaplan y Meier` = S_km, `Nelson y Aalen` = S_na) |>
+  tidyr::pivot_longer(
+    cols = -tiempo,
+    names_to = "estimador",
+    values_to = "sobrevida"
+  ) |>
+  ggplot2::ggplot(
+    ggplot2::aes(x = tiempo, y = sobrevida, colour = estimador)
+  ) +
+  ggplot2::geom_step(linewidth = 0.9) +
+  escala_color_libro(
+    values = purrr::keep_at(colores_libro, c("azul", "oro")),
+    breaks = c("Kaplan y Meier", "Nelson y Aalen")
+  ) +
+  ggplot2::coord_cartesian(xlim = c(0, 7)) +
+  ggplot2::labs(
+    x = "Años desde la entrada a la póliza",
+    y = "Sobrevida estimada",
+    colour = NULL,
+    title = "Dos estimadores con los mismos datos se separan en la cola"
+  ) +
+  ggplot2::theme_minimal() +
+  ggplot2::theme(legend.position = "bottom")
+```
+
+En el resto del capítulo trabajamos con Kaplan y Meier, que es el estimador de máxima verosimilitud de $S$ y el que usa `km_lifetable()`. El de Nelson y Aalen es el punto de partida natural cuando lo que interesa es la fuerza de mortalidad, que es justamente lo que estimaremos al final del capítulo con otro método.
+
+
+## Tabla de vida empírica
+
+La curva de Kaplan y Meier tiene escalones en $0.5$, $0.6$, $0.8$, $1.4$ años y así sucesivamente, que son los tiempos en que murieron los perros de esta cartera. Para tarifar un amparo anual, Paola necesita otra cosa: una probabilidad de muerte para cada año de la póliza, en el formato de las tablas del capítulo anterior. La conversión es directa.
+
+::: {.callout-note title="Definición. Tabla de vida empírica" icon=false}
+Sea $l_0>0$ el radix. Para las duraciones enteras $x$ dentro del seguimiento,
+$$
+\begin{gathered}
+l_x:=l_0\,\widehat{S}(x),\qquad
+d_x:=l_x-l_{x+1},\\
+q_x:=\frac{d_x}{l_x}=1-\frac{\widehat{S}(x+1)}{\widehat{S}(x)},\qquad
+p_x:=1-q_x.
+\end{gathered}
+$$
+:::
+
+Note muy bien qué es $l_x$: la sobrevida estimada, puesta en la escala de una cohorte hipotética de $l_0$ perros, como en el capítulo anterior, y no el número de perros vivos a los $x$ años de póliza. Las vidas en riesgo $r_j$ cuentan perros reales; $l_x$ no. Y el radix no agrega información: una cohorte de $100\,000$ perros construida con 257 observaciones tiene la incertidumbre de 257 observaciones, por más decimales que se impriman.
+
+¿Qué relación hay entre $p_x$ y los factores de Kaplan y Meier? La respuesta es sencilla: $p_x$ es el producto de los factores de las muertes ocurridas *dentro* del año:
+
+$$
+\begin{aligned}
+p_x=\frac{\widehat{S}(x+1)}{\widehat{S}(x)}
+&=\frac{\prod_{t_j\leq x+1}\left(1-d_j/r_j\right)}{\prod_{t_j\leq x}\left(1-d_j/r_j\right)}
+&& \text{por la definición del estimador}\\
+&=\prod_{j:\,x<t_j\leq x+1}\left(1-\frac{d_j}{r_j}\right)
+&& \text{cancelando los factores de } t_j\leq x
+\end{aligned}
+$$
+
+Es la misma identidad ${}_np_x=\prod p_{x+k}$ del capítulo anterior, vista al revés: allí se armaba un periodo largo con años; aquí se arma un año con los instantes de muerte. Dos consecuencias. Si en un año no se observa ninguna muerte, $q_x=0$ exactamente, aunque nadie crea que los perros dejan de morir ese año. Y $q_x$ no es $d_x/l_0$, que mediría las muertes del año respecto de la cohorte inicial, ni el cociente $d_j/r_j$ de un solo instante.
+
+En la cartera, el primer año tiene las muertes de $0.5$, $0.6$ y $0.8$, antes de cualquier censura, así que $p_0=245/257=0.953307$ y $q_0=12/257=0.046693$: doce muertes entre 257 perros, como debe ser cuando no hay censura.
+
+### Años vividos bajo UDD
+
+Para las expectativas hace falta también $L_x$, los años vividos por la cohorte entre $x$ y $x+1$. La curva no dice cómo bajan los sobrevivientes *dentro* del año en la escala de la tabla, y hay que suponerlo. Con el supuesto UDD del capítulo anterior, $l_{x+s}=l_x-s\,d_x$ para $0\leq s\leq1$, y
+
+$$
+\begin{aligned}
+L_x&=\int_0^1 l_{x+s}\,ds
+&& \text{años vividos en el año}\\
+&=\int_0^1(l_x-s\,d_x)\,ds
+&& \text{por el supuesto UDD}\\
+&=l_x-\frac{d_x}{2}=\frac{l_x+l_{x+1}}{2}
+&& \text{integrando y usando } d_x=l_x-l_{x+1}
+\end{aligned}
+$$
+
+Para un intervalo de ancho $w$, la misma cuenta da $L_x=w\,(l_x+l_{x+w})/2$. Observe que $L_x$ está en la escala del radix: son años vividos por la cohorte hipotética, no la suma de los tiempos que los perros reales estuvieron en observación.
+
+### Tabla de la cartera
+
+La componente `lifetable` de `km_lifetable()` es precisamente esta tabla, evaluada en los cortes de `breaks`:
+
+```{r}
+#| label: tabla-vida-cartera
+
+tabla_cartera <- km_cartera$lifetable
+
+tabla_cartera |>
+  dplyr::select(x, lx, dx, qx, px, Lx)
+```
+
+Para auditarla sin usar la función, evaluamos en cada corte la curva que contamos directamente en la base, `km_a_mano`, y aplicamos las definiciones. Evaluar una curva escalonada en un corte $x$ es responder una pregunta concreta: ¿cuál fue el último tiempo de muerte que no pasa de $x$? La curva conserva el valor de ese escalón hasta el siguiente. En el tidyverse, esa pregunta la responde una unión por el más cercano (*rolling join*): `dplyr::join_by(closest(x >= tiempo))` le pega a cada corte $x$ la fila de `km_a_mano` con el mayor `tiempo` que cumple `tiempo <= x`.
+
+```{r}
+#| label: tabla-vida-a-mano
+
+tabla_a_mano <- tibble::tibble(x = 0:8) |>       # cortes anuales
+  dplyr::left_join(
+    km_a_mano |> dplyr::select(tiempo, S),
+    by = dplyr::join_by(closest(x >= tiempo))   # último t_j <= x
+  ) |>
+  dplyr::mutate(
+    S = dplyr::coalesce(S, 1),                  # antes de t_1, S = 1
+    lx = 100000 * S,                            # l_x = l_0 S(x)
+    lx_sig = dplyr::lead(lx),                   # l_{x+1}
+    dx = lx - lx_sig,                           # muertes del año
+    qx = dx / lx,                               # probabilidad anual
+    Lx = (lx + lx_sig) / 2                      # años vividos, UDD
+  ) |>
+  dplyr::filter(x <= 7)                         # el corte 8 solo cierra
+```
+
+El corte $x=0$ no tiene ninguna muerte antes, así que la unión le deja `NA` en `S`, y `dplyr::coalesce(S, 1)` lo reemplaza por $\widehat{S}(0)=1$. Después, `dplyr::lead(lx)` trae a cada fila el valor de la fila siguiente, $l_{x+1}$, y el resto son las definiciones. El corte $8$ solo sirve para que exista $l_8$ en la fila $x=7$, y por eso se descarta al final.
+
+```{r}
+#| label: auditoria-tabla-cartera
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = paste0("l(", 0:7, ")"),
+  analitico = tabla_a_mano$lx,
+  paquete = tabla_cartera$lx,
+  digits = 4,
+  titulo = "Sobrevivientes de la tabla empírica"
+)
+
+anios_mano <- dplyr::filter(tabla_a_mano, x <= 6)      # años completos
+anios_paquete <- dplyr::filter(tabla_cartera, x <= 6)
+suma_L_0_6 <- sum(anios_mano$Lx)                       # L_0 + ... + L_6
+
+tabla_comparacion(
+  magnitud = c(paste0("q(", 0:6, ")"), paste0("L(", 0:6, ")")),
+  analitico = c(anios_mano$qx, anios_mano$Lx),
+  paquete = c(anios_paquete$qx, anios_paquete$Lx),
+  digits = 6,
+  titulo = "Probabilidades anuales y años vividos de la tabla empírica"
+)
+```
+
+Los dos métodos coinciden a la perfección. Dos observaciones sobre la tabla. La primera: la mortalidad anual no crece de manera ordenada, como en la RV08, sino que sube y baja, con un $q_3=0.0775$ entre $q_2=0.1330$ y $q_4=0.1279$. Con 257 perros, buena parte de esas oscilaciones es ruido de muestra. La segunda: la fila $x=7$ tiene $q_7=0$, y no porque los perros dejen de morir a los siete años. Entre los $7$ y los $7.8$ años no hubo muertes, y después de $7.8$ no hay ningún perro en observación; la función prolonga la curva plana hasta el último corte. Esa fila está en la tabla solo para que exista $l_7$, que necesitaremos enseguida.
+
+Con la tabla, las probabilidades de varios años salen como en el capítulo anterior, y `t_px()` y `t_qx()` las calculan directamente sobre la componente `lifetable`:
+
+```{r}
+#| label: probabilidades-cartera
+
+p_5_0 <- t_px(tabla_cartera, x = 0, t = 5, frac = "UDD")   # 5p0
+q_5_0 <- t_qx(tabla_cartera, x = 0, t = 5, frac = "UDD")   # 5q0
+p_4_1 <- t_px(tabla_cartera, x = 1, t = 4, frac = "UDD")   # 4p1
+```
+
+```{r}
+#| label: auditoria-probabilidades-cartera
+#| echo: false
+#| results: asis
+
+l_0 <- dplyr::filter(tabla_a_mano, x == 0)$lx
+l_1 <- dplyr::filter(tabla_a_mano, x == 1)$lx
+l_5 <- dplyr::filter(tabla_a_mano, x == 5)$lx
+
+tabla_comparacion(
+  magnitud = c("5p0 = l5 / l0", "5q0 = 1 - 5p0", "4p1 = l5 / l1"),
+  analitico = c(l_5 / l_0, 1 - l_5 / l_0, l_5 / l_1),
+  paquete = c(p_5_0, q_5_0, p_4_1),
+  digits = 6,
+  titulo = "Probabilidades de varios años con la tabla empírica"
+)
+```
+
+Un perro recién asegurado sigue vivo a los cinco años con probabilidad $0.6075$, el mismo $\widehat{S}(5)$ de la curva, porque $5$ es un corte de la tabla. Un perro que ya cumplió un año en la póliza tiene una probabilidad mayor, $0.6373$, de llegar a los cinco: ya pasó un año de riesgo.
+
+### Expectativa completa temporal
+
+El comité quiere saber cuántos años, en promedio, dura un perro en la póliza antes de morir. Es la expectativa futura de vida completa del capítulo anterior, $\mathring{e}_0=\int_0^\infty S(u)\,du$. Pero la curva termina en un valor positivo, $\widehat{S}(7.8)=0.3273$: un tercio de la cohorte sigue vivo al final del seguimiento, y los datos no dicen nada de cuánto más vivirán. La integral hasta infinito no se puede estimar sin inventar la cola. Lo que sí se puede estimar es la expectativa temporal, la que solo cuenta la vida vivida hasta un horizonte $\tau$ dentro del seguimiento. Recordemos su definición, que vimos en el capítulo anterior.
+
+::: {.callout-note title="Definición. Expectativa completa temporal" icon=false}
+Para una vida que sobrevivió hasta $x$, con tiempo futuro $T_x$, que tiene la distribución de $T-x$ dado $T>x$, y un horizonte $\tau>x$, la **expectativa completa temporal** a $n=\tau-x$ años es
+$$
+\mathring{e}_{x:\angl{n}}:=\operatorname{E}\big[\min(T_x,n)\big].
+$$
+En el análisis de sobrevida se le llama también media restringida (*restricted mean survival time*).
+:::
+
+Cada vida aporta su tiempo de vida si muere antes de $n$ años, y $n$ si llega viva. El horizonte no declara muertos a los sobrevivientes: solo deja de contar sus años después de $\tau$. Para calcularla, escribimos el mínimo como una integral de un indicador, $\min(T_x,n)=\int_0^n\mathbf{1}\{T_x>v\}\,dv$, que vale lo mismo porque el integrando es $1$ mientras $v<T_x$ y $0$ después. Entonces
+
+$$
+\begin{aligned}
+\mathring{e}_{x:\angl{n}}
+&=\operatorname{E}\left[\int_0^n\mathbf{1}\{T_x>v\}\,dv\right]\\
+&=\int_0^n\Pr(T_x>v)\,dv
+&& \text{intercambiando } \operatorname{E} \text{ e integral (Tonelli)}\\
+&=\int_0^n\frac{S(x+v)}{S(x)}\,dv\\
+&=\frac{1}{S(x)}\int_x^{\tau}S(u)\,du
+&& \text{con el cambio de variable } u=x+v
+\end{aligned}
+$$
+
+El intercambio está justificado porque el integrando es no negativo. Con la tabla empírica y el supuesto UDD, la integral se parte en años y cada año aporta su $L_k$.
+
+::: {.callout-important title="Resultado. Expectativa temporal con una tabla empírica" icon=false}
+Si $x$ y $\tau$ son enteros, con $\tau$ dentro del seguimiento, y se adopta UDD en cada año,
+$$
+\boxed{\widehat{\mathring{e}}_{x:\angl{\tau-x}}=\frac{1}{l_x}\sum_{k=x}^{\tau-1}L_k}
+$$
+:::
+
+En la cartera, el último perro observado salió a los $7.8$ años, y tomamos $\tau=7$:
+
+$$
+\widehat{\mathring{e}}_{0:\angl{7}}=\frac{L_0+L_1+\cdots+L_6}{l_0}=`r formatear_numero(suma_L_0_6 / 100000, 4)`\text{ años}.
+$$
+
+```{r}
+#| label: expectativa-temporal-cartera
+
+e_0_7 <- e_x(
+  tabla_cartera,           # tabla empírica, con cortes 0:8
+  x = 0,                   # desde la entrada a la póliza
+  t = 7,                   # temporal a siete años
+  type = "complete",       # expectativa completa
+  frac = "UDD"             # supuesto dentro de cada año
+)
+```
+
+```{r}
+#| label: auditoria-expectativa-cartera
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = "Expectativa completa temporal a 7 años",
+  analitico = suma_L_0_6 / 100000,
+  paquete = e_0_7,
+  digits = 6,
+  titulo = "Expectativa temporal con la tabla empírica"
+)
+```
+
+Claro está, cinco años es el promedio de los primeros siete años de póliza, no la vida esperada de un perro asegurado, que es mayor porque un tercio de la cohorte sigue vivo a los siete años.
+
+::: {.callout-warning title="La tabla debe tener la fila del horizonte" icon=false}
+Note muy bien que `e_x()` integra hasta la última fila de la tabla que recibe. Con `breaks = 0:7`, la última fila es $x=6$, y la función no tiene $l_7$: `e_x(t = 7)` devuelve, sin aviso, la expectativa temporal a *seis* años, `r formatear_numero(e_x(km_lifetable(perros$tiempo, perros$murio, breaks = 0:7)$lifetable, x = 0, t = 7, type = "complete", frac = "UDD"), 4)`. Para restringir a $\tau$ años, los cortes deben llegar hasta $\tau+1$, como `breaks = 0:8` para $\tau=7$. Por la misma razón, no conviene usar directamente la columna `ex` de la tabla: es la columna `Tx` dividida por `lx`, con la suma hasta la última fila, una expectativa temporal hasta el último corte que, en la cartera, ya incluye un tramo sin ningún perro en observación.
+:::
+
+### Área bajo la escalera
+
+Hay otra manera de calcular la misma expectativa: integrar directamente la curva escalonada, sin pasar por la tabla. Si $a_0=0<a_1<\cdots<a_r=7$ son los tiempos de muerte anteriores a $7$ más el horizonte, la curva es constante en cada $[a_i,a_{i+1})$, y
+
+$$
+\int_0^7\widehat{S}(u)\,du=\sum_{i=0}^{r-1}(a_{i+1}-a_i)\,\widehat{S}(a_i).
+$$
+
+```{r}
+#| label: area-escalonada
+
+muertes_antes_7 <- km_a_mano |>
+  dplyr::filter(tiempo < 7)                          # t_j < 7
+
+escalones <- muertes_antes_7 |>
+  dplyr::select(desde = tiempo, S) |>                # a_i y S(a_i)
+  dplyr::add_row(desde = 0, S = 1, .before = 1) |>   # a_0 = 0, S(0) = 1
+  dplyr::mutate(hasta = dplyr::lead(desde, default = 7))  # a_{i+1}
+
+area_escalonada <- escalones |>
+  dplyr::summarise(area = sum((hasta - desde) * S)) |>    # base por altura
+  dplyr::pull(area)
+
+area_escalonada
+```
+
+Cada fila de `escalones` es un escalón de la curva: empieza en `desde`, termina donde empieza el siguiente, `dplyr::lead(desde)`, y tiene altura `S`. `dplyr::add_row()` agrega el primer escalón, que va de $0$ a la primera muerte con altura $1$, y el `default = 7` cierra el último en el horizonte. El área es la suma de base por altura.
+
+El área es `r formatear_numero(area_escalonada, 4)` años, un poco más que los `r formatear_numero(e_0_7, 4)` de la tabla. Las dos son expectativas temporales a siete años, pero integran curvas distintas: la escalera de Kaplan y Meier, y la línea quebrada que une los valores anuales bajo UDD. La pregunta natural es de dónde sale la diferencia, y la respuesta tiene una forma sencilla.
+
+Fije un año $[x,x+1]$, y llame $J_j=\widehat{S}(t_j^-)-\widehat{S}(t_j)$ al salto de la curva en cada muerte $t_j$ de ese año. Cada salto le quita $J_j$ a la curva durante lo que queda del año, $x+1-t_j$; en cambio, bajo UDD, la caída total $\widehat{S}(x)-\widehat{S}(x+1)=\sum_jJ_j$ se reparte de manera uniforme, y le quita al área la mitad. Entonces
+
+$$
+\begin{aligned}
+\int_x^{x+1}\widehat{S}(u)\,du-\frac{L_x}{l_0}
+&=\Big[\widehat{S}(x)-\sum_jJ_j\,(x+1-t_j)\Big]\\
+&\quad-\Big[\widehat{S}(x)-\tfrac12\sum_jJ_j\Big]
+&& \text{escalera menos UDD}\\
+&=\sum_jJ_j\left(t_j-x-\tfrac12\right)
+&& \text{agrupando por salto}
+\end{aligned}
+$$
+
+::: {.callout-important title="Resultado. Escalera frente a UDD" icon=false}
+Si $x_j$ es el entero con $x_j<t_j\leq x_j+1$,
+$$
+\boxed{\int_0^{\tau}\widehat{S}(u)\,du-\frac{1}{l_0}\sum_{k=0}^{\tau-1}L_k=\sum_{j:\,t_j\leq\tau}J_j\left(t_j-x_j-\tfrac12\right)}
+$$
+:::
+
+La diferencia es positiva cuando las muertes, pesadas por el tamaño de su salto, ocurren en promedio en la segunda mitad de cada año, y negativa cuando ocurren en la primera. UDD supone que ocurren, en promedio, a la mitad. Verifiquémoslo:
+
+```{r}
+#| label: escalera-frente-udd
+
+saltos <- muertes_antes_7 |>
+  dplyr::mutate(
+    salto = dplyr::lag(S, default = 1) - S,       # J_j
+    inicio_anio = ceiling(tiempo) - 1,            # x_j
+    posicion = tiempo - inicio_anio               # t_j - x_j
+  )
+
+balance_escalera <- saltos |>
+  dplyr::summarise(
+    diferencia = area_escalonada - e_0_7,          # escalera menos UDD
+    formula = sum(salto * (posicion - 0.5)),       # lado derecho
+    posicion_media = weighted.mean(posicion, salto)
+  )
+
+balance_escalera
+```
+
+En la cartera, las muertes ocurren en promedio en la posición $`r formatear_numero(balance_escalera$posicion_media, 4)`$ del año, apenas después de la mitad, y la escalera supera a UDD en `r formatear_numero(balance_escalera$diferencia, 4)` años, unos `r round(365 * balance_escalera$diferencia)` días. Ninguna de las dos cifras es un error: la escalera es la que dan los datos, y UDD es un supuesto razonable para trabajar con una tabla anual. Lo que no se puede hacer es compararlas como si debieran coincidir.
+
+
+## Otra manera de estimar: fuerza de mortalidad constante en cada año
+
+La tabla de Kaplan y Meier no supone nada sobre la forma de la mortalidad, y eso tiene un precio: cada $q_x$ depende de en qué instantes exactos murieron los perros de la muestra, y en un año sin muertes la tabla dice $q_x=0$. La alternativa clásica de los actuarios, la que mencionamos en la perspectiva histórica, es contar la exposición: suponer que la fuerza de mortalidad es constante dentro de cada año y estimarla dividiendo las muertes por el tiempo que los perros estuvieron expuestos. Es el supuesto CF del capítulo anterior, ahora como modelo de estimación, y es también el método que pide el examen ALTAM para estimar intensidades de transición.
+
+### Exposición observada
+
+Fije un año de póliza $[x,x+1)$. Cada perro pasa en él una parte de su tiempo de observación: todo el año si sigue en observación al terminarlo, una fracción si sale durante el año, y nada si salió antes de empezarlo o, con entrada tardía, si entró después.
+
+::: {.callout-note title="Definición. Exposición central observada" icon=false}
+La exposición de la vida $i$ en el año $[x,x+1)$ es
+$$
+E_{i,x}:=\max\Big(0,\ \min(Y_i,x+1)-\max(e_i,x)\Big),
+$$
+y la **exposición central observada** del año es $E^c_x:=\sum_iE_{i,x}$, en años. Las muertes del año son $d_x:=\sum_i\delta_i\,\mathbf{1}\{x<Y_i\leq x+1\}$.
+:::
+
+Paola reconoce esta cuenta enseguida: es la misma con la que, en contabilidad, se causa por días un gasto pagado por anticipado. Cada perro aporta exposición solo por la parte del año en que estuvo en observación, como un seguro pagado por un año entero solo se lleva al gasto por los días ya corridos. Veamos el primer año de la cartera, donde todos entran en $0$. De los 257 perros, 238 siguen en observación al cumplir un año y aportan un año cada uno. Los 12 que murieron aportan $5(0.5)+4(0.6)+3(0.8)=7.3$ años, y los 7 que se retiraron a los $0.9$ años aportan $6.3$. Así, $E^c_0=238+7.3+6.3=251.6$ años, con $d_0=12$ muertes.
+
+### Verosimilitud de la fuerza constante
+
+Suponga que en $[x,x+1)$ la fuerza de mortalidad es una constante $\mu_x$. Un perro que está en observación en ese año desde $a$ hasta $b$ aporta la probabilidad de sobrevivir ese tramo, $e^{-\mu_x(b-a)}$, y si muere en $b$, además, la fuerza de mortalidad en ese instante, $\mu_x$, porque la densidad es la sobrevida por la fuerza de mortalidad. Multiplicando sobre todos los perros,
+
+$$
+\begin{aligned}
+L(\mu_x)
+&=\prod_i\mu_x^{\,\delta_i\mathbf{1}\{x<Y_i\leq x+1\}}\,e^{-\mu_xE_{i,x}}
+&& \text{contribución de cada perro en el año}\\
+&=\mu_x^{\,d_x}\,e^{-\mu_xE^c_x}
+&& \text{sumando los exponentes}
+\end{aligned}
+$$
+
+La vida de un perro que atraviesa varios años se reparte en factores de este tipo, uno por año, de modo que la verosimilitud total es el producto de las verosimilitudes anuales, y cada $\mu_x$ se estima por separado. Para un año fijo:
+
+$$
+\begin{aligned}
+\ell(\mu_x)&=d_x\ln\mu_x-\mu_xE^c_x
+&& \text{tomando logaritmo}\\
+\ell'(\mu_x)&=\frac{d_x}{\mu_x}-E^c_x=0
+&& \text{derivando}\\
+\widehat{\mu}_x&=\frac{d_x}{E^c_x}
+&& \text{despejando}
+\end{aligned}
+$$
+
+La segunda derivada, $-d_x/\mu_x^2$, es negativa, y se trata de un máximo. Su opuesto evaluado en $\widehat{\mu}_x$, $d_x/\widehat{\mu}_x^{\,2}$, es la información observada, y su inverso estima la varianza.
+
+::: {.callout-important title="Resultado. Fuerza de mortalidad constante por intervalos" icon=false}
+Si la fuerza de mortalidad es constante en cada año $[x,x+1)$ y la censura y las entradas son independientes del tiempo de muerte, el estimador de máxima verosimilitud de $\mu_x$, su varianza aproximada y la probabilidad anual que implica son
+$$
+\boxed{\widehat{\mu}_x=\frac{d_x}{E^c_x},\qquad
+\widehat{\operatorname{Var}}(\widehat{\mu}_x)=\frac{d_x}{(E^c_x)^2}=\frac{\widehat{\mu}_x^{\,2}}{d_x},\qquad
+\widehat{q}_x=1-e^{-\widehat{\mu}_x}}
+$$
+:::
+
+Observe que $\widehat{\mu}_x$ son muertes por año de exposición. En el capítulo anterior vimos que, bajo CF, la tasa central de mortalidad coincide con la fuerza, $m_x=\mu_x$; el estimador es, entonces, la tasa central observada.
+
+Para el intervalo de confianza, el simétrico $\widehat{\mu}_x\pm z\,\widehat{\mu}_x/\sqrt{d_x}$ se sale de $(0,\infty)$ cuando hay pocas muertes, por la misma razón que vimos con Greenwood. Por el método delta, $\operatorname{Var}(\ln\widehat{\mu}_x)\approx\operatorname{Var}(\widehat{\mu}_x)/\mu_x^2\approx1/d_x$, y el intervalo para $\ln\mu_x$ da
+
+$$
+\left(\widehat{\mu}_x\,e^{-z/\sqrt{d_x}},\ \widehat{\mu}_x\,e^{z/\sqrt{d_x}}\right),
+$$
+
+que siempre es positivo. Note que su ancho relativo depende solo del número de muertes, no de la exposición: con 12 muertes, el extremo superior es $e^{2\cdot1.96/\sqrt{12}}=3.1$ veces el inferior, sea cual sea el tamaño de la cartera que las produjo.
+
+### Fuerza de mortalidad de la cartera
+
+Para calcular la exposición de cada perro en cada año, `tidyr::expand_grid(perros, x = 0:6)` repite la base siete veces, una por año de póliza: el resultado tiene $257\times7=1\,799$ filas, una por cada pareja de perro y año. En cada fila, la exposición es la fórmula de la definición, con $e_i=0$, y `.by = x` suma las 257 contribuciones de cada año.
+
+```{r}
+#| label: exposicion-cartera
+
+exposicion_anual <- tidyr::expand_grid(perros, x = 0:6) |>   # perro y año
+  dplyr::mutate(
+    exposicion = pmax(0, pmin(tiempo, x + 1) - x),  # años en el año x
+    muerte = murio == 1 & tiempo > x & tiempo <= x + 1
+  ) |>
+  dplyr::summarise(
+    E = sum(exposicion),                            # exposición central
+    d = sum(muerte),                                # muertes del año
+    .by = x
+  ) |>
+  dplyr::mutate(
+    mu = d / E,                                     # fuerza estimada
+    mu_inf = mu * exp(-qnorm(0.975) / sqrt(d)),     # intervalo log
+    mu_sup = mu * exp(qnorm(0.975) / sqrt(d)),
+    q_cf = 1 - exp(-mu)                             # q anual bajo CF
+  )
+
+sum(exposicion_anual$E)                             # exposición total
+```
+
+La exposición total, `r formatear_numero(sum(exposicion_anual$E), 1)` años, es la suma de los tiempos observados de los 257 perros truncados en siete años, $\sum_i\min(Y_i,7)$, como debe ser: cada año de observación se cuenta una vez, en el año de póliza en que ocurrió.
+
+`tidyactuarial` no necesita una función para $\widehat{\mu}_x=d_x/E^c_x$, pero sí podemos comprobar con R que esa fórmula es el máximo de la verosimilitud. `optimize()`, del paquete base, busca el máximo numéricamente, sin saber nada de la fórmula:
+
+```{r}
+#| label: verosimilitud-numerica
+
+log_verosimilitud <- function(mu, d, E) d * log(mu) - mu * E
+
+mu_numerico <- purrr::map2_dbl(
+  exposicion_anual$d,
+  exposicion_anual$E,
+  \(d, E) optimize(
+    log_verosimilitud,
+    interval = c(1e-6, 5),        # valores posibles de mu
+    d = d,
+    E = E,
+    maximum = TRUE,               # buscar el máximo
+    tol = 1e-12
+  )$maximum
+)
+```
+
+```{r}
+#| label: tabla-verosimilitud-numerica
+#| echo: false
+#| results: asis
+
+tibble::tibble(
+  Año = as.character(exposicion_anual$x),
+  `Fórmula d/E` = exposicion_anual$mu,
+  `Máximo con optimize()` = mu_numerico,
+  `Diferencia absoluta` = abs(exposicion_anual$mu - mu_numerico)
+) |>
+  tabla_resultado(
+    titulo = "La fórmula y el máximo numérico de la verosimilitud",
+    digits = 6,
+    align = c("c", "r", "r", "r")
+  )
+```
+
+```{r}
+#| label: tabla-fuerza-cartera
+#| echo: false
+#| results: asis
+
+exposicion_anual |>
+  dplyr::transmute(
+    Año = as.character(x),
+    Muertes = as.character(d),
+    Exposición = formatear_numero(E, 1),
+    `Fuerza estimada` = mu,
+    `Extremo inferior` = mu_inf,
+    `Extremo superior` = mu_sup
+  ) |>
+  tabla_resultado(
+    titulo = "Fuerza de mortalidad constante por año, intervalos al 95 %",
+    digits = 4,
+    align = c("c", "r", "r", "r", "r", "r")
+  )
+```
+
+Ahora comparemos las probabilidades anuales de los dos métodos:
+
+```{r}
+#| label: tabla-km-frente-cf
+#| echo: false
+#| results: asis
+
+km_frente_cf <- exposicion_anual |>
+  dplyr::left_join(dplyr::select(tabla_cartera, x, qx), by = "x") |>
+  dplyr::mutate(brecha = q_cf - qx)
+
+anio_6 <- dplyr::filter(exposicion_anual, x == 6)      # el último año
+
+km_frente_cf |>
+  dplyr::transmute(
+    Año = as.character(x),
+    `Kaplan y Meier` = qx,
+    `Fuerza constante` = q_cf,
+    Brecha = brecha
+  ) |>
+  tabla_resultado(
+    titulo = "Probabilidad anual de muerte con los dos métodos",
+    digits = 6,
+    align = c("c", "r", "r", "r")
+  )
+```
+
+Los dos métodos dan probabilidades parecidas, con brechas de hasta `r formatear_numero(100 * max(abs(km_frente_cf$brecha)), 1)` puntos porcentuales, y no tienen por qué coincidir: Kaplan y Meier usa los instantes exactos de muerte y no supone nada dentro del año, mientras que el otro supone una fuerza constante y solo usa cuántas muertes hubo y cuánta exposición. En el primer año, por ejemplo, las 12 muertes ocurren antes de cualquier censura, y Kaplan y Meier da exactamente $12/257=0.046693$; el método de la exposición da $1-e^{-12/251.6}=0.046575$.
+
+```{r}
+#| label: grafico-fuerza-cartera
+#| fig-cap: >-
+#|   Fuerza de mortalidad estimada en cada año de póliza, con intervalos
+#|   log al 95 %, y la fuerza que implica la tabla de Kaplan y Meier.
+
+exposicion_anual |>
+  dplyr::left_join(
+    dplyr::select(tabla_cartera, x, px),           # p_x de Kaplan y Meier
+    by = "x"
+  ) |>
+  dplyr::mutate(mu_km = -log(px)) |>               # fuerza que implica p_x
+  ggplot2::ggplot(ggplot2::aes(x = x)) +
+  ggplot2::geom_pointrange(
+    ggplot2::aes(
+      y = mu, ymin = mu_inf, ymax = mu_sup,
+      colour = "Fuerza constante", shape = "Fuerza constante"
+    ),
+    key_glyph = "point"
+  ) +
+  ggplot2::geom_point(
+    ggplot2::aes(
+      y = mu_km, colour = "Kaplan y Meier", shape = "Kaplan y Meier"
+    ),
+    size = 3, stroke = 1.2
+  ) +
+  escala_color_libro(
+    values = purrr::keep_at(colores_libro, c("azul", "oro")),
+    breaks = c("Fuerza constante", "Kaplan y Meier")
+  ) +
+  ggplot2::scale_shape_manual(
+    values = c(16, 4),
+    breaks = c("Fuerza constante", "Kaplan y Meier")
+  ) +
+  ggplot2::scale_x_continuous(breaks = 0:6) +
+  ggplot2::labs(
+    x = "Año de póliza",
+    y = "Fuerza de mortalidad",
+    colour = NULL,
+    shape = NULL,
+    title = "Los perros mueren cada vez más rápido en la póliza"
+  ) +
+  ggplot2::theme_minimal() +
+  ggplot2::theme(legend.position = "bottom")
+```
+
+Las cruces doradas, $-\ln p_x$ de la tabla de Kaplan y Meier, caen dentro de todos los intervalos. Lo que más llama la atención de la gráfica, en todo caso, es el ancho de los intervalos en los últimos años: en el año 6, con 12 muertes en `r formatear_numero(anio_6$E, 1)` años de exposición, la fuerza estimada es $`r formatear_numero(anio_6$mu, 4)`$, pero los datos son compatibles con cualquier valor entre $`r formatear_numero(anio_6$mu_inf, 4)`$ y $`r formatear_numero(anio_6$mu_sup, 4)`$. La tendencia creciente, con la excepción del año 3, sí se ve: los perros mueren cada vez más rápido a medida que avanza la póliza, lo cual tiene sentido, porque la antigüedad de la póliza y la edad del perro avanzan juntas.
+
+
+## Persistencia de las pólizas
+
+El comité tiene una segunda pregunta, y a Paola le toca de cerca por su formación de contadora. Cuando la aseguradora emite una póliza de mascotas, le paga al intermediario una comisión, y ese costo de adquisición solo se recupera con las primas de los años siguientes, mientras la póliza siga vigente. ¿Cuántas pólizas siguen vigentes uno, dos o cinco años después de emitidas? Esa proporción se llama **persistencia** (*persistency*), y la de las pólizas que el propietario cancela o deja de pagar, **tasa de cancelación** (*lapse rate*). Los estudios de experiencia que publican la Society of Actuaries y LIMRA miden por separado las tasas de cancelación, de mortalidad y de terminación total de las pólizas,[^soa-persistencia] y esas son justamente las tres cantidades de esta sección. La pregunta tiene la misma forma que la del resto del capítulo y se responde con las mismas herramientas; lo que cambia es la salida que se toma como evento.
+
+Para este estudio, cada perro de la base es una póliza, y Paola cruza la base con el registro de pagos de primas. Los 25 retiros son cancelaciones pedidas por el propietario; las 16 pérdidas de seguimiento resultan ser pólizas que dejaron de pagar la prima; y en los 7 cambios de propietario, el nuevo dueño no continuó la póliza. Para la aseguradora, las tres son cancelaciones, 48 en total. Las 108 muertes también terminan la póliza, y las 101 pólizas que seguían vigentes al cerrar el estudio son censuras.
+
+[^soa-persistencia]: M. Shaughnessy y K. Tewksbury, *Individual Long-Term Care Policy Persistency – Lapse and Mortality Rates*, Society of Actuaries y LIMRA, 2021, <https://www.soa.org/globalassets/assets/files/resources/experience-studies/2021/ltc-policy-persistency.pdf>. El estudio cubre los años 2000 a 2016 y cuenta como cancelación cualquier terminación que no sea una muerte, incluido el no pago.
+
+### Dos salidas que compiten
+
+Cada póliza puede terminar de dos maneras, y solo se observa la primera que ocurre. Sean $T$ el tiempo hasta la muerte del perro y $K$ el tiempo hasta la cancelación, es decir, el momento en que el propietario cancelaría si el perro siguiera vivo, los dos en años desde la emisión. La póliza sigue vigente mientras no haya ocurrido ninguna de las dos cosas, o sea, hasta $\min(T,K)$. Es un modelo de **riesgos en competencia** (*competing risks*): dos causas compiten por terminar la póliza, y la que llega primero impide observar la otra.
+
+::: {.callout-note title="Definición. Persistencia y probabilidades de terminación por causa" icon=false}
+La **persistencia** a $t$ años y las probabilidades de que la póliza termine antes de $t$ por muerte y por cancelación son
+$$
+\begin{gathered}
+S^{(\tau)}(t):=\Pr\big(\min(T,K)>t\big),\\
+F^{(m)}(t):=\Pr(T\leq t,\ T<K),\qquad
+F^{(c)}(t):=\Pr(K\leq t,\ K<T).
+\end{gathered}
+$$
+:::
+
+El superíndice $(\tau)$ indica que la persistencia cuenta todas las causas de terminación, como en las tablas de decrementos múltiples. Si $T$ y $K$ tienen densidad, $\Pr(T=K)=0$ y toda póliza que terminó antes de $t$ terminó por una sola causa, de modo que $S^{(\tau)}(t)+F^{(m)}(t)+F^{(c)}(t)=1$.
+
+Para estimar, los tiempos $t_1<\cdots<t_m$ son ahora los instantes en que termina alguna póliza, por cualquiera de las dos causas; $d^{(m)}_j$ y $d^{(c)}_j$ son las muertes y las cancelaciones en $t_j$; y $r_j$ son, como siempre, las pólizas en riesgo justo antes de $t_j$. Con esos conteos se arman tres productos límite, según la salida que se tome como evento:
+
+$$
+\begin{gathered}
+\widehat{S}^{(\tau)}(t)=\prod_{t_j\leq t}\left(1-\frac{d^{(m)}_j+d^{(c)}_j}{r_j}\right),\\
+\widehat{S}(t)=\prod_{t_j\leq t}\left(1-\frac{d^{(m)}_j}{r_j}\right),\qquad
+\widehat{S}^{(c)}(t)=\prod_{t_j\leq t}\left(1-\frac{d^{(c)}_j}{r_j}\right).
+\end{gathered}
+$$
+
+El primero toma como evento cualquier terminación y estima la persistencia. El segundo es la curva de mortalidad de todo el capítulo, en la que las cancelaciones son censuras. El tercero es su espejo: la cancelación es el evento y la muerte censura. Los tres usan el mismo conjunto en riesgo, porque una póliza está expuesta a morir y a cancelarse exactamente mientras está vigente y en observación. De ahí sale una relación sencilla entre ellos.
+
+::: {.callout-important title="Resultado. Sin empates, la persistencia es el producto de las dos curvas" icon=false}
+Si en ningún $t_j$ ocurren a la vez una muerte y una cancelación, para todo $t\geq0$
+$$
+\boxed{\widehat{S}^{(\tau)}(t)=\widehat{S}(t)\,\widehat{S}^{(c)}(t)}
+$$
+:::
+
+**Paso 1.** Fije un $t_j$ en el que solo hay muertes, de modo que $d^{(c)}_j=0$. El factor de $\widehat{S}^{(\tau)}$ en ese tiempo es $1-d^{(m)}_j/r_j$, el mismo de $\widehat{S}$, y el de $\widehat{S}^{(c)}$ es $1$.
+
+**Paso 2.** Si en $t_j$ solo hay cancelaciones, ocurre lo contrario: el factor de $\widehat{S}^{(\tau)}$ es el de $\widehat{S}^{(c)}$, y el de $\widehat{S}$ es $1$.
+
+**Paso 3.** En los dos casos, el factor de $\widehat{S}^{(\tau)}$ en $t_j$ es el producto de los factores de $\widehat{S}$ y de $\widehat{S}^{(c)}$ en ese mismo tiempo. Al multiplicar sobre todos los $t_j\leq t$ queda el resultado.
+
+Con empates, y llamando $a=d^{(m)}_j$ y $b=d^{(c)}_j$, el factor total es $1-(a+b)/r_j$ y el producto de los dos factores es $1-(a+b)/r_j+ab/r_j^2$. La igualdad se pierde por un término de orden $1/r_j^2$, que en una cartera grande es despreciable.
+
+Ahora bien, ¿qué estima $\widehat{S}^{(c)}$? Como trata las muertes como censuras, estima, por lo que vimos en la sección de la censura, $\Pr(K>t)$: la probabilidad de que el propietario no hubiera cancelado en un mundo en el que el perro no muere. Es una probabilidad *neta*, de un mundo hipotético, y para darle ese sentido hay que suponer que $T$ y $K$ son independientes, algo que tampoco se puede comprobar con los datos. No por casualidad, el artículo de Tsiatis que citamos en esa sección habla de riesgos en competencia desde su título. Para los flujos de la aseguradora no hace falta el mundo hipotético: hace falta saber cuántas pólizas siguen vigentes y cuántas terminan por cada causa en la cartera real, donde las dos compiten.
+
+La pregunta natural es cómo estimar $F^{(c)}(t)$. Bien, para que una póliza se cancele en $t_j$ tiene que estar vigente justo antes, lo que se estima con $\widehat{S}^{(\tau)}(t_j^-)$, y cancelarse en ese instante, lo que se estima con $d^{(c)}_j/r_j$.
+
+::: {.callout-important title="Resultado. Probabilidades de terminación por causa" icon=false}
+Sean
+$$
+\boxed{\widehat{F}^{(c)}(t)=\sum_{t_j\leq t}\widehat{S}^{(\tau)}(t_j^-)\,\frac{d^{(c)}_j}{r_j},\qquad
+\widehat{F}^{(m)}(t)=\sum_{t_j\leq t}\widehat{S}^{(\tau)}(t_j^-)\,\frac{d^{(m)}_j}{r_j}.}
+$$
+Para todo $t\geq0$ se cumple $\widehat{S}^{(\tau)}(t)+\widehat{F}^{(m)}(t)+\widehat{F}^{(c)}(t)=1$. Además, si no hay empates entre causas, $\widehat{F}^{(c)}(t)\leq1-\widehat{S}^{(c)}(t)$.
+:::
+
+**Paso 1.** En cada $t_j$, la persistencia baja en
+$$
+\widehat{S}^{(\tau)}(t_j^-)-\widehat{S}^{(\tau)}(t_j)=\widehat{S}^{(\tau)}(t_j^-)\,\frac{d^{(m)}_j+d^{(c)}_j}{r_j},
+$$
+que es exactamente lo que suben, entre las dos, $\widehat{F}^{(m)}$ y $\widehat{F}^{(c)}$ en ese tiempo.
+
+**Paso 2.** Al sumar los saltos de todos los $t_j\leq t$, el lado izquierdo es telescópico y da $\widehat{S}^{(\tau)}(0)-\widehat{S}^{(\tau)}(t)=1-\widehat{S}^{(\tau)}(t)$, y el derecho da $\widehat{F}^{(m)}(t)+\widehat{F}^{(c)}(t)$.
+
+**Paso 3.** Sin empates entre causas, $\widehat{F}^{(c)}(t)\leq1-\widehat{S}^{(c)}(t)$. El mismo argumento, con una sola causa, da $1-\widehat{S}^{(c)}(t)=\sum_{t_j\leq t}\widehat{S}^{(c)}(t_j^-)\,d^{(c)}_j/r_j$. Por el resultado anterior, $\widehat{S}^{(\tau)}=\widehat{S}\,\widehat{S}^{(c)}\leq\widehat{S}^{(c)}$, porque $\widehat{S}\leq1$, y lo mismo vale justo antes de cada $t_j$. Al comparar las dos sumas término a término, $\widehat{F}^{(c)}(t)\leq1-\widehat{S}^{(c)}(t)$.
+
+$\widehat{F}^{(c)}$ y $\widehat{F}^{(m)}$ son el estimador de Aalen y Johansen,[^aalen-johansen-1978] que lleva el producto límite de Kaplan y Meier a modelos con varias salidas. La desigualdad del final tiene un sentido práctico claro: la curva neta exagera las cancelaciones que la aseguradora va a ver, porque algunas pólizas que se habrían cancelado terminan antes, con la muerte del perro.
+
+[^aalen-johansen-1978]: O. O. Aalen y S. Johansen, «An Empirical Transition Matrix for Non-homogeneous Markov Chains Based on Censored Observations», *Scandinavian Journal of Statistics*, vol. 5, n.º 3, 1978, pp. 141-150.
+
+### Persistencia de la cartera
+
+Primero clasificamos cada salida según lo que significa para la póliza. `dplyr::case_match()` traduce cada motivo a una de tres categorías, y con ellas se arman dos indicadores: `termina`, que vale 1 si la póliza terminó por cualquier causa, y `cancela`, que vale 1 solo si se canceló.
+
+```{r}
+#| label: polizas-cartera
+
+polizas <- perros |>
+  dplyr::mutate(
+    salida = dplyr::case_match(                      # motivo de la base
+      motivo,
+      "fallecimiento" ~ "muerte",
+      c("retiro", "perdida_seguimiento", "cambio_propietario") ~
+        "cancelacion",
+      "fin_estudio" ~ "vigente"
+    ),
+    termina = as.integer(salida != "vigente"),       # muerte o cancelación
+    cancela = as.integer(salida == "cancelacion")    # solo la cancelación
+  )
+
+km_vigencia <- km_lifetable(
+  time = polizas$tiempo,          # años desde la emisión
+  status = polizas$termina,       # 1 si la póliza terminó
+  breaks = 0:8                    # cortes anuales
+)
+
+km_cancelacion <- km_lifetable(
+  time = polizas$tiempo,
+  status = polizas$cancela,       # 1 si se canceló; la muerte censura
+  breaks = 0:8
+)
+```
+
+Fíjese en que la curva de mortalidad no hay que volver a calcularla: es `km_cartera`, que desde el comienzo trató las cancelaciones como censuras. Para las probabilidades por causa contamos, en cada tiempo de terminación, las muertes y las cancelaciones por separado. `dplyr::count(tiempo, salida)` da una fila por cada pareja de tiempo y causa, y `tidyr::pivot_wider()` pone las dos causas en columnas, con cero donde no hubo terminaciones de esa causa. El resto son las fórmulas de los dos resultados.
+
+```{r}
+#| label: aalen-johansen-cartera
+
+salidas <- polizas |>
+  dplyr::filter(termina == 1) |>                     # pólizas terminadas
+  dplyr::count(tiempo, salida) |>                    # por tiempo y causa
+  tidyr::pivot_wider(
+    names_from = salida, values_from = n, values_fill = 0
+  ) |>
+  dplyr::mutate(
+    r = purrr::map_int(tiempo, \(t) sum(polizas$tiempo >= t)),
+    S_tau = cumprod(1 - (muerte + cancelacion) / r),  # persistencia
+    S_antes = dplyr::lag(S_tau, default = 1),         # S(t_j^-)
+    F_c = cumsum(S_antes * cancelacion / r),          # por cancelación
+    F_m = cumsum(S_antes * muerte / r)                # por muerte
+  )
+
+persistencia <- tibble::tibble(anio = c(1, 2, 3, 5)) |>
+  dplyr::left_join(
+    dplyr::select(salidas, tiempo, S_tau, F_c, F_m),
+    by = dplyr::join_by(closest(anio >= tiempo))     # último t_j <= año
+  )
+```
+
+```{r}
+#| label: auditoria-persistencia
+#| echo: false
+#| results: asis
+
+curvas_anuales <- persistencia |>
+  dplyr::left_join(
+    km_vigencia$lifetable |>
+      dplyr::transmute(anio = x, S_tau_paquete = lx / 100000),
+    by = "anio"
+  ) |>
+  dplyr::left_join(
+    km_cancelacion$lifetable |>
+      dplyr::transmute(anio = x, S_c = lx / 100000),
+    by = "anio"
+  ) |>
+  dplyr::left_join(
+    km_cartera$lifetable |>
+      dplyr::transmute(anio = x, S_m = lx / 100000),
+    by = "anio"
+  )
+
+tabla_comparacion(
+  magnitud = c(
+    paste0("Persistencia en ", curvas_anuales$anio),
+    paste0("S(", curvas_anuales$anio, ") por S^(c)(", curvas_anuales$anio,
+           ") frente a la persistencia"),
+    paste0("Persistencia más F^(m) más F^(c) en ", curvas_anuales$anio)
+  ),
+  analitico = c(
+    curvas_anuales$S_tau,
+    curvas_anuales$S_m * curvas_anuales$S_c,
+    curvas_anuales$S_tau + curvas_anuales$F_m + curvas_anuales$F_c
+  ),
+  paquete = c(
+    curvas_anuales$S_tau_paquete,
+    curvas_anuales$S_tau_paquete,
+    rep(1, nrow(curvas_anuales))
+  ),
+  digits = 6,
+  titulo = "Persistencia: conteo en la base, producto de curvas e identidad"
+)
+```
+
+La primera parte de la tabla compara la persistencia contada en la base con la de `km_lifetable()`; la segunda comprueba que es el producto de la curva de mortalidad y la de cancelación, porque en esta cartera ninguna muerte coincide con una cancelación; y la tercera, que las tres probabilidades suman uno.
+
+```{r}
+#| label: tabla-persistencia
+#| echo: false
+#| results: asis
+
+curvas_anuales |>
+  dplyr::transmute(
+    Año = as.character(anio),
+    Persistencia = S_tau,
+    `Cancelación neta` = 1 - S_c,
+    `Terminación por cancelación` = F_c,
+    `Terminación por muerte` = F_m
+  ) |>
+  tabla_resultado(
+    titulo = "Persistencia y terminación de las pólizas por causa",
+    digits = 4,
+    align = c("c", "r", "r", "r", "r")
+  )
+```
+
+```{r}
+#| label: valores-persistencia
+#| include: false
+
+anio_1 <- dplyr::filter(curvas_anuales, anio == 1)
+anio_5 <- dplyr::filter(curvas_anuales, anio == 5)
+vigencia_1 <- dplyr::filter(km_vigencia$km, time == 1)   # S(1) = S(1.0)
+```
+
+De cada 100 pólizas emitidas, `r formatear_numero(100 * anio_1$S_tau, 1)` siguen vigentes al cumplir un año, con un intervalo log-log al 95 % de $(`r formatear_numero(vigencia_1$ci_low, 4)`,\ `r formatear_numero(vigencia_1$ci_high, 4)`)$, y `r formatear_numero(100 * anio_5$S_tau, 1)` a los cinco años. La curva neta diría que en cinco años se cancela el `r formatear_numero(100 * (1 - anio_5$S_c), 1)` % de las pólizas; en la cartera real se cancela el `r formatear_numero(100 * anio_5$F_c, 1)` %, y otro `r formatear_numero(100 * anio_5$F_m, 1)` % termina con la muerte del perro. En esta cartera, además, todas las cancelaciones ocurrieron en los primeros tres años y medio; después, las pólizas solo terminan por muerte.
+
+```{r}
+#| label: grafico-persistencia
+#| fig-cap: >-
+#|   Persistencia de las pólizas y probabilidad de que hayan terminado por
+#|   cada causa, estimadas con Kaplan y Meier y con Aalen y Johansen.
+
+salidas |>
+  dplyr::select(tiempo, S_tau, F_c, F_m) |>
+  dplyr::bind_rows(tibble::tibble(tiempo = 0, S_tau = 1, F_c = 0, F_m = 0)) |>
+  dplyr::rename(
+    `Vigente` = S_tau,
+    `Cancelada` = F_c,
+    `Terminada por muerte` = F_m
+  ) |>
+  tidyr::pivot_longer(
+    cols = -tiempo, names_to = "estado", values_to = "probabilidad"
+  ) |>
+  ggplot2::ggplot(
+    ggplot2::aes(x = tiempo, y = probabilidad, colour = estado)
+  ) +
+  ggplot2::geom_step(linewidth = 0.9) +
+  escala_color_libro(
+    values = purrr::keep_at(colores_libro, c("azul", "oro", "rojo")),
+    breaks = c("Vigente", "Cancelada", "Terminada por muerte")
+  ) +
+  ggplot2::coord_cartesian(xlim = c(0, 7)) +
+  ggplot2::labs(
+    x = "Años desde la emisión de la póliza",
+    y = "Probabilidad estimada",
+    colour = NULL,
+    title = "Las cancelaciones se concentran en los primeros años"
+  ) +
+  ggplot2::theme_minimal() +
+  ggplot2::theme(legend.position = "bottom")
+```
+
+Las tres curvas suman uno en cada instante: lo que pierde la persistencia lo ganan, entre las dos, las terminaciones por causa.
+
+Volvamos a la comisión. Suponga que la prima es anual y se cobra al comienzo de cada año de póliza, mientras la póliza esté vigente. El número de primas que se cobran en los primeros $n$ años es $N_n=\sum_{k=0}^{n-1}\mathbf{1}\{\min(T,K)>k\}$, una prima por cada aniversario al que la póliza llega vigente, y por la linealidad del valor esperado,
+
+$$
+\operatorname{E}[N_n]=\sum_{k=0}^{n-1}\Pr\big(\min(T,K)>k\big)=\sum_{k=0}^{n-1}S^{(\tau)}(k)=\frac{1}{l_0}\sum_{k=0}^{n-1}l^{(\tau)}_k,
+$$
+
+donde $l^{(\tau)}_k$ es la columna `lx` de la tabla de persistencia. Con los cortes anuales de `km_vigencia`, el cálculo es una suma:
+
+```{r}
+#| label: primas-esperadas
+
+primas_5 <- km_vigencia$lifetable |>
+  dplyr::filter(x <= 4) |>                       # aniversarios 0 a 4
+  dplyr::summarise(primas = sum(lx) / 100000) |> # suma de S(k)
+  dplyr::pull(primas)
+
+primas_5
+```
+
+En los primeros cinco años se cobran en promedio `r formatear_numero(primas_5, 2)` primas por cada póliza emitida, y no cinco. Paola saca la consecuencia contable: si la comisión de emisión se reparte entre las primas que de verdad se cobran, pesa un `r formatear_numero(100 * (5 / primas_5 - 1), 1)` % más por prima cobrada de lo que parecería si todas las pólizas siguieran vigentes. Claro está, sin descontar todavía: con descuento, cada término de la suma se multiplicaría por $v^k$, como en las anualidades de la primera parte del libro.
+
+
+
+## Caso integrador: respuesta de Paola al comité
+
+Paola ya tiene lo que necesita para responder las dos preguntas del comité. Antes de escribir, revisa tres cosas, como revisaría un cierre contable antes de firmarlo. La primera, que la curva, la tabla y las probabilidades de varios años coinciden con los cálculos hechos directamente en la base. La segunda, que los dos métodos de estimación, el de Kaplan y Meier y el de la exposición, cuentan la misma historia. La tercera, que cada cifra que va a presentar tiene su incertidumbre al lado.
+
+```{r}
+#| label: valores-caso-integrador
+#| include: false
+
+primer_anio <- dplyr::filter(tabla_cartera, x == 0)
+septimo_anio <- dplyr::filter(tabla_cartera, x == 6)
+```
+
+::: {.callout-important title="La respuesta de Paola al comité" icon=false}
+Con la experiencia de 257 perros asegurados, de los cuales 108 murieron durante la observación y 149 salieron vivos:
+
+1. **La mortalidad por año de póliza** crece con la antigüedad: la probabilidad de que un perro muera en el primer año es de $`r formatear_numero(primer_anio$qx, 4)`$, y en el séptimo año es de $`r formatear_numero(septimo_anio$qx, 4)`$. Los dos métodos de estimación dan valores parecidos.
+2. **A los cinco años**, la probabilidad de que un perro recién asegurado siga vivo es de $`r formatear_numero(p_5_0, 4)`$, con un intervalo de confianza al 95 % de $(`r formatear_numero(cinco_anios$ci_low, 4)`,\ `r formatear_numero(cinco_anios$ci_high, 4)`)$.
+3. **La mitad de los perros** ha muerto a los seis años de póliza, y en los primeros siete años un perro vive en promedio $`r formatear_numero(e_0_7, 2)`$ años asegurado. Esta cifra no es la vida esperada en la póliza, que no se puede estimar porque un tercio de los perros seguía vivo al terminar el estudio.
+4. **La información se adelgaza después del quinto año.** Las estimaciones de los años 5 y 6 se apoyan en 75 perros o menos, y la fuerza de mortalidad del año 6 podría estar entre $`r formatear_numero(anio_6$mu_inf, 2)`$ y $`r formatear_numero(anio_6$mu_sup, 2)`$.
+5. **La persistencia** es de $`r formatear_numero(anio_1$S_tau, 4)`$ al primer año y de $`r formatear_numero(anio_5$S_tau, 4)`$ a los cinco. En esos cinco años se cobran en promedio `r formatear_numero(primas_5, 2)` primas anuales por póliza emitida, y la comisión de emisión debe repartirse entre esas primas, no entre cinco.
+6. **Sobre los datos:** los 25 retiros de póliza deben revisarse, porque si algunos ocurrieron tras un diagnóstico, la curva es más optimista que la realidad. La tabla está por antigüedad de la póliza, no por edad del perro; para tarifar por edad hace falta registrar la edad de entrada.
+
+Estas probabilidades no son todavía la prima del amparo, claro está: falta descontar cada pago con la tasa de interés y sumar. Y antes de usar una sola tabla para toda la cartera, conviene ver si los perros pequeños, medianos y grandes mueren igual.
+:::
+
+
+## Errores frecuentes
+
+::: {.callout-warning title="Errores frecuentes" icon=false}
+Antes de estimar una curva o una tabla con datos incompletos, comprobemos:
+
+1. **Una censura no es una muerte, ni una vida eterna.** Contar las censuras como muertes subestima la sobrevida; contarlas como vivas para siempre la sobrestima.
+2. **Borrar las censuras tampoco es neutral.** Desecha años de vida observados y deja en los primeros tiempos denominadores más pequeños de lo que fueron, de modo que infla la mortalidad temprana.
+3. **El motivo administrativo no prueba la independencia.** Los datos no permiten comprobar que la censura sea independiente; es un juicio sobre la manera en que las vidas salen, y hay que hacerlo con el registro en la mano.
+4. **La convención de los empates.** Una vida censurada en $t_j$ está en riesgo en $t_j$: se supone que las muertes ocurren antes que las censuras del mismo instante.
+5. **Las entradas tardías no se ignoran.** Contar en riesgo a una vida antes de que entrara a la observación agrega tiempo inmortal y sobrestima la sobrevida.
+6. **La meseta final no es inmortalidad.** Después del último tiempo de muerte no hubo muertes *observadas*; después del último tiempo observado, la curva no dice nada.
+7. **La mediana no se interpola.** Es el primer tiempo con $\widehat{S}(t)\leq0.5$, y si la curva no llega a $0.5$, no se puede estimar.
+8. **Un intervalo simétrico puede salirse de $[0,1]$.** El intervalo log-log no; y ninguno de los dos es una banda para toda la curva.
+9. **Duración no es edad.** En la cartera, $x$ es la antigüedad de la póliza. Una tabla por edad necesita la edad de entrada de cada vida.
+10. **$l_x$ no son perros vivos.** Es la sobrevida estimada en la escala del radix; las vidas en riesgo $r_j$ son otra cosa, y el radix no agrega información.
+11. **$q_x=0$ no es mortalidad nula.** Significa que en ese año no se observaron muertes, algo frecuente cuando la muestra es pequeña.
+12. **Una expectativa temporal no es la expectativa futura de vida.** $\mathring{e}_{0:\angl{7}}$ solo cuenta los primeros siete años; si la curva termina por encima de cero, la expectativa completa no se puede estimar sin suponer una cola.
+13. **La escalera y UDD no tienen por qué coincidir.** Integran curvas distintas, y su diferencia depende de en qué parte de cada año ocurren las muertes.
+14. **Los cortes deben incluir el horizonte.** `e_x()` integra hasta la última fila de la tabla: para una expectativa temporal a $\tau$ años, hacen falta cortes hasta $\tau+1$.
+15. **Una curva vale lo que su conjunto en riesgo.** Comparar grupos por la altura final de sus curvas, sin mirar cuántas vidas quedaban en riesgo, es comparar ruido.
+16. **En una simulación, $T$ y $C$ se generan por separado.** Si se construyen con los mismos números aleatorios, salen dependientes, y el estimador deja de funcionar aunque el código corra sin errores.
+17. **Cada estudio define su evento.** El retiro es una censura en el estudio de mortalidad y un evento en el de persistencia. Lo que no se puede es mezclar las dos clasificaciones en un mismo cálculo.
+18. **La curva neta de cancelación no es la cancelación observada.** $1-\widehat{S}^{(c)}(t)$ describe un mundo sin muertes y depende de que la muerte y la cancelación sean independientes; la probabilidad de que una póliza de la cartera se cancele antes de $t$ es $\widehat{F}^{(c)}(t)$, que es menor.
+19. **La persistencia cuenta todas las salidas.** Una póliza deja de pagar primas tanto si se cancela como si el perro muere; calcular las primas esperadas con la curva de cancelación sola las sobrestima.
+:::
+
+
+## Problemas tipo ALTAM
+
+El problema de esta sección tiene el formato de respuesta escrita del examen ALTAM de la Society of Actuaries: varias partes encadenadas, cálculos que se justifican y una interpretación al final. Como en los capítulos anteriores, primero se resuelve con la matemática y después se verifica con `tidyactuarial`.
+
+### Problema 1. Tablas de vida por tamaño de perro
+
+La aseguradora de Paola quiere saber si conviene tarifar el amparo por fallecimiento con una sola tabla o con una tabla por tamaño del perro. Con la base de 257 perros de este capítulo, clasificados en pequeños (77 perros, 23 muertes), medianos (94 perros, 35 muertes) y grandes (86 perros, 50 muertes), donde el tiempo es la duración en años desde la entrada a la póliza y las salidas distintas de la muerte son censuras:
+
+a. Estime una curva de Kaplan y Meier para cada tamaño. Calcule las vidas en riesgo dentro de cada grupo y obtenga, como fracciones exactas, las sobrevidas a cinco años.
+b. Construya para cada grupo la tabla de vida empírica con $l_x$, $d_x$, $q_x$, $p_x$ y $L_x$, con radix $100\,000$, cortes anuales de $0$ a $8$ y el supuesto UDD.
+c. Calcule ${}_5\widehat{p}_0$, ${}_5\widehat{q}_0$, ${}_4\widehat{p}_1$ y la expectativa completa temporal a siete años, $\widehat{\mathring{e}}_{0:\angl{7}}$, para cada grupo.
+d. Organice los ajustes en un tibble con columnas de listas y obtenga los indicadores de la parte (c) con `t_px()`, `t_qx()` y `e_x()`.
+e. Interprete las diferencias. Distinga la duración de la edad, y tenga en cuenta cuánta información hay en la cola de cada curva.
+
+#### Análisis
+
+Se piden tres curvas independientes, y el punto delicado está en los denominadores: las vidas en riesgo de cada grupo se cuentan *solo* entre los perros de ese grupo,
+
+$$
+r_{g,j}=\sum_{i:\,g_i=g}\mathbf{1}\{Y_i\geq t_{g,j}\},
+\qquad
+\widehat{S}_g(t)=\prod_{j:\,t_{g,j}\leq t}\left(1-\frac{d_{g,j}}{r_{g,j}}\right),
+$$
+
+de modo que las censuras de un grupo no afectan a los otros. El horizonte de siete años es común y está dentro del seguimiento de los tres grupos, cuyos últimos perros salieron a los $7.4$, $7.8$ y $7.2$ años. Los cortes deben llegar hasta $8$ para que cada tabla tenga la fila $x=7$ y la expectativa temporal a siete años use $l_7$.
+
+#### Resolución
+
+**Paso 1.** Contamos las vidas en riesgo de cada grupo en los tiempos de muerte anteriores a cinco años. En los pequeños, por ejemplo, a los $0.8$ años mueren 3 de 77; quedan 74, y los 8 retiros de $1.2$ dejan 66 en riesgo a los $1.6$; mueren 4 y quedan 62, y los 12 que salen vivos a los $2.0$ años dejan 50 a los $2.7$; mueren 5, quedan 45, y los 7 cambios de propietario de $3.4$ dejan 38 a los $4.1$.
+
+| Tamaño | Tiempo | En riesgo | Muertes | Tamaño | Tiempo | En riesgo | Muertes |
+|:---|:---:|:---:|:---:|:---|:---:|:---:|:---:|
+| Pequeño | 0.8 | 77 | 3 | Mediano | 3.0 | 65 | 9 |
+| Pequeño | 1.6 | 66 | 4 | Mediano | 4.5 | 42 | 8 |
+| Pequeño | 2.7 | 50 | 5 | Grande | 0.5 | 86 | 5 |
+| Pequeño | 4.1 | 38 | 6 | Grande | 1.4 | 74 | 8 |
+| Mediano | 0.6 | 94 | 4 | Grande | 2.2 | 66 | 10 |
+| Mediano | 1.9 | 80 | 7 | Grande | 3.5 | 48 | 11 |
+
+**Paso 2.** Multiplicamos los factores hasta cinco años:
+
+$$
+\begin{aligned}
+\widehat{S}_{\text{peq}}(5)
+&=\frac{74}{77}\cdot\frac{62}{66}\cdot\frac{45}{50}\cdot\frac{32}{38}
+=\frac{55056}{80465}\approx0.684223
+&& \text{cuatro tiempos de muerte}\\
+\widehat{S}_{\text{med}}(5)
+&=\frac{90}{94}\cdot\frac{73}{80}\cdot\frac{56}{65}\cdot\frac{34}{42}
+=\frac{3723}{6110}\approx0.609329
+&& \text{cuatro tiempos de muerte}\\
+\widehat{S}_{\text{gra}}(5)
+&=\frac{81}{86}\cdot\frac{66}{74}\cdot\frac{56}{66}\cdot\frac{37}{48}
+=\frac{189}{344}\approx0.549419
+&& \text{cuatro tiempos de muerte}
+\end{aligned}
+$$
+
+**Paso 3.** Con la curva de cada grupo evaluada en los cortes enteros, aplicamos las definiciones de la tabla empírica: $l_{g,x}=100\,000\,\widehat{S}_g(x)$, $d_{g,x}=l_{g,x}-l_{g,x+1}$, $q_{g,x}=d_{g,x}/l_{g,x}$ y, bajo UDD, $L_{g,x}=(l_{g,x}+l_{g,x+1})/2$. Las tablas quedan así, calculadas con los productos de cada grupo:
+
+```{r}
+#| label: tablas-tamano-a-mano
+#| echo: false
+#| results: asis
+
+tabla_grupo_a_mano <- function(datos) {
+  curva <- datos |>
+    dplyr::filter(murio == 1) |>
+    dplyr::count(tiempo, name = "d") |>
+    dplyr::mutate(
+      r = purrr::map_int(tiempo, \(t) sum(datos$tiempo >= t)),
+      S = cumprod(1 - d / r)
+    )
+  tibble::tibble(x = 0:8) |>
+    dplyr::left_join(
+      dplyr::select(curva, tiempo, S),
+      by = dplyr::join_by(closest(x >= tiempo))
+    ) |>
+    dplyr::mutate(
+      S = dplyr::coalesce(S, 1),
+      lx = 100000 * S,
+      lx_sig = dplyr::lead(lx),
+      dx = lx - lx_sig,
+      qx = dx / lx,
+      px = 1 - qx,
+      Lx = (lx + lx_sig) / 2
+    ) |>
+    dplyr::filter(x <= 7)
+}
+
+tablas_a_mano <- perros |>
+  tidyr::nest(datos = -tamano) |>
+  dplyr::mutate(
+    tabla = purrr::map(datos, tabla_grupo_a_mano),
+    nombre = dplyr::case_match(
+      tamano,
+      "pequeno" ~ "pequeños",
+      "mediano" ~ "medianos",
+      "grande" ~ "grandes"
+    )
+  )
+
+purrr::walk2(
+  tablas_a_mano$tabla,
+  tablas_a_mano$nombre,
+  \(tabla, nombre) tabla |>
+    dplyr::transmute(
+      x = as.character(x),
+      lx = formatear_numero(lx, 2),
+      dx = formatear_numero(dx, 2),
+      qx, px,
+      Lx = formatear_numero(Lx, 2)
+    ) |>
+    tabla_resultado(
+      titulo = paste("Tabla de vida empírica, perros", nombre),
+      digits = 4,
+      align = c("c", "r", "r", "r", "r", "r")
+    ) |>
+    cat()
+)
+
+suma_L_pequenos <- tablas_a_mano |>
+  dplyr::filter(tamano == "pequeno") |>
+  dplyr::select(tabla) |>
+  tidyr::unnest(tabla) |>
+  dplyr::filter(x <= 6) |>
+  dplyr::pull(Lx) |>
+  sum()
+```
+
+Fíjese en los años con $q_x=0$: el 3 y el 5 en pequeños y medianos, el 4 y el 6 en grandes. No significan que en esos años no mueran perros, sino que en la muestra de cada grupo no se observó ninguna muerte en ellos.
+
+**Paso 4.** Los indicadores salen de las tablas:
+
+$$
+{}_5\widehat{p}_0=\frac{l_5}{l_0},\qquad
+{}_5\widehat{q}_0=1-{}_5\widehat{p}_0,\qquad
+{}_4\widehat{p}_1=\frac{l_5}{l_1},\qquad
+\widehat{\mathring{e}}_{0:\angl{7}}=\frac{1}{l_0}\sum_{x=0}^{6}L_x.
+$$
+
+En los grandes, por ejemplo, ${}_4\widehat{p}_1=\dfrac{189/344}{81/86}=\dfrac{7}{12}\approx0.583333$, y en los pequeños
+
+$$
+\widehat{\mathring{e}}_{0:\angl{7}}=\frac{`r formatear_numero(suma_L_pequenos, 2)`}{100\,000}\approx`r formatear_numero(suma_L_pequenos / 100000, 4)`\text{ años}.
+$$
+
+```{r}
+#| label: indicadores-tamano-a-mano
+#| echo: false
+#| results: asis
+
+filas_tablas <- tablas_a_mano |>
+  dplyr::select(tamano, tabla) |>
+  tidyr::unnest(tabla)
+
+indicadores_a_mano <- filas_tablas |>
+  dplyr::filter(x %in% c(0, 1, 5)) |>
+  dplyr::select(tamano, x, lx) |>
+  tidyr::pivot_wider(
+    names_from = x, names_prefix = "l_", values_from = lx
+  ) |>
+  dplyr::mutate(p_5_0 = l_5 / l_0, q_5_0 = 1 - p_5_0, p_4_1 = l_5 / l_1) |>
+  dplyr::left_join(
+    filas_tablas |>
+      dplyr::filter(x <= 6) |>
+      dplyr::summarise(e_0_7 = sum(Lx) / 100000, .by = tamano),
+    by = "tamano"
+  ) |>
+  dplyr::select(tamano, p_5_0, q_5_0, p_4_1, e_0_7)
+
+pequenos <- dplyr::filter(indicadores_a_mano, tamano == "pequeno")
+grandes <- dplyr::filter(indicadores_a_mano, tamano == "grande")
+
+indicadores_a_mano |>
+  dplyr::transmute(
+    Tamaño = dplyr::case_match(
+      tamano,
+      "pequeno" ~ "Pequeño",
+      "mediano" ~ "Mediano",
+      "grande" ~ "Grande"
+    ),
+    `5p0` = p_5_0, `5q0` = q_5_0, `4p1` = p_4_1,
+    `Expectativa a 7 años` = e_0_7
+  ) |>
+  tabla_resultado(
+    titulo = "Indicadores por tamaño, calculados con las tablas",
+    digits = 4,
+    align = c("l", "r", "r", "r", "r")
+  )
+```
+
+#### Interpretación del resultado
+
+A cinco años de póliza siguen vivos el 68 % de los perros pequeños, el 61 % de los medianos y el 55 % de los grandes. El orden se mantiene cuando se condiciona en haber cumplido un año, y en la expectativa temporal: en los primeros siete años, un perro pequeño vive en promedio `r formatear_numero(pequenos$e_0_7, 2)` años asegurado y uno grande `r formatear_numero(grandes$e_0_7, 2)`, una diferencia de `r formatear_numero(pequenos$e_0_7 - grandes$e_0_7, 4)` años, algo más de un año y dos meses. Esa diferencia resume toda la trayectoria de los siete años, no solo la sobrevida en un corte.
+
+Ahora bien, con estos tamaños de muestra hay que ser francos sobre lo que los datos permiten afirmar. Los intervalos log-log al 95 % para $S(5)$ son $(0.5414,\ 0.7908)$ en pequeños, $(0.4809,\ 0.7152)$ en medianos y $(0.4285,\ 0.6549)$ en grandes, y se traslapan los tres. En la cola, los últimos tiempos de muerte de cada grupo se apoyan en 16 o 17 perros en riesgo, de modo que una sola muerte más o menos cambia el factor de ese instante en $1/16$, y la curva en cerca del 6 % de su valor. El $q_5=0.64$ de los grandes, el valor más alto de las tres tablas, sale de 16 muertes. Comparar los grupos por la altura de sus curvas a los siete años sería comparar, en buena parte, ruido de muestra.
+
+Hay dos cautelas más. La primera, que $x$ es la duración desde la entrada a la póliza y no la edad del perro: si los perros grandes entran a la póliza más viejos, parte de la diferencia sería de edad y no de tamaño. La segunda, que los tamaños describen grupos de la cartera, no causas: la salud al ingreso, la selección y los motivos de censura también difieren entre grupos, y la proporción de censura va del 70 % en pequeños al 42 % en grandes. Paola puede presentar las tres tablas como evidencia de que la mortalidad probablemente crece con el tamaño, pero no como una medida precisa de cuánto.
+
+#### Verificación con `tidyactuarial`
+
+Organizamos los tres ajustes en un tibble con columnas de listas, es decir, columnas en las que cada celda guarda un objeto completo. El primer paso es `tidyr::nest(datos = -tamano)`: agrupa la base por tamaño, deja una fila por cada uno y guarda los perros de ese tamaño, con todas sus columnas menos `tamano`, en una columna-lista llamada `datos`. El signo menos quiere decir «todas las columnas excepto `tamano`». Así, la fila de los pequeños tiene en `datos` una tabla con sus 77 perros.
+
+```{r}
+#| label: ajustes-tamano
+
+por_tamano <- perros |>
+  tidyr::nest(datos = -tamano) |>         # una fila por tamaño
+  dplyr::mutate(
+    ajuste = purrr::map(datos, \(d) km_lifetable(
+      time = d$tiempo,              # duración desde la entrada
+      status = d$murio,             # indicador de muerte
+      breaks = 0:8,                 # cortes hasta tau + 1
+      radix = 100000,               # cohorte de 100 000
+      assumption = "UDD"            # supuesto dentro de cada año
+    )),
+    curva = purrr::map(ajuste, "km"),          # la curva de cada tamaño
+    tabla = purrr::map(ajuste, "lifetable")    # y su tabla de vida
+  )
+```
+
+`purrr::map(datos, \(d) km_lifetable(...))` aplica la misma llamada a cada una de las tres tablas de perros y guarda las tres salidas en la columna-lista `ajuste`. Cada salida es, como vimos al presentar la función, una lista con dos componentes, `km` y `lifetable`. Cuando a `purrr::map()` se le da un texto en lugar de una función, extrae de cada elemento la componente con ese nombre: `purrr::map(ajuste, "km")` hace lo mismo que `purrr::map(ajuste, \(a) a$km)`, y deja en `curva` las tres curvas de Kaplan y Meier, y `purrr::map(ajuste, "lifetable")` deja en `tabla` las tres tablas de vida. El resultado es un tibble de tres filas, una por tamaño, en el que cada celda de `datos`, `ajuste`, `curva` y `tabla` guarda un objeto completo. Con ese tibble, los indicadores salen de la misma manera:
+
+```{r}
+#| label: indicadores-tamano
+
+indicadores_tamano <- por_tamano |>
+  dplyr::mutate(
+    indicadores = purrr::map(tabla, \(lt) tibble::tibble(
+      p_5_0 = t_px(lt, x = 0, t = 5, frac = "UDD"),
+      q_5_0 = t_qx(lt, x = 0, t = 5, frac = "UDD"),
+      p_4_1 = t_px(lt, x = 1, t = 4, frac = "UDD"),
+      e_0_7 = e_x(lt, x = 0, t = 7, type = "complete", frac = "UDD")
+    ))
+  ) |>
+  dplyr::select(tamano, indicadores) |>   # tamaño y la columna-lista
+  tidyr::unnest(indicadores)              # abre cada tibble en columnas
+
+indicadores_tamano
+```
+
+Para cada tabla, `purrr::map()` arma un tibble de una fila con los cuatro indicadores y lo guarda en la columna-lista `indicadores`. Después, `dplyr::select(tamano, indicadores)` deja solo el tamaño y esa columna, y `tidyr::unnest(indicadores)` la abre: cambia cada tibble de una fila por sus cuatro columnas. Queda una tabla ordinaria, con una fila por tamaño y una columna por indicador.
+
+```{r}
+#| label: auditoria-tamano
+#| echo: false
+#| results: asis
+
+auditoria_tamano <- indicadores_a_mano |>
+  tidyr::pivot_longer(-tamano, names_to = "indicador",
+                      values_to = "analitico") |>
+  dplyr::left_join(
+    indicadores_tamano |>
+      tidyr::pivot_longer(-tamano, names_to = "indicador",
+                          values_to = "paquete"),
+    by = c("tamano", "indicador")
+  )
+
+auditoria_tamano <- auditoria_tamano |>
+  dplyr::mutate(
+    etiqueta = paste(
+      dplyr::case_match(
+        tamano,
+        "pequeno" ~ "pequeños",
+        "mediano" ~ "medianos",
+        "grande" ~ "grandes"
+      ),
+      dplyr::case_match(
+        indicador,
+        "p_5_0" ~ "5p0",
+        "q_5_0" ~ "5q0",
+        "p_4_1" ~ "4p1",
+        "e_0_7" ~ "expectativa a 7 años"
+      ),
+      sep = ": "
+    )
+  )
+
+tabla_comparacion(
+  magnitud = auditoria_tamano$etiqueta,
+  analitico = auditoria_tamano$analitico,
+  paquete = auditoria_tamano$paquete,
+  digits = 6,
+  titulo = "Indicadores por tamaño: tablas a mano y tidyactuarial"
+)
+```
+
+Las doce cifras coinciden. Aquí el balance se invierte respecto de los ocho perros del comienzo: a mano hubo que contar tres conjuntos de vidas en riesgo y armar tres tablas, mientras que con el tibble de columnas de listas la misma llamada se aplica a los tres grupos, y agregar un cuarto grupo no cuesta nada. Las curvas se grafican juntas:
+
+```{r}
+#| label: grafico-tamano
+#| fig-cap: >-
+#|   Curvas de Kaplan y Meier por tamaño del perro, hasta el horizonte común
+#|   de siete años.
+
+curvas_tamano <- por_tamano |>
+  dplyr::select(tamano, curva) |>
+  tidyr::unnest(curva) |>
+  dplyr::bind_rows(
+    tibble::tibble(
+      tamano = c("pequeno", "mediano", "grande"),  # cada curva empieza
+      time = 0, S = 1                              # en (0, 1)
+    )
+  ) |>
+  dplyr::arrange(tamano, time)
+
+curvas_tamano |>
+  ggplot2::ggplot(ggplot2::aes(x = time, y = S, colour = tamano)) +
+  ggplot2::geom_step(linewidth = 0.9) +
+  ggplot2::coord_cartesian(xlim = c(0, 7)) +
+  escala_color_libro(
+    values = purrr::keep_at(colores_libro, c("azul", "oro", "rojo")),
+    breaks = c("pequeno", "mediano", "grande"),
+    labels = c("Pequeño", "Mediano", "Grande")
+  ) +
+  ggplot2::labs(
+    x = "Años desde la entrada a la póliza",
+    y = "Sobrevida estimada",
+    colour = "Tamaño",
+    title = "Los perros grandes mueren antes, pero las curvas se traslapan"
+  ) +
+  ggplot2::theme_minimal() +
+  ggplot2::theme(legend.position = "bottom")
+```
+
+#### Error frecuente
+
+```{r}
+#| label: error-cortes-pequenos
+#| include: false
+
+base_pequenos <- dplyr::filter(perros, tamano == "pequeno")
+
+e_seis_pequenos <- km_lifetable(
+  base_pequenos$tiempo, base_pequenos$murio, breaks = 0:7
+) |>
+  purrr::pluck("lifetable") |>
+  e_x(x = 0, t = 7, type = "complete", frac = "UDD")
+```
+
+Construir las tablas con `breaks = 0:7`, que parece lo natural para un horizonte de siete años. Entonces la última fila de cada tabla es $x=6$, no existe $l_7$, y `e_x(t = 7)` devuelve sin ningún aviso la expectativa temporal a *seis* años: `r formatear_numero(e_seis_pequenos, 4)` años en pequeños en lugar de `r formatear_numero(pequenos$e_0_7, 4)`. El resultado es plausible, y por eso el error pasa inadvertido si no se audita contra la suma de los $L_x$.
+
+::: {.callout-important title="Resultado" icon=false}
+Con la experiencia de la cartera, radix $100\,000$, cortes de $0$ a $8$ y UDD:
+
+| Tamaño | ${}_5\widehat{p}_0$ | ${}_5\widehat{q}_0$ | ${}_4\widehat{p}_1$ | $\widehat{\mathring{e}}_{0:\angl{7}}$ |
+|:---|:---:|:---:|:---:|:---:|
+| Pequeño | 0.6842 | 0.3158 | 0.7120 | 5.5925 |
+| Mediano | 0.6093 | 0.3907 | 0.6364 | 5.2344 |
+| Grande | 0.5494 | 0.4506 | 0.5833 | 4.3902 |
+
+La sobrevida ordena los grupos de pequeños a grandes, con una diferencia de $1.2023$ años en la expectativa temporal, pero los intervalos de confianza se traslapan y la cola de cada curva se apoya en 16 o 17 perros.
+:::
+
+<!--
+PROBLEMAS TIPO ALTAM: ESPACIO PARA MÁS PROBLEMAS DEL AUTOR
+
+Aquí pueden ir otros problemas originales del autor, con el mismo formato:
+
+### Problema 2. Título
+#### Análisis
+#### Resolución
+#### Interpretación del resultado
+#### Verificación con `tidyactuarial`
+#### Error frecuente
+#### Variación (opcional)
+
+Temas sugeridos del temario ALTAM 2026 que el capítulo ya desarrolla:
+estimación de máxima verosimilitud de la fuerza de mortalidad constante
+por intervalos (tema 1(h)) e intervalos de confianza para esas
+estimaciones (tema 1(i)).
+-->
+
+
+## Ejercicios del capítulo
+
+Los ejercicios siguen la progresión del capítulo:
+
+$$
+\begin{gathered}
+\text{censura}
+\longrightarrow
+\text{Kaplan y Meier}
+\longrightarrow
+\text{Greenwood}
+\longrightarrow
+\text{entradas tardías}\\
+\longrightarrow
+\text{Nelson y Aalen}
+\longrightarrow
+\text{tabla empírica}
+\longrightarrow
+\text{fuerza constante}
+\longrightarrow
+\text{persistencia}.
+\end{gathered}
+$$
+
+En todos conviene seguir el mismo orden: declarar el origen del tiempo y el evento, contar las vidas en riesgo, resolver a mano, y solo después usar `tidyactuarial` para calcular o auditar.
+
+### Ejercicios analíticos
+
+1. **Construcción a mano.** Seis vidas se observan durante 1, 2, 3, 4, 5 y 6 años; mueren las de 1, 3, 4 y 6 años, y las de 2 y 5 son censuradas.
+
+   a. Construya la tabla con $t_j$, $r_j$, $d_j$, $1-d_j/r_j$ y $\widehat{S}(t_j)$, con fracciones exactas.
+   b. Explique qué pasa con el último factor, cuando la única vida en riesgo muere, y qué dice eso de la curva después de los seis años.
+
+   Valor de control: $\widehat{S}(1)=5/6$, $\widehat{S}(3)=5/8$, $\widehat{S}(4)=5/12$ y $\widehat{S}(6)=0$.
+
+2. **El efecto de una censura.** En el ejercicio 1, explique por qué la censura de los 2 años no hace bajar la curva, pero sí cambia el conjunto en riesgo a los 3 años. Calcule $\widehat{S}(3)$ si, por error, esa vida se mantiene en riesgo, y diga en qué sentido se equivoca la estimación.
+
+   Valor de control: con el error, $\widehat{S}(3)=2/3$ en lugar de $5/8$.
+
+3. **Factor condicional y sobrevida acumulada.** Justo antes de los 3 años hay 100 vidas en riesgo, y a los 3 años mueren 4.
+
+   a. Calcule el factor condicional de sobrevida e indique cuál es su población de referencia.
+   b. Si $\widehat{S}(3^-)=0.92$, calcule $\widehat{S}(3)$ y distinga la probabilidad condicional del factor de la probabilidad acumulada.
+
+   Valor de control: el factor es $0.96$ y $\widehat{S}(3)=0.8832$.
+
+4. **Greenwood.** Con los datos del ejercicio 1, calcule la varianza de Greenwood de $\widehat{S}(4)$ y su error estándar. ¿Por qué no se puede usar la fórmula en $t=6$?
+
+   Valor de control: $\widehat{\operatorname{Var}}\big(\widehat{S}(4)\big)=0.049190$ y el error estándar es $0.221788$.
+
+5. **Greenwood sin censura.** Diez vidas se observan sin censura, y siete siguen vivas en el tiempo $t$, después de tres muertes en tiempos distintos.
+
+   a. Calcule la varianza de Greenwood de $\widehat{S}(t)$ término a término.
+   b. Compruebe que coincide con $\widehat{S}(1-\widehat{S})/n$, y explique por qué no depende de en qué tiempos ocurrieron las muertes.
+
+   Valor de control: $0.021$.
+
+6. **Nelson y Aalen.** Con los datos del ejercicio 1, calcule $\widehat{H}(4)$ y $\exp\big(-\widehat{H}(4)\big)$, y verifique la desigualdad entre los dos estimadores.
+
+   Valor de control: $\widehat{H}(4)=0.75$, $\exp(-0.75)=0.472367$ y $\widehat{S}(4)=0.416667$.
+
+7. **Entradas tardías.** Cinco vidas entran a la observación a los 0, 1, 1.5, 2 y 3.5 años, y salen a los 2.5, 3, 4, 5 y 6 años, respectivamente; mueren la primera, la tercera y la cuarta, y las otras dos son censuradas.
+
+   a. Calcule $r_j$ en cada tiempo de muerte con la regla $e_i<t_j\leq Y_i$, y el estimador de Kaplan y Meier.
+   b. ¿Qué probabilidad condicional estima $\widehat{S}$ si la entrada más temprana hubiera sido 1 en lugar de 0?
+
+   Valor de control: $r_j=4,3,2$ y $\widehat{S}=0.75,\ 0.50,\ 0.25$.
+
+8. **Fuerza constante.** En un año de póliza se observan 3 muertes en 12.5 años de exposición.
+
+   a. Calcule $\widehat{\mu}$, $\widehat{q}=1-e^{-\widehat{\mu}}$ y el error estándar de $\widehat{\mu}$.
+   b. Calcule el intervalo simétrico al 95 % y el intervalo log, y explique por qué el primero no sirve.
+
+   Valor de control: $\widehat{\mu}=0.24$, $\widehat{q}=0.213372$, intervalo simétrico $(-0.0316,\ 0.5116)$ e intervalo log $(0.077404,\ 0.744152)$.
+
+9. **Una tabla empírica pequeña.** Una curva vale $\widehat{S}(0)=1$, $\widehat{S}(1)=0.95$, $\widehat{S}(2)=0.88$ y $\widehat{S}(3)=0.80$. Con radix $100\,000$ y UDD, calcule $l_x$, $q_x$ y $L_x$ para $x=0,1,2$, y la expectativa temporal $\widehat{\mathring{e}}_{0:\angl{3}}$.
+
+   Valor de control: $L_0=97\,500$, $L_1=91\,500$, $L_2=84\,000$, $\widehat{\mathring{e}}_{0:\angl{3}}=2.73$ años, $q_0=0.05$, $q_1=0.073684$ y $q_2=0.090909$.
+
+10. **Escalera frente a UDD.** En un año $[x,x+1]$, la curva vale $0.90$ al empezar y tiene un solo salto, de $0.05$, en $x+0.8$. Calcule el área bajo la escalera y el área bajo UDD en ese año, y compruebe el resultado de la sección del área bajo la escalera.
+
+    Valor de control: $0.89$, $0.875$ y una diferencia de $0.05\,(0.8-0.5)=0.015$.
+
+11. **Tabla dada y tabla estimada.** Compare la RV08 del capítulo anterior con una tabla empírica construida con datos censurados. Explique el papel del radix y por qué $l_x$ no coincide con el número de vidas en riesgo.
+
+12. **El mecanismo de censura.** Describa un caso de censura compatible con la independencia respecto del tiempo de muerte, y otro en que la independencia sea dudosa. Indique qué información del registro necesitaría para evaluar cada uno, y en qué sentido sesgaría la curva el segundo.
+
+13. **El alcance de la experiencia.** Explique por qué las curvas por tamaño del problema 1 no pueden presentarse como tablas de mortalidad poblacionales ni regulatorias. Tenga en cuenta las unidades, el evento, la escala del tiempo, el tamaño de la muestra y el seguimiento.
+
+14. **Persistencia con dos causas.** Seis pólizas se observan durante 1, 2, 3, 4, 5 y 6 años. La de 1 año y la de 3 años se cancelan, la de 2 años y la de 5 años terminan por la muerte del asegurado, y las de 4 y 6 años siguen vigentes al cerrar el estudio.
+
+    a. Calcule, con fracciones exactas, la persistencia $\widehat{S}^{(\tau)}$, la curva de mortalidad $\widehat{S}$ y la curva neta de cancelación $\widehat{S}^{(c)}$ en cada tiempo de terminación, y compruebe que $\widehat{S}^{(\tau)}(5)=\widehat{S}(5)\,\widehat{S}^{(c)}(5)$.
+    b. Calcule $\widehat{F}^{(c)}(5)$ y $\widehat{F}^{(m)}(5)$ y verifique que suman $1-\widehat{S}^{(\tau)}(5)$.
+    c. Compare $\widehat{F}^{(c)}(5)$ con $1-\widehat{S}^{(c)}(5)$ y explique, con las pólizas concretas, de dónde sale la diferencia.
+
+    Valor de control: $\widehat{S}^{(\tau)}(5)=1/4$, $\widehat{S}(5)=2/5$, $\widehat{S}^{(c)}(5)=5/8$, $\widehat{F}^{(c)}(5)=1/3$, $\widehat{F}^{(m)}(5)=5/12$ y $1-\widehat{S}^{(c)}(5)=3/8$.
+
+### Ejercicios con R: `tidyactuarial` y el tidyverse
+
+15. **Las tablas por tamaño.** Reproduzca las tres curvas y las tres tablas del problema 1 a partir de `perros`, con `tidyr::nest()`, `purrr::map()` y cortes `0:8`. Reúna las tablas en un solo tibble con `tidyr::unnest()` e indique qué columnas identifican cada fila.
+
+16. **Probabilidades condicionales.** Para cada tamaño, calcule ${}_4\widehat{p}_1$ con $l_5/l_1$ y con `t_px()`, y ${}_4\widehat{q}_1$ con `t_qx()`. Compruebe que ${}_4\widehat{p}_1+{}_4\widehat{q}_1=1$ y explique por qué esa identidad, por sí sola, no prueba que la tabla esté bien construida.
+
+    Valor de control: ${}_4\widehat{p}_1=0.711962$, $0.636410$ y $0.583333$; ${}_4\widehat{q}_1=0.288038$, $0.363590$ y $0.416667$, para pequeños, medianos y grandes.
+
+17. **Escalera y UDD por tamaño.** Para cada tamaño, calcule la expectativa temporal a siete años con `e_x()` y el área bajo la curva escalonada hasta siete años. Use el resultado de la escalera frente a UDD para explicar por qué la diferencia cambia de signo entre grupos.
+
+    Valor de control: con `e_x()`, $5.592510$, $5.234390$ y $4.390181$; áreas, $5.512616$, $5.332641$ y $4.339617$.
+
+18. **El soporte de la cola.** Dentro de cada tamaño, compare las vidas en riesgo en el primer y en el último tiempo de muerte, y calcule cuánto cambia el factor de Kaplan y Meier una muerte adicional en cada uno, $1/r_j$. Reúna los seis valores en un tibble.
+
+    Valor de control: $r_j$ de $77$ y $16$, $94$ y $17$, $86$ y $16$; $1/r_j$ de $0.012987$ y $0.0625$, $0.010638$ y $0.058824$, $0.011628$ y $0.0625$.
+
+19. **Dos intervalos.** Para toda la cartera, calcule a los cinco años el intervalo simétrico $\widehat{S}\pm z\,\widehat{\sigma}$ con la columna `seS`, y compárelo con el intervalo log-log de `ci_low` y `ci_high`. ¿Cuál es más ancho por debajo de $\widehat{S}$, y por qué?
+
+    Valor de control: simétrico $(0.537936,\ 0.677116)$; log-log $(0.534117,\ 0.672990)$.
+
+20. **Una simulación con la respuesta conocida.** Simule 1000 vidas con fuerza de mortalidad constante $\lambda=0.12$ y una censura uniforme en $[0,8]$, independiente:
+
+    ```r
+    ley <- mortality_law_table(
+      law = "Exponential", x_min = 0, x_max = 80,
+      lambda = 0.12, l0 = 1e5, frac = "CF"
+    )
+    vidas <- simulate_lifetime(ley, x = 0, n_sim = 1000,
+                               frac = "cml", seed = 2026)
+    set.seed(2027)                       # otra semilla para la censura
+    censura <- runif(1000, min = 0, max = 8)
+    ```
+
+    a. Construya $Y=\min(T,C)$ y $\delta$, estime $\widehat{S}(5)$ con `km_lifetable()` y compárelo con el valor verdadero $e^{-0.6}$. ¿Está el valor verdadero dentro del intervalo?
+    b. Estime $\lambda$ con $\widehat{\mu}=d/E$, usando como exposición la suma de los $Y_i$, y calcule su error estándar.
+    c. Repita con `set.seed(2026)` para la censura. Calcule la correlación entre $T$ y $C$ y explique por qué la curva se aleja tanto del valor verdadero.
+
+    Valor de control: 382 muertes, $\widehat{S}(5)=0.532198$ frente a $0.548812$, intervalo $(0.492514,\ 0.570224)$, $\widehat{\lambda}=0.128587$ con error estándar $0.006579$. Con la misma semilla, la correlación es de $0.88$ y $\widehat{S}(5)=0.8965$.
+
+21. **La fuerza de mortalidad por tamaño.** Estime $\widehat{\mu}_x=d_x/E^c_x$ por tamaño y año, con sus intervalos log, y compare $\widehat{q}_x=1-e^{-\widehat{\mu}_x}$ con la tabla de Kaplan y Meier de cada grupo. ¿Qué pasa con el año 5 de los perros grandes?
+
+    Valor de control: en el año 0, $\widehat{\mu}_0=0.039267$, $0.043290$ y $0.060386$; en el año 5 de los grandes, $E^c_5=16.9$, $d_5=16$, $\widehat{\mu}_5=0.946746$ y $\widehat{q}_5=0.611998$, frente a $q_5=0.64$ de Kaplan y Meier.
+
+22. **Entradas tardías con R.** Con los ocho perros por edad de la sección de entradas tardías, compare la curva con y sin el argumento `entry`, y grafique las dos en la misma figura con `escala_color_libro()`.
+
+    Valor de control: $\widehat{S}(6.5)=0.30$ con `entry` y $0.388889$ sin él.
+
+23. **Persistencia por tamaño.** Con `polizas`, `tidyr::nest()` y `purrr::map()`, estime para cada tamaño la persistencia a tres y a cinco años con `km_lifetable()` y el número esperado de primas anuales cobradas en los primeros cinco años. ¿Qué grupo recupera mejor la comisión de emisión? ¿Se debe a que sus propietarios cancelan menos o a que sus perros mueren menos?
+
+    Valor de control: persistencia a tres años de $0.724675$, $0.595745$ y $0.558140$; a cinco años, $0.515325$, $0.482270$ y $0.430233$; primas esperadas, $4.102857$, $3.819149$ y $3.616279$, para pequeños, medianos y grandes.
+
+::: {.callout-note title="Práctica adicional" icon=false}
+Para seguir practicando, tome cualquier base con tiempos de seguimiento y un indicador de evento, por ejemplo la duración de los créditos de vivienda hasta su prepago, que conecta este capítulo con el 5, y repita el capítulo completo: declare el evento y las censuras, estime la curva, calcule su incertidumbre, construya la tabla empírica y compárela con la estimación de fuerza constante. Pregúntese en cada paso si la censura es razonablemente independiente.
+:::
+
+
+## Síntesis del capítulo
+
+Todo el capítulo salió de una observación: cuando una vida sale de la observación sin morir, sabemos que vivió por lo menos hasta ese momento, y nada más. Contarla como muerta, como viva para siempre o borrarla de la base distorsiona la estimación. Lo correcto es usarla mientras estuvo en observación, y eso se logra contando, en cada tiempo de muerte, las vidas que en ese instante seguían en riesgo. Para que esas vidas representen a todas las sobrevivientes, la censura tiene que ser independiente del tiempo de muerte, un supuesto que los datos no permiten comprobar.
+
+El estimador de Kaplan y Meier multiplica las probabilidades condicionales de sobrevivir cada tiempo de muerte, estimadas con $1-d_j/r_j$. Es el producto ${}_np_x=\prod p_{x+k}$ del capítulo anterior, partido en los instantes de muerte en lugar de los años; es el estimador de máxima verosimilitud cuando no se supone ninguna forma para la distribución; y sin censura se reduce a la proporción de sobrevivientes. Una censura no hace bajar la curva: le entrega su probabilidad a las vidas que la sobrevivieron. Su varianza se estima con la fórmula de Greenwood, que sin censura es la varianza binomial, y los intervalos se construyen en la escala log-log para que no se salgan de $[0,1]$. Con entradas tardías, el estimador es el mismo, con un conjunto en riesgo que solo incluye a las vidas que ya entraron. El estimador de Nelson y Aalen usa la misma información para estimar el riesgo acumulado, y su sobrevida nunca es menor que la de Kaplan y Meier.
+
+Con la curva evaluada en los cortes enteros se construye una tabla de vida empírica, en la que cada $p_x$ es el producto de los factores de las muertes del año. Como la curva de una cartera real termina por encima de cero, la expectativa futura de vida completa no se puede estimar, y en su lugar se calcula una expectativa temporal hasta un horizonte dentro del seguimiento. Bajo UDD difiere del área bajo la escalera en una cantidad que depende de en qué parte de cada año ocurrieron las muertes. Si se supone una fuerza de mortalidad constante en cada año, su estimador de máxima verosimilitud es el cociente entre las muertes y la exposición observada, la tasa central del capítulo anterior, con un intervalo cuyo ancho relativo solo depende del número de muertes.
+
+Por último, las mismas herramientas sirven para cualquier salida, no solo para la muerte. En el estudio de persistencia, la cancelación de la póliza es el evento que interesa y la muerte del perro compite con ella. La persistencia es el producto límite con todas las salidas como evento y, sin empates, es el producto de la curva de mortalidad y la de cancelación. La curva neta de cancelación describe un mundo sin muertes; las probabilidades de terminación por causa, que son las que la aseguradora ve en su cartera, se estiman con el estimador de Aalen y Johansen y suman uno con la persistencia. Sumando la persistencia en cada aniversario se obtiene el número esperado de primas que cobrará la aseguradora.
+
+### Identidades fundamentales
+
+| Magnitud | Expresión |
+|---|---|
+| Datos con censura | $Y=\min(T,C)$, $\ \delta=\mathbf{1}\{T\leq C\}$ |
+| Vidas en riesgo | $r_j=\sum_i\mathbf{1}\{Y_i\geq t_j\}$; $\ $ con entradas tardías, $r_j=\sum_i\mathbf{1}\{e_i<t_j\leq Y_i\}$ |
+| Kaplan y Meier | $\widehat{S}(t)=\prod_{t_j\leq t}\left(1-\dfrac{d_j}{r_j}\right)$, $\ \widehat{h}_j=\dfrac{d_j}{r_j}$ |
+| Sin censura | $\widehat{S}(t)=\dfrac{\#\{i:\ Y_i>t\}}{n}$ |
+| Greenwood | $\widehat{\operatorname{Var}}\big(\widehat{S}(t)\big)=\widehat{S}(t)^2\sum_{t_j\leq t}\dfrac{d_j}{r_j(r_j-d_j)}$; $\ $ sin censura, $\dfrac{\widehat{S}(1-\widehat{S})}{n}$ |
+| Intervalo log-log | $\left(\widehat{S}^{\,\theta},\ \widehat{S}^{\,1/\theta}\right)$, $\ \theta=\exp\left(\dfrac{z}{\lvert\ln\widehat{S}\rvert}\sqrt{\sum\dfrac{d_j}{r_j(r_j-d_j)}}\right)$ |
+| Nelson y Aalen | $\widehat{H}(t)=\sum_{t_j\leq t}\dfrac{d_j}{r_j}$, $\ \widehat{\operatorname{Var}}(\widehat{H})=\sum\dfrac{d_j}{r_j^2}$, $\ \widehat{S}(t)\leq e^{-\widehat{H}(t)}$ |
+| Tabla empírica | $l_x=l_0\widehat{S}(x)$, $\ p_x=\dfrac{\widehat{S}(x+1)}{\widehat{S}(x)}=\prod_{x<t_j\leq x+1}\left(1-\dfrac{d_j}{r_j}\right)$ |
+| Años vividos, UDD | $L_x=\dfrac{l_x+l_{x+1}}{2}$ |
+| Expectativa temporal | $\mathring{e}_{x:\angl{\tau-x}}=\dfrac{1}{S(x)}\int_x^\tau S(u)\,du$, $\ $ con UDD, $\dfrac{1}{l_x}\sum_{k=x}^{\tau-1}L_k$ |
+| Escalera frente a UDD | $\int_0^\tau\widehat{S}-\dfrac{1}{l_0}\sum L_k=\sum_{t_j\leq\tau}J_j\left(t_j-x_j-\tfrac12\right)$ |
+| Fuerza constante | $\widehat{\mu}_x=\dfrac{d_x}{E^c_x}$, $\ \widehat{\operatorname{Var}}(\widehat{\mu}_x)=\dfrac{\widehat{\mu}_x^{\,2}}{d_x}$, $\ \widehat{q}_x=1-e^{-\widehat{\mu}_x}$ |
+| Intervalo log para $\mu_x$ | $\left(\widehat{\mu}_x\,e^{-z/\sqrt{d_x}},\ \widehat{\mu}_x\,e^{z/\sqrt{d_x}}\right)$ |
+| Persistencia | $\widehat{S}^{(\tau)}(t)=\prod_{t_j\leq t}\left(1-\dfrac{d^{(m)}_j+d^{(c)}_j}{r_j}\right)$; $\ $ sin empates, $\widehat{S}^{(\tau)}=\widehat{S}\,\widehat{S}^{(c)}$ |
+| Terminación por causa | $\widehat{F}^{(c)}(t)=\sum_{t_j\leq t}\widehat{S}^{(\tau)}(t_j^-)\dfrac{d^{(c)}_j}{r_j}$, $\ \widehat{S}^{(\tau)}+\widehat{F}^{(m)}+\widehat{F}^{(c)}=1$, $\ \widehat{F}^{(c)}\leq1-\widehat{S}^{(c)}$ |
+| Primas esperadas | $\operatorname{E}[N_n]=\sum_{k=0}^{n-1}S^{(\tau)}(k)$ |
+
+## Transición al capítulo siguiente
+
+Paola sabe ahora de dónde salen las tablas de vida: o las entrega la Superintendencia, como la RV08, o se estiman con la experiencia propia, como la tabla de los perros. En los dos casos, el resultado es el mismo objeto, una columna de probabilidades ${}_kp_x$ y $q_{x+k}$ con las que se calcula la distribución del tiempo de vida.
+
+Pero al comité no le basta saber con qué probabilidad muere un perro en cada año de póliza. Quiere saber cuánto cobrar por el amparo, y para eso hay que juntar las dos piezas del libro: la tasa de interés de la primera parte y la tabla de vida de estos dos capítulos. Si el amparo paga una suma de $1$ al final del año de la muerte, siempre que ocurra en los primeros $n$ años, su valor presente esperado es
+
+$$
+A^{1}_{x:\angl{n}}=\sum_{k=0}^{n-1}v^{k+1}\;{}_{k\mid}q_x
+=\sum_{k=0}^{n-1}v^{k+1}\;{}_kp_x\;q_{x+k},
+$$
+
+una suma de pagos descontados, cada uno multiplicado por la probabilidad de que ocurra. En el capítulo siguiente estudiaremos los seguros de vida, y veremos ahí también las funciones de conmutación, que durante siglo y medio permitieron hacer estas sumas a mano.
+
+

@@ -1,0 +1,45 @@
+% Cabecera LaTeX del PDF del tomo 1 (solo PDF; el HTML no la usa).
+% Ángulo actuarial: en HTML lo dibuja MathJax con \enclose{actuarial}{...}.
+\usepackage{actuarialangle}
+\providecommand{\enclose}[2]{\actuarialangle{#2}}
+\renewcommand{\angl}[1]{\actuarialangle{#1}}
+% babel español convierte \% en un % con espacio fino y rompe cálculos de longitudes
+\addto\extrasspanish{\chardef\%=37 }
+% Código y salidas: letra pequeña y cortes de línea automáticos
+\usepackage{fvextra}
+\fvset{fontsize=\footnotesize,breaklines=true,breakanywhere=true}
+\RecustomVerbatimEnvironment{verbatim}{Verbatim}{fontsize=\footnotesize,breaklines=true,breakanywhere=true}
+% Portada a página completa
+\usepackage{pdfpages}
+% Fórmulas largas: permitir cortes en display
+\allowdisplaybreaks
+% Colores del libro (estilo-libro.scss)
+\definecolor{libroazul}{HTML}{1F4E79}
+\definecolor{librooro}{HTML}{B8860B}
+\definecolor{librorojo}{HTML}{9B2335}
+\definecolor{librotinta}{HTML}{1C2430}
+% Títulos en Merriweather negrita, como la web (KOMA los pone en sans por defecto)
+\setkomafont{disposition}{\normalfont\bfseries\color{libroazul}}
+\addtokomafont{partentry}{\color{libroazul}}
+\setkomafont{pageheadfoot}{\normalfont\small\itshape}
+% Fórmulas más anchas que la caja: se reducen lo justo (ver ajustar-pdf.lua)
+\newsavebox\librocaja
+\newcommand{\libroajustar}[1]{%
+  \sbox\librocaja{$\displaystyle #1$}%
+  \ifdim\wd\librocaja>\linewidth
+    \typeout{libro-reducida: pagina \thepage, ancho \the\wd\librocaja, caja \the\linewidth}%
+    \resizebox{\linewidth}{!}{\usebox\librocaja}%
+  \else\usebox\librocaja\fi}
+\newcommand{\libroajustardos}[2]{%
+  \sbox\librocaja{$\displaystyle #1$}%
+  \ifdim\wd\librocaja>\linewidth \libroajustar{#2}\else\usebox\librocaja\fi}
+% Como en la web: tablas, leyendas y notas al pie en Alegreya Sans (más estrecha
+% que Merriweather, así las cifras caben en las columnas)
+\AtBeginEnvironment{longtable}{\small\sffamily}
+\setkomafont{caption}{\sffamily}
+\setkomafont{footnote}{\sffamily}
+% Párrafos con código o fórmulas en línea: más holgura antes de salirse del margen
+\setlength{\emergencystretch}{3em}
+\tolerance=1500
+% Merriweather tiene cifras anchas: más espacio para los números de página del índice
+\makeatletter\renewcommand\@pnumwidth{2.4em}\renewcommand\@tocrmarg{3.2em}\makeatother

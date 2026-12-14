@@ -1,0 +1,3019 @@
+---
+title: "Anualidades contingentes de vida"
+---
+
+```{r}
+#| label: setup-anualidades-vida
+#| include: false
+#| message: false
+#| warning: false
+
+source("R/configuracion-libro.R")
+
+options(
+  libro_digits_numero = 4,
+  libro_digits_tabla = 4,
+  libro_digits_comparacion = 6,
+  libro_max_cols = 6
+)
+```
+
+```{r}
+#| label: control-funciones-anualidades-vida
+#| include: false
+
+funciones_requeridas <- c(
+  "lifetable",
+  "km_lifetable",
+  "t_px",
+  "t_Ex",
+  "e_x",
+  "insurance_x",
+  "annuity_x",
+  "commutation_table",
+  "simulate_annuity_x"
+)
+
+funciones_faltantes <- setdiff(
+  funciones_requeridas,
+  getNamespaceExports("tidyactuarial")
+)
+
+if (length(funciones_faltantes) > 0) {
+  stop(
+    "Faltan funciones requeridas en tidyactuarial: ",
+    paste(funciones_faltantes, collapse = ", ")
+  )
+}
+```
+
+::: {.hidden}
+$$
+\def\angl#1{\enclose{actuarial}{#1}}
+$$
+:::
+
+
+## Propósito del capítulo
+
+El capítulo 9 terminó con una cuenta pendiente. Paola sabía ya con qué probabilidad seguirían vivos dentro de veinte años el pensionado de 62 años y la pensionada de 57 cuyas solicitudes de renta vitalicia habían llegado a la aseguradora, y cuántos años se esperaba que durara cada renta. Pero su respuesta al comité terminaba con una advertencia: esas cifras no eran todavía el costo de las rentas, porque faltaba descontar cada mesada y sumar. El capítulo 11 dejó otra cuenta abierta. El cliente de 40 años que pidió el seguro temporal no pagará COP 11.41 millones el día que lo compre; pagará una prima cada año, mientras esté vivo y mientras dure el contrato. Lo mismo harán los propietarios de los perros con el amparo del capítulo 10.
+
+Las dos cuentas son, en el fondo, la misma. Una mesada cada mes mientras el pensionado viva, una prima cada año mientras el cliente viva y el contrato siga vigente: en los dos casos hay una sucesión de pagos, cada uno con su fecha, que solo se hacen si una persona sigue viva. Esa sucesión es una **anualidad contingente de vida**, y cuando dura toda la vida se llama **renta vitalicia**. Paola es contadora, trabaja en el área actuarial y cursa un posgrado en actuaría, así que reconoce además las dos caras del mismo número. Para la aseguradora, el valor de las mesadas futuras es el pasivo que debe reconocer el día que emite la renta, la reserva matemática; para el cliente, el valor de sus primas futuras es lo que financia el seguro que compró.
+
+El comité le pide tres cosas. La primera, para los pensionados: ¿cuánto capital necesita la aseguradora por cada peso de mesada, con doce mesadas al mes vencido más la mesada adicional de diciembre, y, al revés, qué mesada se le puede pagar a cada uno con el saldo que trae de su cuenta individual? La segunda: ¿qué tanto puede apartarse el costo real de cada renta de ese promedio, y cuánto se reduce ese riesgo cuando la compañía tiene muchos pensionados? La tercera, para el cliente del capítulo 11: ¿cuál sería la prima de su seguro temporal si la pagara cada año en lugar de pagarla toda al comienzo? Para las rentas, Paola usará la RV08 del capítulo 9 y la tasa de interés técnico que fija la regulación colombiana para las rentas vitalicias, un 4 % *real*; veremos por qué real. Para el cliente y para los perros, la tabla y la tasa del capítulo 11.
+
+En este capítulo veremos primero el caso pequeño, las primas anuales del amparo de los perros, y con él la idea central: el valor presente de una renta es una variable aleatoria, su valor actuarial es el valor esperado de esa variable, y ese valor se puede calcular de dos maneras que dan lo mismo. Después estudiaremos las rentas con los calendarios de pago del capítulo 11, en el mismo orden. Primero, la renta pagadera de manera continua, el modelo teórico en el que la matemática es más limpia. Segundo, la renta con pagos anuales, empezando por la renta vitalicia anticipada y siguiendo con la vencida, la temporal y la diferida, junto con las recursiones y las funciones de conmutación. Tercero, los pagos $m$ veces al año, como las mesadas mensuales o los pagos bimestrales de los BEPS. Los BEPS, o Beneficios Económicos Periódicos, son un programa de ahorro voluntario para la vejez que administra Colpensiones, pensado para quienes no alcanzan a pensionarse; al llegar a la edad de retiro, ese ahorro se puede convertir en una renta vitalicia. Y por último, el límite cuando $m$ crece, donde aparecerán las aproximaciones de Woolhouse. En cada calendario analizaremos la variable aleatoria del valor presente, su valor esperado y su varianza, y veremos que rentas y seguros están ligados por una identidad sencilla, $A+d\,\ddot a=1$, gracias a la cual cada resultado del capítulo 11 tiene aquí su gemelo. Seguiremos con el riesgo de longevidad, que es el riesgo propio de las rentas, y con el efecto de la tasa, de la tabla, del sexo y de la indexación de las mesadas. Para terminar, Paola calculará el capital y las mesadas de los dos pensionados y la prima anual del cliente, y le responderá al comité.
+
+Como en los capítulos anteriores, primero va la matemática y después el código. `annuity_x()` valora las rentas con pagos anuales o fraccionados, de manera exacta o con las aproximaciones de Woolhouse; `commutation_table()` vuelve con las columnas `Nx` y `Sx` que en el capítulo 11 dejamos de lado; y `simulate_annuity_x()` simula el valor presente de una renta.
+
+::: {.callout-important title="Una renta es una suma de dotales puros" icon=false}
+Un pago de una unidad en la fecha $t$, que se hace solo si la persona de edad $x$ sigue viva, vale hoy ${}_tE_x=v^t\,{}_tp_x$: es el dotal puro del capítulo 11. Una renta es una sucesión de esos pagos, y su valor actuarial es la suma de sus dotales puros. El seguro paga *cuando* la persona muere; la renta paga *mientras* vive.
+:::
+
+
+## Perspectiva histórica
+
+```{r}
+#| label: florin-hoy
+#| include: false
+
+plata_florin <- 24.2406 / 2.5            # gramos de plata fina por florín
+precio_onza <- 49                        # dólares por onza troy, nov. 2026
+trm <- 3316.70                           # pesos por dólar
+
+florin_usd <- plata_florin / 31.1035 * precio_onza  # 31.1035 g por onza
+florin_cop <- florin_usd * trm
+
+miles <- \(x) formatC(x, format = "f", digits = 0, big.mark = " ")
+```
+
+Las rentas vitalicias son mucho más viejas que los seguros de vida. En el capítulo 11 vimos que hacia el año 220 el jurista Ulpiano daba una tabla para valorarlas, sin interés compuesto ni probabilidades. En la Europa de los siglos XVI y XVII, ciudades y Estados se financiaban vendiéndolas: el comprador entregaba un capital y recibía a cambio un pago periódico mientras viviera la persona designada en el contrato, y la deuda se extinguía con su muerte. El precio se fijaba por costumbre, en *años de compra*: una renta de un florín al año, vendida a catorce años de compra, costaba catorce florines, y muchas veces sin importar la edad de quien la iba a recibir. El florín (*gulden*, en neerlandés) era la unidad de cuenta de las Provincias Unidas de los Países Bajos, la república de la que hacía parte Holanda: se dividía en 20 *stuivers* y se pagaba con monedas de plata. Por la plata que contenía, un florín de entonces equivale hoy a unos `r round(florin_usd)` dólares, o unos `r miles(round(florin_cop, -3))` pesos.[^florin]
+
+En 1671, Johan de Witt, gran pensionario de Holanda y matemático formado en Leiden, presentó a los Estados de Holanda un informe, el *Waerdye van lyf-renten naer proportie van los-renten* (el valor de las rentas vitalicias en proporción a las rentas redimibles), en el que calculó el precio de una renta vitalicia como el valor esperado de sus pagos descontados. Con una tasa del 4 %, la de las rentas redimibles de la época, concluyó que una renta de un florín al año sobre una vida joven debía venderse a unos 16 florines, y no a los 14 que se estaban cobrando, unos `r round(16 * florin_usd)` dólares de hoy frente a `r round(14 * florin_usd)`: los Estados vendían barato.[^dewitt] De Witt trabajó con una hipótesis propia sobre la mortalidad, no con una tabla construida con registros, y un estudio reciente encuentra en sus cuentas un error que favorecía su conclusión. Aun así, se considera la primera aplicación del cálculo de probabilidades a un problema de finanzas públicas, y es exactamente lo que haremos en este capítulo: sumar cada pago, descontado y ponderado por la probabilidad de que la persona esté viva para recibirlo. Con la notación que veremos enseguida, dieciséis años de compra significan $\ddot a_x=16$.
+
+Veintidós años después, Edmond Halley calculó con su tabla de Breslau el precio de rentas vitalicias a distintas edades,[^halley-1693] y en 1725 Abraham de Moivre, con su hipótesis de sobrevivientes que decrecen en línea recta, dio para ellas fórmulas cerradas que evitaban sumar término por término.[^demoivre-1725] Durante el siglo siguiente, las funciones de conmutación, que estudiamos en el capítulo 11 para los seguros, se usaron sobre todo para calcular rentas: la columna $N_x$, que veremos en este capítulo, convierte cualquier renta anual en un cociente.
+
+Las rentas con pagos frecuentes tuvieron su propia historia. Las tablas daban rentas anuales, pero las pensiones se pagaban cada trimestre, cada semestre o cada mes. En 1869, Wesley Woolhouse publicó en el *Journal of the Institute of Actuaries* un trabajo en el que expresó el valor de una renta pagadera $m$ veces al año, y el de una pagadera de manera continua, en términos de la renta anual, con una fórmula de sumación que el propio Woolhouse atribuyó a Euler.[^woolhouse] Las aproximaciones que llevan su nombre se usaron durante más de un siglo, siguen en el temario del examen FAM, y las deduciremos en la sección del límite.
+
+::: {.callout-note title="En Colombia: rentas vitalicias, mesadas y BEPS" icon=false}
+En el Régimen de Ahorro Individual con Solidaridad, la renta vitalicia inmediata es una de las modalidades de pensión: el afiliado le entrega a una aseguradora de vida el saldo de su cuenta individual, y la aseguradora se obliga a pagarle una mesada mensual mientras viva y, cuando muera, a sus beneficiarios, si los tiene. Otras modalidades combinan el retiro programado, en el que el saldo sigue en la cuenta y la mesada se recalcula cada año, con una renta vitalicia diferida, que la aseguradora empieza a pagar a partir de una fecha pactada.[^fasecolda-rentas] Cuatro reglas entran directamente en los cálculos de este capítulo:
+
+1. Las mesadas se reajustan cada año con la variación del índice de precios al consumidor (IPC) certificada por el DANE, salvo las de un salario mínimo, que suben con el salario mínimo.[^ley100] Por eso la reserva matemática de una renta vitalicia se calcula con una tasa de interés técnico *real*, que la regulación fija en el 4 %.[^tasa-4]
+2. Además de las doce mesadas, el pensionado recibe una mesada adicional junto con la de noviembre, en la primera quincena de diciembre.[^ley100] El Acto Legislativo 01 de 2005 fijó en trece el máximo de mesadas al año para las pensiones causadas desde su vigencia; la mesada adicional de junio solo la conservaron quienes se pensionaron antes del 31 de julio de 2011 con una mesada de hasta tres salarios mínimos.[^al-2005]
+3. Cuando una renta de un salario mínimo sube más que el IPC, la diferencia en la reserva la cubre un mecanismo a cargo del Ministerio de Hacienda, el de cobertura del riesgo de deslizamiento del salario mínimo.[^deslizamiento]
+4. La anualidad vitalicia en que se convierte el ahorro de los BEPS la contrata una aseguradora. Paga cada dos meses, se reajusta con el IPC y no puede superar el 85 % del salario mínimo. Para tarifarla, la Superintendencia Financiera adoptó en 2014 unas tablas de mortalidad propias, mientras no haya estadísticas suficientes de esa población; vienen en `mortality_colombia_tables` con el identificador `BEPS_2014`.[^beps]
+:::
+
+[^dewitt]: L. Daxenberger, «Johan de Witt: The First Calculation on the Valuation of Life Annuities», *MacTutor History of Mathematics*, Universidad de St Andrews, capítulos 4 a 6, <https://mathshistory.st-andrews.ac.uk/Projects/Daxenberger/chapter-4/>; sobre los catorce y los dieciséis años de compra, «Witt, Jan de», *Complete Dictionary of Scientific Biography*, <https://www.encyclopedia.com/people/history/benelux-history-biographies/jan-de-witt>.
+
+[^halley-1693]: E. Halley, «An Estimate of the Degrees of the Mortality of Mankind, Drawn from Curious Tables of the Births and Funerals at the City of Breslaw; with an Attempt to Ascertain the Price of Annuities upon Lives», *Philosophical Transactions*, vol. 17, 1693, pp. 596-610, <https://doi.org/10.1098/rstl.1693.0007>.
+
+[^demoivre-1725]: A. de Moivre, *Annuities upon Lives: Or, the Valuation of Annuities upon Any Number of Lives; as Also, of Reversions*, Londres, 1725. Ejemplar en Wellcome Collection: <https://wellcomecollection.org/works/cgeczbp6>.
+
+[^florin]: El florín de cuenta valía 20 *stuivers*. El ducado de plata (*zilveren dukaat*) que acuñaban las Provincias Unidas desde 1659 contenía 24.2406 g de plata fina y valía 50 *stuivers*, dos florines y medio, de modo que un florín correspondía a $24.2406/2.5=9.6962$ g de plata fina («The Coinages of the United Provinces (the northern Netherlands), of the Spanish (southern) Netherlands, Spain, and England in the 17th Century», cuadro publicado en el sitio de John H. Munro, Departamento de Economía, Universidad de Toronto, <https://www.economics.utoronto.ca/munro5/DutchCoinage17thCent.pdf>). Con la onza troy, de 31.1035 g, a unos 49 dólares, su precio a mediados de noviembre de 2026 («Precio de la plata retrocede cerca de 60% desde su récord en enero de 2026», *ProActivo*, <https://proactivo.com.pe/?p=772038>), y una TRM de 3 316.70 pesos por dólar, la vigente hasta el 17 de noviembre de 2026 («Dólar en Colombia hoy 16 de noviembre de 2026», *Diario del Sur*, <https://diariodelsur.com.co/noticias/dolar-en-colombia-hoy-16-de-noviembre-de-2026>), un florín vale `r formatear_numero(florin_usd, 2)` dólares, o `r miles(florin_cop)` pesos. Es el valor de la plata, no el poder de compra: lo que un florín compraba en 1671 se mide con los precios de entonces, no con los de hoy.
+
+[^woolhouse]: W. S. B. Woolhouse, «On an Improved Theory of Annuities and Assurances», *Journal of the Institute of Actuaries*, vol. 15, 1869, pp. 95 y siguientes, <https://www.cambridge.org/core/journals/journal-of-the-institute-of-actuaries/article/on-an-improved-theory-of-annuities-and-assurances/6870EBEFD9BEB28EB33F780DDEA0B2A4>. La atribución a Euler está en una nota de la página 100.
+
+[^fasecolda-rentas]: C. Mora, «Retos de política de las rentas vitalicias», *Revista Fasecolda*, <https://documentacion.fundacionmapfre.org/documentacion/media/group/1065523.do>, con un cuadro de las modalidades de pensión del RAIS.
+
+[^ley100]: Ley 100 de 1993, artículos 14 (reajuste de pensiones) y 50 (mesada adicional), <https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=5248>.
+
+[^tasa-4]: Resolución 610 de 1994 de la Superintendencia Bancaria, hoy Superintendencia Financiera, artículo 1, según Mora, «Retos de política de las rentas vitalicias», citado arriba, y Corte Suprema de Justicia, Sala de Casación Laboral, sentencia SL2798-2022, <https://www.gerencie.com/wp-content/uploads/sentencias/SL2798-2022.pdf>.
+
+[^al-2005]: Acto Legislativo 01 de 2005, que adicionó el artículo 48 de la Constitución Política (inciso 8.º y parágrafo transitorio 6.º). Véase, por ejemplo, Tribunal Superior de Medellín, Sala Laboral, radicado 05266310500120220054201, <https://tribunalmedellin.com/images/decisiones/laboral/2023/05266310500120220054201.pdf>.
+
+[^deslizamiento]: Decreto 036 de 2015, <https://www.arlsura.com/files/decreto36_15.pdf>, y Decreto 1485 de 2025, <https://jurinfo.jep.gov.co/Normograma/Compilacion/docs/decreto_1485_2025.htm>.
+
+[^beps]: Decreto 604 de 2013, artículo 12; Superintendencia Financiera de Colombia, Circular Externa 1 de 2014, <https://normativa.colpensiones.gov.co/compilacion/docs/circular_superfinanciera_0001_2014.htm>, y Resolución 0110 del 22 de enero de 2014, <https://normativa.colpensiones.gov.co/compilacion/docs/resolucion_superfinanciera_0110_2014.htm>; sobre el pago bimestral y el límite del 85 %, «¿Cuál es la diferencia entre una pensión y los BEPS de Colpensiones?», *Valora Analitik*, <https://www.valoraanalitik.com/?p=233337>.
+
+
+## Notación y convenciones
+
+Seguimos la notación de los capítulos 9 y 11, que es la de Dickson, Hardy y Waters y la del examen FAM de la Society of Actuaries.[^amlcr] Una persona de edad exacta $x$ compra la renta en el instante $0$, que es también la fecha de valoración, y el tiempo se mide en años desde ese instante. La tasa efectiva anual $i$ es constante.
+
+| Símbolo | Significado | Símbolo | Significado |
+|---|---|---|---|
+| $\ddot Y_x$, $Y_x$, $\bar Y_x$ | Valor presente de la renta vitalicia anticipada, vencida y continua | $\ddot a_x$, $a_x$, $\bar a_x$ | Sus valores actuariales |
+| $\ddot a_{x:\angl{n}}$, $a_{x:\angl{n}}$, $\bar a_{x:\angl{n}}$ | Rentas temporales a $n$ años | ${}_{h\mid}\ddot a_x$, ${}_{h\mid}a_x$ | Rentas diferidas $h$ años |
+| $\ddot a^{(m)}_x$, $a^{(m)}_x$ | Rentas con $m$ pagos de $1/m$ al año | $\ddot a_{\angl{n}}$, $\bar a_{\angl{n}}$ | Rentas ciertas de los capítulos 3 y 4 |
+| $d$, $\delta$ | $d=iv=i/(1+i)$, $\ \delta=\ln(1+i)$ | $i^{(m)}$, $d^{(m)}$ | Tasas nominales de interés y de descuento convertibles $m$ veces |
+| $N_x$, $S_x$ | Funciones de conmutación para rentas | $(I\ddot a)_x$ | Renta vitalicia creciente |
+| $\alpha(m)$, $\beta(m)$ | Coeficientes de la renta fraccionada bajo UDD | $A$, ${}^{2}A$, ${}_nE_x$ | Seguros, segundos momentos y dotal puro del capítulo 11 |
+
+Algunas aclaraciones. Todas las rentas son *unitarias*: pagan $1$ por año. Si se paga $m$ veces al año, cada pago es de $1/m$, de modo que $\ddot a^{(12)}_x$ es una renta anual de $1$ repartida en doce pagos de $1/12$. Una mesada de $M$ pesos es, entonces, una renta anual de $12M$ pagada mensualmente, y su valor es $12M\,\ddot a^{(12)}_x$. Los dos puntos sobre la $a$ indican pagos al *comienzo* de cada periodo, la renta **anticipada** (*annuity-due*); sin ellos, los pagos van al *final* de cada periodo, la renta **vencida** (*annuity-immediate*). La barra indica pagos continuos. Las rentas ciertas del capítulo 3 llevan el plazo en el ángulo, $\ddot a_{\angl{n}}$; las rentas de vida llevan la edad en el subíndice, $\ddot a_x$, y el plazo, si lo hay, después de los dos puntos. Veremos enseguida que el valor presente de una renta de vida es una renta cierta con un número aleatorio de pagos, $\ddot Y_x=\ddot a_{\angl{K_x+1}}$. Los montos van en millones de pesos colombianos.
+
+Sobre los nombres. La renta que paga mientras la persona viva es la **renta vitalicia** (*whole life annuity*); la que paga a lo sumo $n$ años, la **renta temporal** (*temporary annuity*); y la que empieza a pagar después de $h$ años, la **renta diferida** (*deferred annuity*). Recuerde que *vitalicio* lo reservamos para las rentas: el seguro que paga a cualquier edad es, desde el capítulo 11, el seguro de vida total.
+
+::: {.callout-warning title="Inmediata en la ley, vencida en el paquete" icon=false}
+Ojo con una palabra que significa dos cosas. En la Ley 100, una *renta vitalicia inmediata* es la que empieza a pagar enseguida, por oposición a la diferida, sin importar si cada mesada se paga al comienzo o al final del mes. En inglés, una *annuity-immediate* es una renta con pagos al final de cada periodo, es decir, una renta vencida. `annuity_x()` usa la palabra en el sentido inglés, `timing = "immediate"`, y ese es su valor por defecto: `annuity_x(tabla, x, i)` sin más argumentos valora una renta vencida, no la renta vitalicia inmediata de la ley ni la anticipada de los libros.
+:::
+
+[^amlcr]: D. C. M. Dickson, M. R. Hardy y H. R. Waters, *Actuarial Mathematics for Life Contingent Risks*, 3.ª ed., Cambridge University Press, 2020.
+
+
+## Primera renta: primas del amparo de los perros
+
+Empecemos por el caso pequeño. En el capítulo 11, el amparo de los perros (COP 2 millones si el perro muere en los primeros cinco años de póliza, pagados al final del año de la muerte) quedó con una prima única pura de COP 0.6743 millones. El comité decide ahora que los propietarios no la paguen de una vez: pagarán una prima igual, $P$, al comienzo de cada año de póliza, mientras el perro esté vivo y como mucho cinco veces. ¿De cuánto debe ser $P$? Antes de responder hay que saber cuánto vale hoy la promesa de pagar $1$ en esas condiciones. Usamos la tabla empírica de los 257 perros del capítulo 10 y la tasa del 5 % efectivo anual.
+
+```{r}
+#| label: tabla-perros
+#| include: false
+
+perfil_cartera <- tibble::tribble(
+  ~tamano,   ~tiempo, ~murio, ~motivo,                ~n,
+  "pequeno",     0.8,      1, "fallecimiento",         3,
+  "pequeno",     1.2,      0, "retiro",                8,
+  "pequeno",     1.6,      1, "fallecimiento",         4,
+  "pequeno",     2.0,      0, "fin_estudio",          12,
+  "pequeno",     2.7,      1, "fallecimiento",         5,
+  "pequeno",     3.4,      0, "cambio_propietario",    7,
+  "pequeno",     4.1,      1, "fallecimiento",         6,
+  "pequeno",     5.0,      0, "fin_estudio",          16,
+  "pequeno",     6.2,      1, "fallecimiento",         5,
+  "pequeno",     7.4,      0, "fin_estudio",          11,
+  "mediano",     0.6,      1, "fallecimiento",         4,
+  "mediano",     1.0,      0, "retiro",               10,
+  "mediano",     1.9,      1, "fallecimiento",         7,
+  "mediano",     2.5,      0, "perdida_seguimiento",   8,
+  "mediano",     3.0,      1, "fallecimiento",         9,
+  "mediano",     3.8,      0, "fin_estudio",          14,
+  "mediano",     4.5,      1, "fallecimiento",         8,
+  "mediano",     5.6,      0, "fin_estudio",          17,
+  "mediano",     6.5,      1, "fallecimiento",         7,
+  "mediano",     7.8,      0, "fin_estudio",          10,
+  "grande",      0.5,      1, "fallecimiento",         5,
+  "grande",      0.9,      0, "retiro",                7,
+  "grande",      1.4,      1, "fallecimiento",         8,
+  "grande",      2.2,      1, "fallecimiento",        10,
+  "grande",      2.9,      0, "perdida_seguimiento",   8,
+  "grande",      3.5,      1, "fallecimiento",        11,
+  "grande",      4.2,      0, "fin_estudio",          12,
+  "grande",      5.1,      1, "fallecimiento",         9,
+  "grande",      6.0,      1, "fallecimiento",         7,
+  "grande",      7.2,      0, "fin_estudio",           9
+)
+
+perros <- perfil_cartera |>
+  tidyr::uncount(weights = n)
+
+tabla_perros <- km_lifetable(
+  time = perros$tiempo,
+  status = perros$murio,
+  breaks = 0:8,
+  radix = 100000
+)$lifetable |>
+  dplyr::select(x, lx)
+```
+
+```{r}
+#| label: tabla-perros-mostrar
+#| echo: false
+#| results: asis
+
+tabla_perros |>
+  dplyr::filter(x <= 5) |>
+  dplyr::transmute(
+    `Duración x` = as.character(x),
+    `Sobrevida desde la emisión` = formatear_numero(lx / 100000, 6),
+    lx = formatear_numero(lx, 2)
+  ) |>
+  dplyr::relocate(lx, .before = 2) |>
+  tabla_resultado(
+    titulo = "Tabla empírica de los perros asegurados (capítulo 10)",
+    align = c("c", "r", "r")
+  )
+```
+
+### Resultados posibles
+
+Como en el capítulo 11, antes de calcular un promedio escribimos todo lo que puede pasar. Sea $K$ el número de años completos que el perro vive en la póliza. Si $K=0$, el perro muere en el primer año, y el propietario alcanza a pagar una sola prima, la del tiempo $0$; si $K=1$, paga dos, en los tiempos $0$ y $1$; y así sucesivamente. Si $K\geq4$, paga las cinco primas, y como el contrato dura cinco años no paga más aunque el perro siga vivo. El número de pagos es, entonces, $\min(K+1,\,5)$, y el valor presente de los pagos es la renta cierta anticipada con ese número de pagos:
+
+$$
+\ddot Y=\ddot a_{\angl{\min(K+1,\,5)}}=1+v+\cdots+v^{\min(K+1,\,5)-1}.
+$$
+
+```{r}
+#| label: distribucion-primas
+
+tasa <- 0.05                               # tasa técnica efectiva
+v <- 1 / (1 + tasa)                        # factor de descuento
+d <- tasa / (1 + tasa)                     # tasa de descuento, d = iv
+
+l_0_perros <- tabla_perros |>
+  dplyr::filter(x == 0) |>
+  dplyr::pull(lx)                          # pull(): la columna como número
+
+renta_cierta <- function(n, d_i = d) {     # renta cierta anticipada
+  (1 - (1 - d_i)^n) / d_i                  # (1 - v^n) / d, con v = 1 - d
+}
+
+distribucion_primas <- tabla_perros |>
+  dplyr::mutate(
+    dx = lx - dplyr::lead(lx)              # lead(): lx de la fila siguiente
+  ) |>
+  dplyr::filter(x <= 4) |>
+  dplyr::transmute(                        # solo quedan las columnas creadas
+    k = x,                                 # años completos vividos
+    pagos = k + 1,                         # primas pagadas
+    probabilidad = dplyr::if_else(
+      k < 4, dx, lx                        # si k < 4, dx; si no, lx
+    ) / l_0_perros,
+    valor_presente = renta_cierta(pagos)   # renta cierta de k + 1 pagos
+  )
+```
+
+La función `renta_cierta()` es la renta cierta anticipada del capítulo 3, $\ddot a_{\angl{n}}=(1-v^n)/d$, escrita con $v=1-d$. En la última fila están juntos todos los perros que viven al menos cuatro años completos: su probabilidad es $l_4/l_0$.
+
+```{r}
+#| label: tabla-distribucion-primas
+#| echo: false
+#| results: asis
+
+distribucion_primas |>
+  dplyr::transmute(
+    Desenlace = dplyr::if_else(
+      k < 4, paste("Muere en el año", k + 1), "Vive al menos 4 años"
+    ),
+    `Primas pagadas` = as.character(pagos),
+    Probabilidad = probabilidad,
+    `Valor presente` = valor_presente
+  ) |>
+  tabla_resultado(
+    titulo = "Distribución del valor presente de las primas unitarias",
+    digits = 6,
+    align = c("l", "c", "r", "r")
+  )
+```
+
+Lo más probable, con probabilidad $`r formatear_numero(dplyr::last(distribucion_primas$probabilidad), 4)`$, es que se paguen las cinco primas, pero en casi uno de cada tres casos el perro muere antes y las primas se acaban.
+
+### Tres caminos, dos que fallan
+
+¿Cuánto vale hoy la promesa de pagar $1$ al comienzo de cada año, mientras el perro viva y a lo sumo cinco veces? Veamos primero dos respuestas que se le ocurrirían a alguien que no es actuario y quiere darle una solución lógica al problema. La primera: son cinco pagos, así que valen lo que la renta cierta, $\ddot a_{\angl{5}}=(1-v^5)/d=4.5460$. Esta respuesta olvida que el perro puede morir antes y que entonces los pagos se acaban. La segunda corrige eso contando los pagos que se esperan: el pago del tiempo $k$ se hace con probabilidad ${}_kp_0$, así que el número esperado de pagos es $1+0.9533+0.8710+0.7552+0.6967=4.2761$. Ahora se olvida el valor del dinero en el tiempo: un pago en el año 4 no vale lo mismo que uno hoy.
+
+Bien, la respuesta correcta tiene dos caminos, y los dos dan lo mismo. El primero es el que acabamos de tabular: el valor esperado de $\ddot Y$, sumando cada valor posible por su probabilidad. Lo llamaremos el camino del **pago agregado**, porque mira todos los pagos de un perro juntos. El segundo descuenta cada pago en su propia fecha y lo pondera por su propia probabilidad, como un dotal puro; lo llamaremos el camino del **pago corriente**:
+
+$$
+\begin{aligned}
+\operatorname{E}\big[\ddot Y\big]
+&=\sum_{k=0}^{4}v^k\,{}_kp_0
+&& \text{un dotal puro por cada prima}\\
+&=1+\frac{0.953307}{1.05}+\frac{0.870976}{1.05^2}\\
+&\quad+\frac{0.755160}{1.05^3}+\frac{0.696661}{1.05^4}
+&& \text{con la tabla empírica}\\
+&=3.9234
+\end{aligned}
+$$
+
+El valor queda por debajo de las dos respuestas ingenuas, como debía, porque corrige a la vez la muerte y el descuento.
+
+```{r}
+#| label: valor-primas
+
+renta_agregada <- distribucion_primas |>
+  dplyr::summarise(                        # resume la tabla en una fila
+    valor = sum(valor_presente * probabilidad)
+  ) |>
+  dplyr::pull(valor)                       # E[Y], pago agregado
+
+renta_corriente <- tabla_perros |>
+  dplyr::filter(x <= 4) |>
+  dplyr::summarise(                        # resume la tabla en una fila
+    valor = sum(v^x * lx / l_0_perros)
+  ) |>
+  dplyr::pull(valor)                       # suma de dotales puros
+
+renta_perros <- annuity_x(
+  tabla_perros,                  # tabla empírica del capítulo 10
+  x = 0,                         # duración al emitir
+  i = tasa,                      # tasa efectiva anual
+  n = 5,                         # a lo sumo cinco primas
+  timing = "due"                 # al comienzo de cada año
+)
+
+valor_amparo <- insurance_x(tabla_perros, x = 0, i = tasa, n = 5,
+                            type = "term", benefit = 2)
+prima_perros <- valor_amparo / renta_perros   # prima anual pura
+```
+
+```{r}
+#| label: auditoria-primas
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c("Renta por pago agregado frente a annuity_x()",
+               "Renta por pago corriente frente a annuity_x()"),
+  analitico = c(renta_agregada, renta_corriente),
+  paquete = c(renta_perros, renta_perros),
+  digits = 6,
+  titulo = "Las primas unitarias de los perros por dos caminos"
+)
+```
+
+Ahora sí, la prima. Si la compañía cobra $P$ cada año, el valor actuarial de lo que recibe es $P\,\ddot a_{0:\angl{5}}$, y el valor actuarial de lo que promete es la prima única del amparo. Igualando los dos,
+
+$$
+P=\frac{2\,A^{1}_{0:\angl{5}}}{\ddot a_{0:\angl{5}}}=\frac{0.6743}{`r formatear_numero(renta_perros, 4)`}=`r formatear_numero(prima_perros, 4)`,
+$$
+
+es decir, unos `r formatear_numero(1000 * prima_perros, 0)` mil pesos al año. Observe que la prima no es la quinta parte de la prima única, $0.6743/5=0.1349$: como no todos los propietarios pagan las cinco primas y las últimas valen menos hoy, cada prima debe ser mayor. Claro está, es una prima *pura*, sin gastos, comisiones ni margen. Las primas tienen un capítulo entero, el siguiente: allí estudiaremos con detalle la igualdad que acabamos de usar, el principio de equivalencia, y las primas con gastos. Aquí nos interesa la pieza nueva: el denominador, una renta contingente.
+
+
+## Valor presente como variable aleatoria
+
+Pongamos en general lo que hicimos con los perros. Trabajamos, como en el capítulo 11, con un modelo de un solo decremento: la muerte es la única causa que termina el contrato, sin cancelaciones ni rescates. La tasa efectiva anual $i$ es constante y conocida, $T_x$ tiene densidad ${}_tp_x\,\mu_{x+t}$ y $K_x=\lfloor T_x\rfloor$ es el número de años completos de vida futura.
+
+::: {.callout-note title="Definición. Renta contingente, valor presente y valor actuarial" icon=false}
+Una **renta contingente** sobre una vida de edad $x$ promete pagos $b_0,b_1,b_2,\ldots\geq0$ en las fechas $0\leq t_0<t_1<t_2<\cdots$, cada uno con la condición de que la persona siga viva en su fecha. Su **valor presente** es la variable aleatoria
+$$
+Y:=\sum_{j\geq0}b_j\,v^{t_j}\,\mathbf{1}\{T_x>t_j\},
+$$
+y su **valor actuarial presente** (VPA) es $\operatorname{E}[Y]$, cuando es finito.
+:::
+
+La renta vitalicia anticipada paga $1$ en las fechas $0,1,2,\ldots$ Como la persona está viva en la fecha entera $j$ si y solo si ha completado al menos $j$ años, $\{T_x>j\}=\{K_x\geq j\}$, y la suma se corta en $K_x$:
+
+$$
+\ddot Y_x:=\sum_{j\geq0}v^j\,\mathbf{1}\{K_x\geq j\}=\sum_{j=0}^{K_x}v^j=\ddot a_{\angl{K_x+1}}.
+$$
+
+Es una renta cierta de las del capítulo 3, con un detalle: el número de pagos, $K_x+1$, es aleatorio. En los perros, con el tope de cinco pagos, el número era $\min(K+1,5)$.
+
+### Dos maneras de calcular el valor actuarial
+
+El ejemplo de los perros mostró los dos caminos. Escribámoslos en general.
+
+::: {.callout-important title="Resultado. Pago corriente" icon=false}
+El valor actuarial de una renta contingente es la suma de los dotales puros de sus pagos:
+$$
+\boxed{\operatorname{E}[Y]=\sum_{j\geq0}b_j\,v^{t_j}\,{}_{t_j}p_x=\sum_{j\geq0}b_j\cdot{}_{t_j}E_x}
+$$
+:::
+
+La demostración tiene un solo cuidado, el de intercambiar el valor esperado con una suma que puede ser infinita:
+
+$$
+\begin{aligned}
+\operatorname{E}[Y]
+&=\operatorname{E}\Big[\sum_{j\geq0}b_j\,v^{t_j}\,\mathbf{1}\{T_x>t_j\}\Big]
+&& \text{por la definición de } Y\\
+&=\sum_{j\geq0}b_j\,v^{t_j}\,\operatorname{E}\big[\mathbf{1}\{T_x>t_j\}\big]
+&& \text{Tonelli: sumandos no negativos}\\
+&=\sum_{j\geq0}b_j\,v^{t_j}\,{}_{t_j}p_x
+&& \text{porque } \operatorname{E}[\mathbf{1}_C]=\Pr(C)
+\end{aligned}
+$$
+
+Si la suma es finita, el segundo paso es simplemente la linealidad del valor esperado. Para la renta vitalicia anticipada, el resultado da
+
+$$
+\ddot a_x=\sum_{k=0}^{\infty}v^k\,{}_kp_x=\sum_{k=0}^{\infty}{}_kE_x.
+$$
+
+El segundo camino mira la renta de cada persona completa. Como $\ddot Y_x=\ddot a_{\angl{K_x+1}}$ toma el valor $\ddot a_{\angl{k+1}}$ cuando $K_x=k$, lo que ocurre con probabilidad ${}_kp_x\,q_{x+k}$,
+
+$$
+\operatorname{E}\big[\ddot Y_x\big]=\sum_{k=0}^{\infty}\ddot a_{\angl{k+1}}\;{}_kp_x\,q_{x+k},
+$$
+
+que es lo que llamamos el **pago agregado**. Con los perros vimos que los dos caminos coinciden. No es una casualidad.
+
+::: {.callout-important title="Resultado. Dos caminos, un mismo valor" icon=false}
+Para la renta vitalicia anticipada,
+$$
+\boxed{\sum_{k=0}^{\infty}\ddot a_{\angl{k+1}}\;{}_kp_x\,q_{x+k}=\sum_{j=0}^{\infty}v^j\,{}_jp_x}
+$$
+:::
+
+La idea es contar los mismos pagos en otro orden. En el pago agregado, cada persona aporta todos sus pagos juntos; en el pago corriente, cada fecha aporta lo que pagan juntas todas las personas vivas en ella. Formalmente,
+
+$$
+\begin{aligned}
+\sum_{k\geq0}\ddot a_{\angl{k+1}}\Pr(K_x=k)
+&=\sum_{k\geq0}\ \sum_{j=0}^{k}v^j\,\Pr(K_x=k)
+&& \text{la renta cierta como suma}\\
+&=\sum_{j\geq0}v^j\sum_{k\geq j}\Pr(K_x=k)
+&& \text{cambiando el orden (Tonelli)}\\
+&=\sum_{j\geq0}v^j\,\Pr(K_x\geq j)
+&& \text{sumando la distribución de } K_x\\
+&=\sum_{j\geq0}v^j\,{}_jp_x
+&& \text{porque } \{K_x\geq j\}=\{T_x>j\}
+\end{aligned}
+$$
+
+En el segundo paso, la región de la suma doble es $0\leq j\leq k$, y se recorre primero por $j$ y después por $k$. Es la misma cuenta que en el capítulo 9 dio $e_x=\sum_{k\geq1}\cdot{}_kp_x$ a partir de la distribución de $K_x$, ahora con descuento.
+
+¿Para qué sirven dos caminos que llegan al mismo lugar? Para cosas distintas. El pago corriente es el más cómodo para calcular el valor esperado: basta una columna de dotales puros. El pago agregado es el único que da la distribución de $\ddot Y_x$, y con ella su varianza, sus percentiles y el riesgo de longevidad, porque dice cuánto vale la renta de *cada* persona según cuánto viva.
+
+### Renta y expectativa futura de vida
+
+Con tasa cero, $v=1$, y el pago corriente da
+
+$$
+\ddot a_x\big|_{i=0}=\sum_{k\geq0}\cdot{}_kp_x=1+\sum_{k\geq1}\cdot{}_kp_x=1+e_x,
+$$
+
+el número esperado de pagos: el pago de hoy, que es seguro, más la expectativa futura de vida discreta del capítulo 9. Del mismo modo, la renta continua que veremos enseguida vale $\mathring{e}_x$ con tasa cero. Una renta vitalicia es una expectativa de vida *descontada*. De aquí sale un camino ingenuo muy tentador: valorar la renta vitalicia como una renta cierta que dura lo que se espera que dure la vida, $\ddot a_{\angl{1+e_x}}$. El resultado siguiente dice que ese camino siempre se equivoca, y en qué dirección.
+
+::: {.callout-important title="Resultado. La renta cierta por la expectativa de vida sobrevalora la renta vitalicia" icon=false}
+Si $i>0$, entonces
+$$
+\boxed{\ddot a_x\leq\frac{1-v^{\,1+e_x}}{d}}
+$$
+donde el lado derecho es la fórmula de la renta cierta anticipada evaluada en $1+e_x$ pagos, aunque no sea un número entero.
+:::
+
+La razón es que el valor de una renta cierta crece con el número de pagos, pero cada pago adicional agrega menos que el anterior. Sea $h(s):=(1-v^{s+1})/d$ para $s\geq0$, de modo que $\ddot Y_x=h(K_x)$ y el lado derecho es $h(e_x)$. La derivada es $h'(s)=-v^{s+1}\ln v/d>0$ y la segunda derivada, $h''(s)=-v^{s+1}(\ln v)^2/d<0$: $h$ es creciente y cóncava. Ahora seguimos tres pasos.
+
+**Paso 1.** Una función cóncava queda por debajo de su recta tangente. En el punto $e_x$, para todo $s\geq0$,
+$$
+h(s)\leq h(e_x)+h'(e_x)\,(s-e_x).
+$$
+
+**Paso 2.** El valor esperado de $h(K_x)$ queda por debajo de la recta tangente evaluada en $\operatorname{E}[K_x]$. Evaluamos en $s=K_x$ y tomamos el valor esperado, que respeta las desigualdades:
+$$
+\operatorname{E}[h(K_x)]\leq h(e_x)+h'(e_x)\,\big(\operatorname{E}[K_x]-e_x\big).
+$$
+
+**Paso 3.** Como $\operatorname{E}[K_x]=e_x$, el último término es cero, y $\ddot a_x=\operatorname{E}[h(K_x)]\leq h(e_x)$.
+
+Es la desigualdad de Jensen para funciones cóncavas, demostrada aquí para nuestro caso. Dice algo que un actuario sabe por experiencia: una muerte temprana le quita a la renta más valor del que le agrega una muerte tardía, porque los pagos que se pierden por morir pronto son los cercanos, que valen más, y los que se ganan por vivir mucho son los lejanos, que valen menos. Por eso la dispersión de la vida futura *baja* el valor de la renta, y la renta cierta, que no tiene dispersión, es una cota superior. Lo veremos con los números de los pensionados.
+
+### Tablas y tasas de los tres casos
+
+Antes de seguir, fijemos las bases de cálculo. Para los pensionados, la tabla es la RV08 de rentistas del capítulo 9, con el renglón que le agregamos allí, la edad 111 con $l_{111}=0$, para que el paquete sepa que el último año de la tabla existe. Para el cliente del capítulo 11, la tabla de asegurados 1998-2003. La función `tabla_colombia()` es la del capítulo 11, con un argumento más, `cierre`, que agrega ese renglón:
+
+```{r}
+#| label: bases-calculo
+
+tabla_colombia <- function(id, sexo, cierre = FALSE) {
+  datos <- mortality_colombia_tables |>
+    dplyr::filter(table_id == id, sex == sexo) |>  # una tabla y un sexo
+    dplyr::arrange(x)                               # edades en orden
+  if (cierre) {                                     # una edad sin vivos
+    lifetable(x = c(datos$x, max(datos$x) + 1), lx = c(datos$lx, 0))
+  } else {
+    lifetable(x = datos$x, lx = datos$lx)           # completa dx, qx, px
+  }
+}
+
+rv08_h <- tabla_colombia("RV08_Rentistas_2005_2008", "male", cierre = TRUE)
+rv08_m <- tabla_colombia("RV08_Rentistas_2005_2008", "female", cierre = TRUE)
+asegurados_h <- tabla_colombia("Asegurados_1998_2003", "male")
+asegurados_m <- tabla_colombia("Asegurados_1998_2003", "female")
+
+lx_en <- function(tabla, edad) {                    # l_x en una edad
+  tabla |> dplyr::filter(x == edad) |> dplyr::pull(lx)
+}
+px_en <- function(tabla, edad) {                    # p_x en una edad
+  tabla |> dplyr::filter(x == edad) |> dplyr::pull(px)
+}
+
+edad_h <- 62                               # pensionado
+edad_m <- 57                               # pensionada
+tasa_real <- 0.04                          # tasa técnica real
+v_r <- 1 / (1 + tasa_real)                 # descuento a la tasa real
+d_r <- tasa_real / (1 + tasa_real)         # tasa de descuento real
+delta_r <- log(1 + tasa_real)              # fuerza de interés real
+```
+
+¿Por qué una tasa *real*? Porque la mesada no es fija en pesos: sube cada año con el IPC. Supongamos que la inflación es $g$ por año y la tasa de interés nominal, la que pagan las inversiones de la compañía en pesos, es $j$. La mesada del año $k$ vale $M(1+g)^k$ pesos de ese año, y su valor presente, si el pensionado está vivo, es
+
+$$
+\begin{aligned}
+M(1+g)^k\,(1+j)^{-k}\,{}_kp_x
+&=M\left(\frac{1+j}{1+g}\right)^{-k}{}_kp_x
+&& \text{agrupando las potencias de } k\\
+&=M\,(1+i)^{-k}\,{}_kp_x
+&& \text{con } 1+i:=\frac{1+j}{1+g}
+\end{aligned}
+$$
+
+Valorar mesadas que crecen con la inflación a la tasa nominal es lo mismo que valorar mesadas constantes a la tasa real $i=(1+j)/(1+g)-1$. Con una tasa nominal del 7.12 % y una inflación del 3 %, por ejemplo, la tasa real es $1.0712/1.03-1=4\,\%$. Así, cuando escribamos $\ddot a_x$ al 4 %, estaremos valorando una mesada que conserva su poder de compra, medida en pesos de hoy. Claro está, el supuesto es que la compañía consigue invertir a una tasa real del 4 % durante toda la vida de la renta; si no lo logra, la reserva queda corta, y ese es un riesgo de tasa que no se diversifica teniendo muchos pensionados.
+
+
+## Rentas pagaderas continuamente
+
+Empezamos, como en el capítulo 11, por el modelo teórico. Imaginemos que la renta no se paga en cuotas, sino de manera continua: un caudal de dinero que corre a razón constante de $1$ por año mientras la persona viva. Para precisar qué significa esto, partamos el tiempo en intervalos de longitud $h$. Si la persona está viva durante todo el intervalo $[t,t+h]$, en él recibe en total $h$ unidades, repartidas a lo largo del intervalo, y como cada peso de ese tramo se descuenta con un factor entre $v^{t+h}$ y $v^{t}$, el valor presente del tramo queda entre $h\,v^{t+h}$ y $h\,v^{t}$. Las dos cotas difieren en $h\,(v^{t}-v^{t+h})$, una cantidad de orden $h^2$ que se vuelve despreciable cuando el intervalo es infinitesimal, $h=dt$: en el intervalo $[t,t+dt]$ se paga $dt$, y su valor presente es $v^t\,dt$. El valor de la renta es la suma de esos aportes infinitesimales, es decir, una integral. Es el mismo paso al límite que en el capítulo 4 llevó la anualidad cierta con $k$ pagos de $1/k$ al año a la anualidad continua.
+
+Nadie paga así. Sin embargo, una mesada mensual se le parece bastante, y en este modelo la idea de valor actuarial aparece en su forma más limpia: una integral en la que cada instante $t$ aporta su pago infinitesimal descontado, $v^t\,dt$, ponderado por la probabilidad ${}_tp_x$ de que la persona siga viva en ese instante. Para cada renta analizamos la variable aleatoria del valor presente, su valor esperado y su varianza.
+
+### Renta vitalicia continua
+
+Si la persona vive $T_x$ años, el valor presente del caudal es la renta cierta continua del capítulo 4 con plazo $T_x$:
+
+$$
+\bar Y_x:=\bar a_{\angl{T_x}}=\int_0^{T_x}v^t\,dt=\frac{1-v^{T_x}}{\delta}.
+$$
+
+El valor actuarial sale por los dos caminos. Por el pago corriente, cada instante $t$ aporta $v^t\,dt$ si la persona está viva, y como $\bar Y_x=\int_0^\infty v^t\,\mathbf{1}\{T_x>t\}\,dt$, el teorema de Tonelli permite meter el valor esperado dentro de la integral:
+
+$$
+\bar a_x:=\operatorname{E}\big[\bar Y_x\big]=\int_0^{\infty}v^t\,{}_tp_x\,dt.
+$$
+
+Por el pago agregado, $\bar a_x=\int_0^\infty\bar a_{\angl{t}}\;{}_tp_x\,\mu_{x+t}\,dt$. Y hay un tercer camino, que es el más útil. Como $v^{T_x}$ es el valor presente $\bar Z_x$ del seguro de vida total con pago inmediato del capítulo 11, la fórmula de $\bar Y_x$ dice que
+
+$$
+\bar Y_x=\frac{1-\bar Z_x}{\delta},
+$$
+
+y de aquí salen de una vez el valor esperado y la varianza, porque una es función lineal de la otra.
+
+::: {.callout-important title="Resultado. Renta vitalicia continua" icon=false}
+$$
+\boxed{\bar a_x=\int_0^{\infty}v^t\,{}_tp_x\,dt=\frac{1-\bar A_x}{\delta},\qquad
+\bar A_x+\delta\,\bar a_x=1,\qquad
+\operatorname{Var}\big(\bar Y_x\big)=\frac{{}^{2}\bar A_x-\bar A_x^{\,2}}{\delta^2}}
+$$
+:::
+
+La identidad $\bar A_x+\delta\,\bar a_x=1$ tiene una explicación que no necesita fórmulas. Imaginemos que la persona deposita hoy $1$ peso en una cuenta que rinde a la fuerza de interés $\delta$, y que cada instante retira los intereses, $\delta\,dt$, de modo que el peso nunca crece ni decrece. Mientras viva, recibe un caudal de intereses a razón de $\delta$ por año, cuyo valor es $\delta\,\bar a_x$; cuando muere, el peso sigue en la cuenta y se le entrega a sus herederos, y eso vale $\bar A_x$. Los dos juntos valen el peso inicial. Para la varianza, $\operatorname{Var}(\bar Y_x)=\operatorname{Var}(\bar Z_x)/\delta^2$, porque una constante no cambia la varianza y el factor $-1/\delta$ sale al cuadrado. Observe lo que esto significa: los valores presentes de la renta y del seguro tienen correlación $-1$. Si la persona vive mucho, la renta cuesta mucho y el seguro poco; si muere pronto, al revés.
+
+### Renta temporal continua
+
+La renta temporal a $n$ años paga el caudal mientras la persona viva, pero a lo sumo durante $n$ años. Su valor presente es $\bar a_{\angl{\min(T_x,n)}}=(1-v^{\min(T_x,n)})/\delta$, y $v^{\min(T_x,n)}$ es el valor presente del seguro de vida mixto con pago inmediato: paga en $T_x$ si la persona muere antes de $n$, o en $n$ si llega viva. Así, con los mismos tres caminos,
+
+$$
+\bar a_{x:\angl{n}}=\int_0^n v^t\,{}_tp_x\,dt=\frac{1-\bar A_{x:\angl{n}}}{\delta}.
+$$
+
+### Renta diferida continua
+
+La renta diferida $h$ años empieza a correr en $h$, si la persona llega viva. Por el pago corriente, con el cambio de variable $t=h+s$ y la condición de consistencia ${}_{h+s}p_x={}_hp_x\cdot{}_sp_{x+h}$ del capítulo 9,
+
+$$
+{}_{h\mid}\bar a_x=\int_h^\infty v^t\,{}_tp_x\,dt
+=v^h\,{}_hp_x\int_0^\infty v^s\,{}_sp_{x+h}\,ds
+={}_hE_x\;\bar a_{x+h}.
+$$
+
+Partiendo la integral de la vitalicia en $h$ se obtiene la descomposición $\bar a_x=\bar a_{x:\angl{h}}+{}_{h\mid}\bar a_x$: la vitalicia es una temporal más una diferida. Tenga en cuenta que la varianza de la diferida no sale de un seguro con la fórmula de las otras dos; la dejamos como ejercicio.
+
+::: {.callout-important title="Resultado. Rentas continuas temporal y diferida" icon=false}
+$$
+\boxed{\bar a_{x:\angl{n}}=\frac{1-\bar A_{x:\angl{n}}}{\delta},\qquad
+\operatorname{Var}=\frac{{}^{2}\bar A_{x:\angl{n}}-\bar A_{x:\angl{n}}^{\,2}}{\delta^2},\qquad
+{}_{h\mid}\bar a_x={}_hE_x\,\bar a_{x+h}=\bar a_x-\bar a_{x:\angl{h}}}
+$$
+:::
+
+### Dos leyes con respuesta exacta
+
+Como en el capítulo 11, con una tabla anual estas integrales necesitan un supuesto sobre lo que pasa dentro de cada año, y las calcularemos después de los pagos anuales y fraccionados. Con una ley de mortalidad, en cambio, se calculan ya, y dos leyes del capítulo 9 dan respuestas a mano.
+
+**Fuerza constante.** Si $\mu_{x+t}=\mu$, entonces ${}_tp_x=e^{-\mu t}$ y
+
+$$
+\begin{aligned}
+\bar a_x&=\int_0^\infty e^{-\delta t}\,e^{-\mu t}\,dt=\frac{1}{\mu+\delta},
+\qquad
+\bar a_{x:\angl{n}}=\frac{1-e^{-(\mu+\delta)n}}{\mu+\delta},\\
+\operatorname{Var}\big(\bar Y_x\big)&=\frac{1}{\delta^2}\left[\frac{\mu}{\mu+2\delta}-\left(\frac{\mu}{\mu+\delta}\right)^2\right]=\frac{\mu}{(\mu+2\delta)(\mu+\delta)^2}.
+\end{aligned}
+$$
+
+La primera integral necesita $\mu+\delta>0$. La varianza usa $\bar A_x=\mu/(\mu+\delta)$ y ${}^{2}\bar A_x=\mu/(\mu+2\delta)$ del capítulo 11, y la última igualdad sale de poner las dos fracciones sobre el denominador común $(\mu+2\delta)(\mu+\delta)^2$: el numerador es $\mu\big[(\mu+\delta)^2-\mu(\mu+2\delta)\big]=\mu\,\delta^2$ (verifíquelo). La fórmula $\bar a_x=1/(\mu+\delta)$ dice algo bonito: con fuerza constante, la renta es una renta perpetua a la tasa $\mu+\delta$; la mortalidad actúa como una tasa de descuento adicional.
+
+::: {.callout-tip title="Ejemplo. La misma expectativa, otra renta" icon=false}
+Antes de entrar en la RV08, Paola quiere una referencia rápida para el pensionado de 62 años. En el capítulo 9 encontró su expectativa completa, $\mathring{e}_{62}=21.33$ años. La fuerza constante con esa expectativa es $\mu=1/21.3271=0.046889$, porque bajo esa ley $\operatorname{E}[T_x]=1/\mu$. Con $\delta=\ln1.04=0.039221$,
+$$
+\begin{gathered}
+\bar a_{62}=\frac{1}{0.046889+0.039221}=\frac{1}{0.086110}=11.6131,\\
+\sigma_{\bar Y}=\sqrt{\frac{0.046889}{(0.125331)(0.086110)^2}}=7.1032.
+\end{gathered}
+$$
+La otra referencia es la renta cierta por los años que se espera que viva, $\bar a_{\angl{21.3271}}=(1-1.04^{-21.3271})/0.039221=14.4505$. El valor con la tabla, que calcularemos en la sección del límite, es $13.6224$, y queda entre las dos. ¿Por qué tres valores tan distintos con la misma expectativa de vida? Por la dispersión. Con la renta cierta no hay dispersión, y por el resultado de la sección anterior, en su versión continua, es una cota superior. Bajo la fuerza constante, la desviación estándar de $T_x$ es igual a su media, 21.3 años: la ley supone muchísimas muertes tempranas, que le quitan mucho valor a la renta, compensadas por unas pocas vidas larguísimas que le agregan poco. La RV08 tiene una dispersión intermedia, de unos diez años, como vimos en el capítulo 9. Una renta no depende solo de cuánto se espera vivir, sino de toda la distribución de la vida futura.
+:::
+
+**Ley de De Moivre.** Si los sobrevivientes decrecen en línea recta hasta la edad $\omega$, con $a=\omega-x$, entonces ${}_tp_x=1-t/a$ en $[0,a]$, $\bar A_x=\bar a_{\angl{a}}/a$, como vimos en el capítulo 11, y
+
+$$
+\bar a_x=\frac{1-\bar A_x}{\delta}=\frac{a-\bar a_{\angl{a}}}{a\,\delta}.
+$$
+
+Con $\omega=110$, el pensionado tendría $a=48$, una expectativa de $a/2=24$ años, $\bar A_{62}=(1-1.04^{-48})/(0.039221\cdot48)=0.450339$ y $\bar a_{62}=14.0146$. La ley exagera la expectativa en casi tres años, pero tiene menos dispersión que la fuerza constante, y la renta queda más cerca del valor con la tabla.
+
+Comprobemos las fórmulas con `integrate()`, que no conoce ninguna de ellas:
+
+```{r}
+#| label: pruebas-continuas
+
+e_completa_h <- e_x(rv08_h, x = edad_h, type = "complete")  # capítulo 9
+mu_ref <- 1 / e_completa_h                 # fuerza con la misma expectativa
+a_dm <- 110 - edad_h                       # De Moivre con omega = 110
+
+caudal_cf <- function(t) exp(-delta_r * t) * exp(-mu_ref * t)  # v^t tpx
+caudal_dm <- function(t) exp(-delta_r * t) * (1 - t / a_dm)
+
+segundo_momento_cf <- integrate(           # E[Y^2] por el pago agregado
+  \(t) {                                   # \(t): función de t sin nombre
+    ((1 - exp(-delta_r * t)) / delta_r)^2 * mu_ref * exp(-mu_ref * t)
+  },
+  0, 1000, subdivisions = 1000, rel.tol = 1e-12  # límites y precisión
+)$value                                    # $value: el valor de la integral
+
+pruebas_continuas <- tibble::tibble(
+  prueba = c("Fuerza constante: vitalicia",
+             "Fuerza constante: temporal a 20 años",
+             "Fuerza constante: desviación estándar",
+             "De Moivre: vitalicia",
+             "De Moivre: seguro más delta por renta"),
+  formula = c(
+    1 / (mu_ref + delta_r),
+    (1 - exp(-(mu_ref + delta_r) * 20)) / (mu_ref + delta_r),
+    sqrt(mu_ref / ((mu_ref + 2 * delta_r) * (mu_ref + delta_r)^2)),
+    (a_dm - (1 - exp(-delta_r * a_dm)) / delta_r) / (a_dm * delta_r),
+    1
+  ),
+  numerica = c(
+    integrate(caudal_cf, 0, 1000,          # después de 1000 años: e^(-86)
+              subdivisions = 1000, rel.tol = 1e-12)$value,
+    integrate(caudal_cf, 0, 20)$value,
+    sqrt(segundo_momento_cf - integrate(caudal_cf, 0, 1000,
+         subdivisions = 1000, rel.tol = 1e-12)$value^2),
+    integrate(caudal_dm, 0, a_dm)$value,
+    integrate(\(t) exp(-delta_r * t) / a_dm, 0, a_dm)$value +
+      delta_r * integrate(caudal_dm, 0, a_dm)$value
+  )
+)
+```
+
+```{r}
+#| label: tabla-pruebas-continuas
+#| echo: false
+#| results: asis
+
+pruebas_continuas |>
+  dplyr::transmute(
+    Prueba = prueba,
+    `Fórmula cerrada` = formula,
+    `integrate()` = numerica,
+    `Diferencia absoluta` = abs(formula - numerica)
+  ) |>
+  tabla_resultado(
+    titulo = "Rentas continuas al 4 %: fórmulas cerradas e integración",
+    digits = 6,
+    align = c("l", "r", "r", "r")
+  )
+```
+
+Las fórmulas y la integración coinciden en las seis cifras. La desviación estándar se calculó por el pago agregado, integrando $\bar a_{\angl{t}}^{\,2}$ contra la densidad, de modo que la comprobación no usa la identidad con el seguro; la última fila verifica $\bar A_x+\delta\,\bar a_x=1$ con dos integrales independientes. Como en el capítulo 11, la integral a infinito se corta en 1000 años, donde lo que queda vale menos que $e^{-86}$.
+
+
+## Rentas pagaderas anualmente
+
+Pasemos al calendario que se calcula directamente con una tabla anual: un pago por año, al comienzo o al final de cada año, mientras la persona viva. Empezamos por la renta vitalicia anticipada, la que vimos en los perros, y seguimos con la vencida, la temporal y la diferida. Como en el capítulo 11, para cada renta escribimos la variable aleatoria, su valor esperado y su varianza.
+
+### Renta vitalicia
+
+La renta vitalicia anticipada (*whole life annuity-due*) paga $1$ al comienzo de cada año mientras la persona viva. Ya vimos que su valor presente es
+
+$$
+\ddot Y_x=\ddot a_{\angl{K_x+1}}=\frac{1-v^{K_x+1}}{d},
+$$
+
+una variable aleatoria discreta que toma el valor $\ddot a_{\angl{k+1}}$ con probabilidad ${}_kp_x\,q_{x+k}$. Su valor esperado es la suma de dotales puros del pago corriente. Y como $v^{K_x+1}$ es el valor presente $Z_x$ del seguro de vida total con pago al final del año del capítulo 11, otra vez una variable es función lineal de la otra, $\ddot Y_x=(1-Z_x)/d$.
+
+::: {.callout-important title="Resultado. Renta vitalicia anticipada" icon=false}
+$$
+\boxed{\ddot a_x=\sum_{k=0}^{\infty}v^k\,{}_kp_x=\frac{1-A_x}{d},\qquad
+A_x+d\,\ddot a_x=1,\qquad
+\operatorname{Var}\big(\ddot Y_x\big)=\frac{{}^{2}A_x-A_x^2}{d^2}}
+$$
+:::
+
+La identidad $A_x+d\,\ddot a_x=1$ es la versión anual del depósito que no crece. La persona deposita hoy $1$ peso a la tasa $i$ y retira al comienzo de cada año, mientras viva, el interés anticipado $d=iv$: lo que queda en la cuenta, $1-d=v$, crece hasta $1$ al final del año, y el ciclo se repite. Los retiros forman una renta anticipada de $d$, que vale $d\,\ddot a_x$; al final del año de la muerte, el peso se entrega a los herederos, y eso vale $A_x$. En la varianza, el factor $1/d$ es enorme: al 4 %, $1/d=26$, de modo que la desviación estándar de la renta es veintiséis veces la del seguro de vida total con capital $1$.
+
+Veamos la cuenta a mano para el pensionado de 62 años. Con la RV08, $l_{62}=897\,019$, $l_{63}=888\,769$ y $l_{64}=879\,635$, y al 4 % real,
+
+$$
+\begin{aligned}
+\ddot a_{62:\angl{3}}&=1+\frac{888\,769}{897\,019\,(1.04)}+\frac{879\,635}{897\,019\,(1.04)^2}\\
+&=1+0.952695+0.906639=2.859334.
+\end{aligned}
+$$
+
+Los tres primeros pagos valen $2.8593$, casi lo mismo que tres pagos ciertos, $2.8861$, porque a esa edad la mortalidad es todavía baja. Para la renta vitalicia hacen falta los 49 sumandos, uno por cada edad de 62 a 110, y para eso está `annuity_x()`.
+
+::: {.callout-note title="Función tidyactuarial: `annuity_x()`" icon=false}
+`annuity_x()` calcula el valor actuarial de una renta sobre una vida, vitalicia, temporal o diferida, con pagos anuales o $k$ veces al año, de manera exacta o con las aproximaciones de Woolhouse.
+
+```r
+annuity_x(
+  lt,
+  x,
+  i,
+  i_type = "effective",
+  m = 1L,
+  n = NULL,
+  h = 0L,
+  k = 1L,
+  timing = c("immediate", "due"),
+  woolhouse = c("none", "first", "second"),
+  frac = NULL,
+  tidy = FALSE
+)
+```
+
+La función `annuity_x()` funciona mediante los siguientes argumentos:
+
+1. `lt` (obligatorio): la tabla de vida, con columnas `x` y `lx` en edades enteras consecutivas.
+2. `x` (obligatorio): la edad entera al emitir.
+3. `i` (obligatorio): la tasa anual, en la convención de `i_type`.
+4. `i_type` y `m` (opcionales): la convención de la tasa y, para tasas nominales, su frecuencia de conversión. `m` no es la frecuencia de pago de la renta.
+5. `n` (opcional): el plazo, en años. `NULL`, el valor por defecto, o `Inf`, dan la renta vitalicia. Con pagos fraccionados, el plazo puede ser fraccionario si $n\,k$ es entero.
+6. `h` (opcional): el diferimiento entero, en años, $0$ por defecto.
+7. `k` (opcional): el número de pagos por año, $1$ por defecto. La renta se normaliza a $1$ por año, de modo que cada pago es de $1/k$.
+8. `timing` (opcional): `"immediate"` para pagos al final de cada periodo, la renta vencida, que es el valor por defecto, o `"due"` para pagos al comienzo, la renta anticipada.
+9. `woolhouse` (opcional): `"none"`, el cálculo exacto, por defecto; `"first"` o `"second"`, las aproximaciones de Woolhouse de primer y segundo orden.
+10. `frac` (condicional): el supuesto para edades fraccionarias cuando $k>1$ y el cálculo es exacto: `"UDD"`, `"CF"`, `"CML"` o `"Balducci"`. Si es `NULL`, usa el supuesto guardado en la tabla y, si no hay, UDD.
+11. `tidy` (opcional): con `TRUE`, devuelve un tibble con cantidades intermedias.
+
+**Salida.** El valor actuarial de la renta unitaria. Con `tidy = TRUE`, un tibble con una fila por escenario y columnas como `deferment_factor`, `pure_endowment_factor`, `annuity_value_at_start` y `apv`. Como en `insurance_x()`, los argumentos admiten vectores de la misma longitud, que se emparejan por posición.
+:::
+
+```{r}
+#| label: vitalicia-pensionados
+
+renta_h <- annuity_x(
+  rv08_h,                        # RV08, hombres
+  x = edad_h,                    # 62 años
+  i = tasa_real,                 # 4 % real
+  timing = "due"                 # anticipada; el defecto es vencida
+)
+renta_m <- annuity_x(rv08_m, x = edad_m, i = tasa_real, timing = "due")
+
+suma_dotales <- function(tabla, x0, n = Inf, i = tasa_real) {
+  tabla |>
+    dplyr::filter(x >= x0, x < x0 + n) |>          # pagos de 0 a n - 1
+    dplyr::summarise(
+      valor = sum((1 + i)^-(x - x0) * lx) / lx_en(tabla, x0)  # v^k kpx
+    ) |>
+    dplyr::pull(valor)
+}
+
+seguro_h <- insurance_x(rv08_h, x = edad_h, i = tasa_real)  # A_62
+seguro_m <- insurance_x(rv08_m, x = edad_m, i = tasa_real)  # A_57
+```
+
+`suma_dotales()` es el pago corriente escrito en código: para cada edad desde $x$, y hasta $x+n-1$ si la renta es temporal, el dotal puro $v^k\,l_{x+k}/l_x$, y luego la suma. La auditoría compara la renta por los tres caminos: la suma de dotales, la identidad con el seguro y la función.
+
+```{r}
+#| label: auditoria-vitalicia
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c("Pensionado: suma de dotales puros",
+               "Pensionado: (1 - A) / d",
+               "Pensionada: suma de dotales puros",
+               "Pensionada: (1 - A) / d"),
+  analitico = c(
+    suma_dotales(rv08_h, edad_h), (1 - seguro_h) / d_r,
+    suma_dotales(rv08_m, edad_m), (1 - seguro_m) / d_r
+  ),
+  paquete = c(renta_h, renta_h, renta_m, renta_m),
+  digits = 6,
+  titulo = "Renta vitalicia anticipada al 4 % real con la RV08"
+)
+```
+
+Así pues, cada peso de renta anual le cuesta a la aseguradora $`r formatear_numero(renta_h, 4)`$ pesos de capital en el pensionado y $`r formatear_numero(renta_m, 4)`$ en la pensionada, un `r formatear_numero(100 * (renta_m / renta_h - 1), 1)` % más: ella empieza cinco años antes y su mortalidad es menor. El número del pensionado tiene, además, un respaldo externo. Fasecolda, el gremio de las aseguradoras, publicó como ejemplo que para un hombre soltero de 62 años la anualidad de una renta vitalicia anual es de 14.1, de modo que una renta anual de COP 12 millones, reajustada con el IPC, exige un capital de COP 169.2 millones con un rendimiento real del 4 %, y el artículo menciona la expectativa de vida de la RV08.[^gomez] Es nuestro $\ddot a_{62}$, redondeado a un decimal.
+
+Ahora podemos comprobar el resultado de la renta cierta. En el capítulo 9 vimos que el pensionado tiene una expectativa discreta $e_{62}=`r formatear_numero(e_x(rv08_h, x = edad_h), 4)`$, de modo que una renta cierta de $1+e_{62}$ pagos valdría
+
+```{r}
+#| label: renta-cierta-expectativa
+
+e_discreta <- list(
+  hombre = e_x(rv08_h, x = edad_h),        # e_62, capítulo 9
+  mujer = e_x(rv08_m, x = edad_m)          # e_57
+)
+cierta_expectativa <- e_discreta |>
+  purrr::map(                              # map(): aplica a cada elemento
+    \(e) (1 - v_r^(1 + e)) / d_r           # cota de Jensen
+  )
+```
+
+$\ddot a_{\angl{`r formatear_numero(1 + e_discreta$hombre, 4)`}}=`r formatear_numero(cierta_expectativa$hombre, 4)`$, un `r formatear_numero(100 * (cierta_expectativa$hombre / renta_h - 1), 1)` % más que la renta vitalicia; para la pensionada, `r formatear_numero(cierta_expectativa$mujer, 4)` frente a `r formatear_numero(renta_m, 4)`. La cota se cumple, y la diferencia no es pequeña: si Paola tarifara las rentas como rentas ciertas por la expectativa de vida, cobraría de más, y el error sería mayor en el pensionado, cuya vida futura es más dispersa en relación con su media.
+
+[^gomez]: I. Gómez, «El riesgo de mortalidad y sus implicaciones en el retiro programado», Fasecolda, pp. 55-58, <https://documentacion.fundacionmapfre.org/documentacion/en/media/group/1068677.do>.
+
+Pasemos a la versión vencida. La renta vitalicia vencida (*whole life annuity-immediate*) paga $1$ al *final* de cada año mientras la persona viva: en los tiempos $1,2,\ldots$, si llega viva a cada uno. Quien muere en el año $k+1$ alcanza a recibir los pagos de los tiempos $1,\ldots,k$, de modo que
+
+$$
+Y_x=a_{\angl{K_x}}=v+v^2+\cdots+v^{K_x}=\ddot Y_x-1.
+$$
+
+La vencida es la anticipada sin el pago de hoy, que es seguro. Entonces $a_x=\ddot a_x-1=\sum_{k\geq1}v^k\,{}_kp_x$, y la varianza es la misma de la anticipada, porque restar una constante no la cambia. Reemplazando $\ddot a_x=1+a_x$ en $A_x+d\,\ddot a_x=1$ y multiplicando por $1+i$, sale la versión vencida de la identidad:
+
+$$
+i\,a_x+(1+i)\,A_x=1.
+$$
+
+Es otra vez el depósito que no crece, ahora con el interés retirado al final de cada año: mientras la persona viva, retira $i$ al final de cada año; al final del año de la muerte, sus herederos reciben el peso más el interés de ese último año, $1+i$. En el pensionado, $a_{62}=\ddot a_{62}-1=`r formatear_numero(renta_h - 1, 4)`$.
+
+### Renta temporal
+
+La renta temporal anticipada a $n$ años paga $1$ al comienzo de cada año, mientras la persona viva, durante a lo sumo $n$ años: en los tiempos $0,1,\ldots,n-1$. Es la renta de las primas de los perros, con $n=5$. Su valor presente es $\ddot a_{\angl{\min(K_x+1,\,n)}}=(1-v^{\min(K_x+1,\,n)})/d$, y aquí aparece el seguro mixto: $v^{\min(K_x+1,\,n)}$ es el valor presente del seguro de vida mixto con pago al final del año, que paga en $K_x+1$ si la persona muere antes de $n$ y en $n$ si llega viva.
+
+::: {.callout-important title="Resultado. Renta temporal anticipada" icon=false}
+$$
+\boxed{\begin{gathered}
+\ddot a_{x:\angl{n}}=\sum_{k=0}^{n-1}v^k\,{}_kp_x=\frac{1-A_{x:\angl{n}}}{d},\qquad
+\operatorname{Var}=\frac{{}^{2}A_{x:\angl{n}}-A_{x:\angl{n}}^2}{d^2},\\
+A^{1}_{x:\angl{n}}+d\,\ddot a_{x:\angl{n}}=1-{}_nE_x
+\end{gathered}}
+$$
+:::
+
+La tercera igualdad sale de la primera, porque el mixto es el temporal más el dotal puro, $A_{x:\angl{n}}=A^{1}_{x:\angl{n}}+{}_nE_x$. Con los perros, $A^{1}_{0:\angl{5}}=0.6743/2=0.337159$ y ${}_5E_0=v^5\,(0.607526)=0.476013$, de modo que $1-{}_5E_0=0.523987$, y en efecto $0.337159+(0.047619)(3.923393)=0.523987$.
+
+La renta temporal es la que necesitaba el cliente del capítulo 11. Con la tabla de asegurados y el 5 %, si paga una prima anual $P$ durante los veinte años del seguro temporal, mientras viva, el valor actuarial de sus primas es $P\,\ddot a_{40:\angl{20}}$, y la prima pura que iguala ese valor con el del seguro es
+
+```{r}
+#| label: primas-cliente
+
+capital <- 200                             # COP millones
+edad <- 40                                 # edad del cliente
+plazo <- 20                                # años de cobertura y de primas
+
+renta_cliente <- annuity_x(asegurados_h, x = edad, i = tasa, n = plazo,
+                           timing = "due")              # a dos puntos 40:20
+temporal_cliente <- insurance_x(asegurados_h, x = edad, i = tasa,
+                                n = plazo, type = "term")
+mixto_cliente <- insurance_x(asegurados_h, x = edad, i = tasa,
+                             n = plazo, type = "endowment")
+
+prima_temporal <- capital * temporal_cliente / renta_cliente
+prima_mixto <- capital * mixto_cliente / renta_cliente
+prima_mixto_identidad <- capital * (1 / renta_cliente - d)  # A = 1 - d a
+```
+
+$$
+P=\frac{200\,A^{1}_{40:\angl{20}}}{\ddot a_{40:\angl{20}}}
+=\frac{200\,(`r formatear_numero(temporal_cliente, 6)`)}{`r formatear_numero(renta_cliente, 4)`}
+=`r formatear_numero(prima_temporal, 4)`,
+$$
+
+unos `r formatear_numero(1000 * prima_temporal, 0)` mil pesos al año. Otra vez, no es la vigésima parte de la prima única, $11.41/20=0.5705$, sino bastante más, porque las primas se acaban si el cliente muere y las lejanas valen menos. La identidad da, además, un atajo para el seguro mixto: como $A_{x:\angl{n}}=1-d\,\ddot a_{x:\angl{n}}$, su prima anual es
+
+$$
+\frac{200\,A_{40:\angl{20}}}{\ddot a_{40:\angl{20}}}=200\left(\frac{1}{\ddot a_{40:\angl{20}}}-d\right)=`r formatear_numero(prima_mixto_identidad, 4)`,
+$$
+
+sin calcular el mixto. El mismo atajo vale para el seguro de vida total con primas de por vida, $200\,(1/\ddot a_{40}-d)$.
+
+```{r}
+#| label: auditoria-cliente
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c("Renta 40:20: suma de dotales puros",
+               "Renta 40:20: (1 - A mixto) / d",
+               "Prima anual del mixto: atajo frente a A / renta"),
+  analitico = c(
+    suma_dotales(asegurados_h, edad, n = plazo, i = tasa),
+    (1 - mixto_cliente) / d,
+    prima_mixto_identidad
+  ),
+  paquete = c(renta_cliente, renta_cliente, prima_mixto),
+  digits = 6,
+  titulo = "Renta temporal y primas del cliente al 5 %"
+)
+```
+
+En la versión vencida, la renta temporal a $n$ años paga en los tiempos $1,\ldots,n$. Frente a la anticipada, le falta el pago de hoy, que es seguro, y le sobra el pago del tiempo $n$, que solo se hace si la persona llega viva y vale ${}_nE_x$:
+
+$$
+a_{x:\angl{n}}=\sum_{k=1}^{n}v^k\,{}_kp_x=\ddot a_{x:\angl{n}}-1+{}_nE_x.
+$$
+
+Mirando las fechas de otra manera, la anticipada a $n$ años es el pago de hoy más una vencida a $n-1$ años: $\ddot a_{x:\angl{n}}=1+a_{x:\angl{n-1}}$. Las dos relaciones son la misma cuenta de pagos, hecha con dos agrupaciones distintas (verifíquelo con $n=3$).
+
+### Rentas diferidas
+
+La renta vitalicia anticipada diferida $h$ años paga $1$ al comienzo de cada año a partir del tiempo $h$, mientras la persona viva. Por el pago corriente, con ${}_{h+j}p_x={}_hp_x\cdot{}_jp_{x+h}$,
+
+$$
+\begin{aligned}
+{}_{h\mid}\ddot a_x
+&=\sum_{k=h}^{\infty}v^k\,{}_kp_x
+&& \text{los pagos desde el tiempo } h\\
+&=v^h\,{}_hp_x\sum_{j=0}^{\infty}v^j\,{}_jp_{x+h}
+&& \text{con } k=h+j \text{ y la consistencia}\\
+&={}_hE_x\;\ddot a_{x+h}
+&& \text{reconociendo el dotal puro y la renta}
+\end{aligned}
+$$
+
+y, partiendo la suma de la vitalicia en $h$, $\ddot a_x=\ddot a_{x:\angl{h}}+{}_{h\mid}\ddot a_x$. Lo mismo vale para las vencidas y para las temporales diferidas, ${}_{h\mid}\ddot a_{x:\angl{n}}={}_hE_x\,\ddot a_{x+h:\angl{n}}$. El resultado es el de los seguros diferidos del capítulo 11: llegar vivo a la edad $x+h$, con su descuento, y desde allí una renta que empieza.
+
+Veamos un uso concreto. Una de las modalidades del recuadro combina el retiro programado con una renta vitalicia diferida: la pensionada podría recibir del fondo un retiro programado hasta los 65 años y contratar con la aseguradora una renta que empiece a esa edad. Para la aseguradora, cada peso de renta anual desde los 65 vale
+
+```{r}
+#| label: diferida-pensionada
+
+diferida_m <- annuity_x(rv08_m, x = edad_m, i = tasa_real, h = 8,
+                        timing = "due")         # desde los 65 años
+temporal_m_8 <- annuity_x(rv08_m, x = edad_m, i = tasa_real, n = 8,
+                          timing = "due")       # de los 57 a los 64
+dotal_m_8 <- t_Ex(rv08_m, x = edad_m, t = 8, i = tasa_real)
+renta_m_65 <- annuity_x(rv08_m, x = 65, i = tasa_real, timing = "due")
+```
+
+$$
+{}_{8\mid}\ddot a_{57}={}_8E_{57}\;\ddot a_{65}=(`r formatear_numero(dotal_m_8, 6)`)(`r formatear_numero(renta_m_65, 4)`)=`r formatear_numero(diferida_m, 4)`,
+$$
+
+y los ocho primeros años, de los 57 a los 64, valen $\ddot a_{57:\angl{8}}=`r formatear_numero(temporal_m_8, 4)`$. La suma es $`r formatear_numero(diferida_m + temporal_m_8, 4)`$, la renta vitalicia de la pensionada. Más de la mitad del valor de su renta, un `r formatear_numero(100 * diferida_m / renta_m, 1)` %, está en los pagos desde los 65 años, que son los más inciertos.
+
+### Momentos de las rentas de los pensionados
+
+Para cerrar la sección, la media y la desviación estándar de varias rentas de los dos pensionados. Las calculamos por el pago agregado, con la distribución de $K_x$, de modo que la comprobación no use las identidades con los seguros: si la persona completa $k$ años, recibe los pagos de los tiempos $h,h+1,\ldots,\min(k,\,h+n-1)$, y su valor presente es $v^h$ por una renta cierta con ese número de pagos.
+
+```{r}
+#| label: momentos-rentas
+
+momentos_renta <- function(tabla, x0, n = Inf, h = 0, i = tasa_real) {
+  v_i <- 1 / (1 + i)
+  tabla |>
+    dplyr::mutate(
+      dx = lx - dplyr::lead(lx, default = 0)        # lead(): lx siguiente
+    ) |>
+    dplyr::filter(x >= x0) |>
+    dplyr::mutate(
+      k = x - x0,                                   # años completos
+      pagos = pmax(pmin(k + 1, h + n) - h, 0),      # pagos recibidos
+      y = v_i^h * (1 - v_i^pagos) / (1 - v_i)       # valor presente
+    ) |>
+    dplyr::summarise(
+      media = sum(y * dx) / lx_en(tabla, x0),
+      desviacion = sqrt(sum(y^2 * dx) / lx_en(tabla, x0) - media^2)
+    )
+}
+
+rentas_pensionados <- tibble::tibble(
+  renta = c("Vitalicia", "Temporal a 10 años", "Temporal a 20 años",
+            "Diferida 10 años"),
+  n = c(Inf, 10, 20, Inf),
+  h = c(0, 0, 0, 10)
+) |>
+  dplyr::mutate(
+    hombre = purrr::map2(                     # map2(): n y h, fila por fila
+      n, h, \(n, h) momentos_renta(rv08_h, edad_h, n, h)
+    ),
+    mujer = purrr::map2(
+      n, h, \(n, h) momentos_renta(rv08_m, edad_m, n, h)
+    )
+  ) |>
+  tidyr::unnest(                              # tablas anidadas, a columnas
+    c(hombre, mujer), names_sep = "_"         # hombre_media, mujer_media, ...
+  )
+
+segundo_h <- insurance_x(rv08_h, x = edad_h, i = (1 + tasa_real)^2 - 1)
+desviacion_identidad_h <- sqrt(segundo_h - seguro_h^2) / d_r
+```
+
+`purrr::map2()` recorre a la vez las columnas `n` y `h` y aplica `momentos_renta()` a cada renta; `tidyr::unnest()` con `names_sep = "_"` abre los resultados en columnas como `hombre_media` y `mujer_desviacion`.
+
+```{r}
+#| label: auditoria-momentos
+#| echo: false
+#| results: asis
+
+fila_renta <- function(nombre) {
+  dplyr::filter(rentas_pensionados, renta == nombre)
+}
+
+tabla_comparacion(
+  magnitud = c("Vitalicia, media por distribución",
+               "Vitalicia, desviación: distribución e identidad",
+               "Temporal a 10 años, media por distribución",
+               "Diferida 10 años, media por distribución"),
+  analitico = c(
+    fila_renta("Vitalicia")$hombre_media,
+    fila_renta("Vitalicia")$hombre_desviacion,
+    fila_renta("Temporal a 10 años")$hombre_media,
+    fila_renta("Diferida 10 años")$hombre_media
+  ),
+  paquete = c(
+    renta_h,
+    desviacion_identidad_h,
+    annuity_x(rv08_h, edad_h, tasa_real, n = 10, timing = "due"),
+    annuity_x(rv08_h, edad_h, tasa_real, h = 10, timing = "due")
+  ),
+  digits = 6,
+  titulo = "Momentos de las rentas del pensionado por dos caminos"
+)
+```
+
+```{r}
+#| label: tabla-momentos-rentas
+#| echo: false
+#| results: asis
+
+rentas_pensionados |>
+  dplyr::transmute(
+    Renta = renta,
+    `Pensionado, media` = hombre_media,
+    `Pensionado, desviación` = hombre_desviacion,
+    `Pensionada, media` = mujer_media,
+    `Pensionada, desviación` = mujer_desviacion
+  ) |>
+  tabla_resultado(
+    titulo = "Rentas anticipadas unitarias al 4 % real con la RV08",
+    digits = 4,
+    align = c("l", "r", "r", "r", "r")
+  )
+
+diferida_10 <- fila_renta("Diferida 10 años")
+temporal_10 <- fila_renta("Temporal a 10 años")
+```
+
+Los números muestran dónde está el riesgo de una renta. La temporal a 10 años del pensionado es casi una renta cierta: su desviación es de `r formatear_numero(temporal_10$hombre_desviacion, 4)`, apenas el `r formatear_numero(100 * temporal_10$hombre_desviacion / temporal_10$hombre_media, 1)` % de su media, porque la gran mayoría de los pensionados de 62 años, el `r formatear_numero(100 * t_px(rv08_h, x = edad_h, t = 10), 0)` %, llega a los 72. La diferida 10 años, en cambio, tiene una desviación de `r formatear_numero(diferida_10$hombre_desviacion, 4)`, el `r formatear_numero(100 * diferida_10$hombre_desviacion / diferida_10$hombre_media, 1)` % de su media: allí se juntan la incertidumbre de llegar vivo a los 72 y la de cuánto se vive después. Es la misma lección del seguro diferido del capítulo 11, vista desde el otro lado. Observe también que la desviación de la vitalicia de la pensionada es menor que la del pensionado aunque su media sea mayor: la vida futura de ella es más larga, pero relativamente menos dispersa.
+
+Para terminar, una ley con fórmula cerrada en pagos anuales. Con fuerza constante, ${}_kp_x=p^k$ con $p=e^{-\mu}$, la renta es una serie geométrica de razón $vp$:
+
+$$
+\ddot a_x=\sum_{k\geq0}(vp)^k=\frac{1}{1-vp}=\frac{1+i}{i+q},
+$$
+
+que con $A_x=q/(q+i)$ del capítulo 11 cumple $A_x+d\,\ddot a_x=1$ (verifíquelo).
+
+
+## Recursiones y funciones de conmutación
+
+### Ecuación entre dos edades
+
+La renta vitalicia de una persona de 62 años y la de una de 63 no son independientes: la segunda está contenida en la primera. Si el pensionado llega vivo a los 63, desde ese momento su renta es exactamente la de una persona de 63 años. Esa observación da una ecuación entre dos edades consecutivas.
+
+::: {.callout-important title="Resultado. Recursiones de las rentas" icon=false}
+$$
+\boxed{\ddot a_x=1+v\,p_x\,\ddot a_{x+1},\qquad
+\ddot a_{x:\angl{n}}=1+v\,p_x\,\ddot a_{x+1:\angl{n-1}},\qquad
+a_x=v\,p_x\,\ddot a_{x+1}}
+$$
+:::
+
+Por el pago corriente, separando el pago de hoy de los demás:
+
+$$
+\begin{aligned}
+\ddot a_x
+&=1+\sum_{k=1}^{\infty}v^k\,{}_kp_x
+&& \text{separando el pago del tiempo } 0\\
+&=1+\sum_{j=0}^{\infty}v^{j+1}\,p_x\cdot{}_jp_{x+1}
+&& \text{con } k=j+1 \text{ y } {}_{j+1}p_x=p_x\cdot{}_jp_{x+1}\\
+&=1+v\,p_x\sum_{j=0}^{\infty}v^{j}\,{}_jp_{x+1}=1+v\,p_x\,\ddot a_{x+1}
+&& \text{sacando el factor común}
+\end{aligned}
+$$
+
+La temporal sale igual, con la suma cortada, y la vencida es la anticipada sin el $1$. La ecuación dice lo que dice la frase del comienzo: hoy se paga $1$ con certeza y, si la persona llega viva al año siguiente, lo que viene es una renta de la edad siguiente, que hay que descontar un año. Es la gemela de la recursión del seguro de vida total del capítulo 11, $A_x=v\,q_x+v\,p_x\,A_{x+1}$; multiplicando la de la renta por $d$ y restándola de $1$ se obtiene la del seguro (hágalo como ejercicio).
+
+Con la recursión, $\ddot a_{62}$ sale de $\ddot a_{63}$. Con $p_{62}=888\,769/897\,019=0.990803$ y $\ddot a_{63}=`r formatear_numero(annuity_x(rv08_h, x = 63, i = tasa_real, timing = "due"), 6)`$,
+
+$$
+\ddot a_{62}=1+\frac{0.990803}{1.04}\,(`r formatear_numero(annuity_x(rv08_h, x = 63, i = tasa_real, timing = "due"), 6)`)=`r formatear_numero(1 + v_r * px_en(rv08_h, 62) * annuity_x(rv08_h, x = 63, i = tasa_real, timing = "due"), 4)`.
+$$
+
+Y como la renta de la última edad de la tabla vale exactamente $1$ (a los 110 años, $p_{110}=0$ y solo queda el pago de hoy), la recursión recorrida hacia atrás calcula todas las edades en una sola pasada, sin sumar 49 términos para cada una. En R, esa pasada es un `purrr::accumulate()`:
+
+```{r}
+#| label: recursion-rentas
+
+rentas_por_recursion <- function(tabla, i = tasa_real) {
+  v_i <- 1 / (1 + i)
+  tabla |>
+    tibble::as_tibble() |>                     # quita la clase lifetable
+    dplyr::filter(lx > 0) |>                   # edades con vivos
+    dplyr::arrange(dplyr::desc(x)) |>          # de la última hacia atrás
+    dplyr::mutate(
+      z = dplyr::if_else(                      # 1 en la primera fila
+        dplyr::row_number() == 1, 1, px        # row_number(): número de fila
+      ),
+      renta = purrr::accumulate(               # la recursión, fila por fila
+        z, \(siguiente, p) 1 + v_i * p * siguiente
+      )
+    ) |>
+    dplyr::arrange(x) |>
+    dplyr::select(x, renta)
+}
+
+recursion_h <- rentas_por_recursion(rv08_h)
+recursion_m <- rentas_por_recursion(rv08_m)
+
+diferencia_maxima <- function(recursion, tabla) {
+  recursion |>
+    dplyr::mutate(
+      paquete = annuity_x(tabla, x = x, i = tasa_real, timing = "due")
+    ) |>
+    dplyr::summarise(maxima = max(abs(renta - paquete))) |>
+    dplyr::pull(maxima)
+}
+```
+
+`rentas_por_recursion()` ordena la tabla de la última edad hacia atrás. En la primera fila, la de los 110 años, la renta vale $1$; por eso la columna auxiliar `z` vale $1$ allí y $p_x$ en las demás. `purrr::accumulate()` toma ese primer valor y, fila por fila, aplica la recursión: a la renta de la edad siguiente, que ya calculó, la multiplica por $v\,p_x$ y le suma el pago de hoy. `diferencia_maxima()` compara las 96 rentas de cada tabla con `annuity_x()`, que recibe todas las edades a la vez en el vector `x`.
+
+```{r}
+#| label: auditoria-recursion
+#| echo: false
+#| results: asis
+
+renta_recursion <- function(recursion, edad_r) {   # renta de una edad
+  recursion |> dplyr::filter(x == edad_r) |> dplyr::pull(renta)
+}
+
+cientifica <- function(z) {                        # z como a × 10^b
+  if (z == 0) return("0")
+  b <- floor(log10(z))
+  paste0(formatear_numero(z / 10^b, 1), "\\times10^{", b, "}")
+}
+
+dif_max_h <- diferencia_maxima(recursion_h, rv08_h)
+dif_max_m <- diferencia_maxima(recursion_m, rv08_m)
+
+tabla_comparacion(
+  magnitud = c("Pensionado: renta a los 62 por recursión",
+               "Pensionada: renta a los 57 por recursión",
+               "Hombres: renta a los 90 por recursión",
+               "Mujeres: renta a los 90 por recursión"),
+  analitico = c(
+    renta_recursion(recursion_h, edad_h),
+    renta_recursion(recursion_m, edad_m),
+    renta_recursion(recursion_h, 90),
+    renta_recursion(recursion_m, 90)
+  ),
+  paquete = c(
+    renta_h,
+    renta_m,
+    annuity_x(rv08_h, x = 90, i = tasa_real, timing = "due"),
+    annuity_x(rv08_m, x = 90, i = tasa_real, timing = "due")
+  ),
+  digits = 6,
+  titulo = "Rentas de la RV08 por recursión frente a annuity_x()"
+)
+```
+
+En las 96 edades de cada tabla, la mayor diferencia entre la recursión y `annuity_x()` es de $`r cientifica(dif_max_h)`$ en hombres y de $`r cientifica(dif_max_m)`$ en mujeres: errores de redondeo de la aritmética del computador, que trabaja con unas dieciséis cifras significativas.
+
+```{r}
+#| label: grafico-rentas-edad
+#| echo: false
+#| fig-cap: >-
+#|   Renta vitalicia anticipada unitaria al 4 % real según la edad, con la
+#|   RV08 de hombres y de mujeres, y los dos pensionados de Paola.
+
+pensionados_grafico <- tibble::tibble(
+  sexo = c("Hombres", "Mujeres"),
+  x = c(edad_h, edad_m),
+  renta = c(renta_h, renta_m),
+  etiqueta = c("Pensionado, 62 años", "Pensionada, 57 años"),
+  ajuste = c(1, 0)
+)
+
+list(Hombres = recursion_h, Mujeres = recursion_m) |>
+  dplyr::bind_rows(.id = "sexo") |>
+  dplyr::filter(x >= 40) |>
+  ggplot2::ggplot(ggplot2::aes(x = x, y = renta, colour = sexo)) +
+  ggplot2::geom_line(linewidth = 0.9) +
+  ggplot2::geom_point(data = pensionados_grafico, size = 2.5) +
+  ggplot2::geom_text(
+    data = pensionados_grafico,
+    ggplot2::aes(label = etiqueta, hjust = ajuste),
+    nudge_x = c(-1.5, 1.5), nudge_y = c(-0.9, 0.9),
+    size = 3.2, show.legend = FALSE
+  ) +
+  escala_color_libro(
+    values = purrr::keep_at(                 # keep_at(): solo esos colores
+      colores_libro, c("azul", "oro")
+    )
+  ) +
+  ggplot2::labs(
+    x = "Edad al emitir la renta",
+    y = "Renta anticipada unitaria",
+    colour = NULL,
+    title = "Cada año de edad abarata la renta"
+  ) +
+  ggplot2::theme_minimal() +
+  ggplot2::theme(legend.position = "bottom")
+```
+
+```{r}
+#| label: explicacion-rentas-edad
+#| include: false
+
+rentas_edad <- dplyr::inner_join(
+  recursion_h, recursion_m, by = "x", suffix = c("_h", "_m")
+)
+
+renta_en <- function(edad_r, columna) {         # renta_h o renta_m
+  rentas_edad |> dplyr::filter(x == edad_r) |> dplyr::pull(columna)
+}
+
+partes_caida <- function(tabla, recursion, edad_c) {
+  siguiente <- renta_recursion(recursion, edad_c + 1)
+  actual <- renta_recursion(recursion, edad_c)
+  list(
+    interes = d_r * siguiente,                                 # d a(x+1)
+    mortalidad = v_r * (1 - px_en(tabla, edad_c)) * siguiente, # v q a(x+1)
+    total = actual - siguiente,
+    relativa = (actual - siguiente) / actual
+  )
+}
+
+caida_40 <- partes_caida(rv08_h, recursion_h, 40)
+caida_62 <- partes_caida(rv08_h, recursion_h, edad_h)
+caida_90 <- partes_caida(rv08_h, recursion_h, 90)
+
+edad_caida_maxima <- function(recursion) {      # edad de la mayor caída
+  recursion |>
+    dplyr::mutate(caida = renta - dplyr::lead(renta)) |>
+    dplyr::filter(x < 109) |>                   # sin el cierre de la tabla
+    dplyr::slice_max(caida, n = 1) |>
+    dplyr::pull(x)
+}
+
+edad_equivalente <- function(edad_e) {          # hombre con igual renta
+  stats::approx(
+    x = rentas_edad$renta_h, y = rentas_edad$x,
+    xout = renta_en(edad_e, "renta_m")
+  )$y
+}
+
+bajo_109 <- renta_en(109, "renta_h") - renta_en(109, "renta_m")
+por_edad <- renta_en(edad_m, "renta_h") - renta_h   # de 62 a 57 años
+por_sexo <- renta_m - renta_en(edad_m, "renta_h")   # a los 57 años
+```
+
+Cada punto de la gráfica es el capital que cuesta un peso de renta anual comprado a esa edad. A los 40 años, la renta de un hombre cuesta `r formatear_numero(renta_en(40, "renta_h"), 4)` pesos y la de una mujer `r formatear_numero(renta_en(40, "renta_m"), 4)`; a los 90, `r formatear_numero(renta_en(90, "renta_h"), 4)` y `r formatear_numero(renta_en(90, "renta_m"), 4)`. Las dos curvas llegan a $1$ a los 110 años, la última edad de la tabla, donde solo queda el pago de hoy.
+
+¿Por qué baja la curva, y por qué más rápido a unas edades que a otras? La recursión lo explica. Al restar $\ddot a_{x+1}$ a los dos lados de $\ddot a_x=1+v\,p_x\,\ddot a_{x+1}$,
+
+$$
+\begin{aligned}
+\ddot a_x-\ddot a_{x+1}
+&=1-\big(1-v\,p_x\big)\,\ddot a_{x+1}
+&& \text{por la recursión}\\
+&=1-d\,\ddot a_{x+1}-v\,q_x\,\ddot a_{x+1}
+&& \text{porque } 1-v\,p_x=(1-v)+v\,q_x=d+v\,q_x
+\end{aligned}
+$$
+
+Quien compra la renta un año antes recibe un pago más, el de hoy, que vale $1$. A cambio, todo lo demás, que es la renta de la edad siguiente, le llega un año más tarde, y eso le quita $d\,\ddot a_{x+1}$ por interés; y le llega solo si sobrevive ese año, y eso le quita $v\,q_x\,\ddot a_{x+1}$ por mortalidad. Para el pensionado de 62 años, el interés le quita `r formatear_numero(caida_62$interes, 4)` y la mortalidad `r formatear_numero(caida_62$mortalidad, 4)`, de modo que un año de edad abarata su renta en `r formatear_numero(caida_62$total, 4)` pesos por peso de renta anual, un `r formatear_numero(100 * caida_62$relativa, 1)` %. A los 40 años, el interés se lleva la mayor parte del pago de hoy (`r formatear_numero(caida_40$interes, 4)`) y la mortalidad pesa poco (`r formatear_numero(caida_40$mortalidad, 4)`): la renta baja apenas `r formatear_numero(caida_40$total, 4)` por año, un `r formatear_numero(100 * caida_40$relativa, 1)` %, y por eso la curva es casi plana a la izquierda. A los 90, la mortalidad ya pesa más que el interés (`r formatear_numero(caida_90$mortalidad, 4)` frente a `r formatear_numero(caida_90$interes, 4)`), y cada año de edad le quita a la renta un `r formatear_numero(100 * caida_90$relativa, 1)` % de su valor. En pesos, la caída anual es mayor a los `r edad_caida_maxima(recursion_h)` años en los hombres y a los `r edad_caida_maxima(recursion_m)` en las mujeres; en proporción, crece con la edad.
+
+La distancia entre las dos curvas se entiende mejor en años de edad que en pesos. La renta de una mujer de 62 años cuesta lo mismo que la de un hombre de `r formatear_numero(edad_equivalente(62), 1)`; la de una de 40, lo mismo que la de un hombre de `r formatear_numero(edad_equivalente(40), 1)`, y la de una de 90, lo mismo que la de uno de `r formatear_numero(edad_equivalente(90), 1)`. En la zona de las pensiones, entonces, la renta de una mujer cuesta lo que la de un hombre unos cinco años menor, y esa brecha se cierra a edades muy altas: a los 100 años es de `r formatear_numero(100 - edad_equivalente(100), 1)` años. Hay una sola edad en la que la curva de las mujeres queda por debajo, la de 109 años, y por apenas `r formatear_numero(bajo_109, 5)`: es la edad en la que, como vimos en el capítulo 9, la mortalidad femenina de la RV08 supera a la masculina.
+
+Con esto se entiende la diferencia entre los dos pensionados de Paola, los dos puntos marcados en la gráfica. La renta de la pensionada cuesta `r formatear_numero(renta_m, 4)` y la del pensionado `r formatear_numero(renta_h, 4)`: `r formatear_numero(renta_m - renta_h, 4)` pesos más por peso de renta anual. La gráfica permite partir esa diferencia en dos. Sobre la curva de los hombres, bajar de los 62 a los 57 años sube la renta en `r formatear_numero(por_edad, 4)`; y a los 57 años, pasar de la curva de los hombres a la de las mujeres la sube en `r formatear_numero(por_sexo, 4)`. La edad y el sexo explican, cada uno, cerca de la mitad de la diferencia.
+
+### Funciones de conmutación
+
+En el capítulo 11 vimos las columnas $D_x=v^x\,l_x$, $C_x$ y $M_x$, con las que se calcularon a mano los seguros durante casi dos siglos. Para las rentas hacen falta dos columnas más, que son sumas acumuladas de $D_x$ desde la última edad hacia atrás.
+
+::: {.callout-note title="Definición. Funciones de conmutación para rentas" icon=false}
+Con $D_x:=v^x\,l_x$,
+$$
+N_x:=\sum_{y\geq x}D_y,\qquad S_x:=\sum_{y\geq x}N_y.
+$$
+:::
+
+La idea es la misma de los seguros: el dotal puro es un cociente de dos números de la columna $D$,
+
+$$
+v^k\,{}_kp_x=\frac{v^{x+k}\,l_{x+k}}{v^x\,l_x}=\frac{D_{x+k}}{D_x},
+$$
+
+y una renta es una suma de dotales puros, de modo que sumar dotales es sumar la columna $D$.
+
+::: {.callout-important title="Resultado. Rentas con funciones de conmutación" icon=false}
+$$
+\boxed{\begin{gathered}
+\ddot a_x=\frac{N_x}{D_x},\qquad
+\ddot a_{x:\angl{n}}=\frac{N_x-N_{x+n}}{D_x},\qquad
+{}_{h\mid}\ddot a_x=\frac{N_{x+h}}{D_x},\\
+a_x=\frac{N_{x+1}}{D_x},\qquad
+(I\ddot a)_x=\frac{S_x}{D_x}
+\end{gathered}}
+$$
+donde $(I\ddot a)_x:=\sum_{k\geq0}(k+1)\,v^k\,{}_kp_x$ es la renta vitalicia anticipada creciente, que paga $k+1$ en el tiempo $k$. Además, las columnas de seguros y de rentas están ligadas por $M_x=D_x-d\,N_x$.
+:::
+
+Las cuatro primeras igualdades salen de sumar los dotales puros en el rango de pagos de cada renta: desde $x$ hasta el final, desde $x$ hasta $x+n-1$, desde $x+h$, o desde $x+1$. Para la creciente usamos otra vez el intercambio de sumas del pago agregado:
+
+$$
+\begin{aligned}
+D_x\,(I\ddot a)_x
+&=\sum_{k\geq0}(k+1)\,D_{x+k}\\
+&=\sum_{k\geq0}\ \sum_{j=0}^{k}D_{x+k}
+&& \text{escribiendo } k+1 \text{ como suma de unos}\\
+&=\sum_{j\geq0}\ \sum_{k\geq j}D_{x+k}
+&& \text{intercambiando el orden de las sumas}\\
+&=\sum_{j\geq0}N_{x+j}=S_x
+\end{aligned}
+$$
+
+La última relación sale de las columnas, sin pasar por las fórmulas de los seguros. Como $d_y=l_y-l_{y+1}$, cada término de $C$ es una diferencia de dos términos de $D$:
+
+$$
+\begin{aligned}
+C_y&=v^{y+1}\,d_y=v\,v^{y}\,l_y-v^{y+1}\,l_{y+1}=v\,D_y-D_{y+1}
+&& \text{definiciones de } C_y \text{ y } D_y\\
+M_x&=\sum_{y\geq x}C_y=v\,N_x-\big(N_x-D_x\big)
+&& \text{sumando desde } x\\
+&=D_x-(1-v)\,N_x=D_x-d\,N_x
+&& \text{porque } 1-v=d
+\end{aligned}
+$$
+
+En el segundo paso, la suma de los $D_{y+1}$ desde $y=x$ es $N_{x+1}=N_x-D_x$. Dividiendo por $D_x$ se obtiene, otra vez, $A_x=1-d\,\ddot a_x$: la identidad entre seguros y rentas estaba escondida en las columnas.
+
+Veamos la cuenta a mano. `commutation_table()`, que presentamos en el capítulo 11, trae también las columnas `Nx` y `Sx`:
+
+```{r}
+#| label: conmutacion-pensionado
+
+conmutacion_h <- commutation_table(rv08_h, i = tasa_real)  # al 4 % real
+
+fila_conmutacion <- function(edad_fila) {
+  dplyr::filter(conmutacion_h, x == edad_fila)
+}
+```
+
+```{r}
+#| label: tabla-conmutacion
+#| echo: false
+#| results: asis
+
+conmutacion_h |>
+  dplyr::filter(x >= 62, x <= 66) |>
+  dplyr::transmute(
+    Edad = as.character(x),
+    lx = formatear_numero(lx, 0),
+    Dx = formatear_numero(Dx, 3),
+    Nx = formatear_numero(Nx, 3),
+    Sx = formatear_numero(Sx, 3),
+    Mx = formatear_numero(Mx, 3)
+  ) |>
+  tabla_resultado(
+    titulo = "Funciones de conmutación de la RV08 de hombres al 4 % real",
+    align = c("c", "r", "r", "r", "r", "r")
+  )
+```
+
+Con ellas, sin sumar más,
+
+$$
+\ddot a_{62}=\frac{N_{62}}{D_{62}}=\frac{1\,113\,757.579}{78\,837.820}=`r formatear_numero(fila_conmutacion(62)$Nx / fila_conmutacion(62)$Dx, 4)`,
+\qquad
+\ddot a_{62:\angl{3}}=\frac{N_{62}-N_{65}}{D_{62}}=`r formatear_numero((fila_conmutacion(62)$Nx - fila_conmutacion(65)$Nx) / fila_conmutacion(62)$Dx, 6)`,
+$$
+
+el mismo valor que sumamos término por término al comienzo de la sección anterior. La renta creciente vale $(I\ddot a)_{62}=S_{62}/D_{62}=`r formatear_numero(fila_conmutacion(62)$Sx / fila_conmutacion(62)$Dx, 4)`$; la usaremos en la sección de la tasa para medir cuánto se tarda, en promedio, en pagar una renta.
+
+```{r}
+#| label: auditoria-conmutacion
+#| echo: false
+#| results: asis
+
+creciente_directa <- rv08_h |>
+  dplyr::filter(x >= edad_h) |>
+  dplyr::summarise(
+    s = sum((x - edad_h + 1) * v_r^(x - edad_h) * lx) / lx_en(rv08_h, edad_h)
+  ) |>
+  dplyr::pull(s)
+
+tabla_comparacion(
+  magnitud = c("N / D frente a annuity_x()",
+               "(N62 - N65) / D62 frente a annuity_x()",
+               "M62 frente a D62 - d N62",
+               "S62 / D62 frente a la suma directa"),
+  analitico = c(
+    fila_conmutacion(62)$Nx / fila_conmutacion(62)$Dx,
+    (fila_conmutacion(62)$Nx - fila_conmutacion(65)$Nx) /
+      fila_conmutacion(62)$Dx,
+    fila_conmutacion(62)$Mx,
+    fila_conmutacion(62)$Sx / fila_conmutacion(62)$Dx
+  ),
+  paquete = c(
+    renta_h,
+    annuity_x(rv08_h, edad_h, tasa_real, n = 3, timing = "due"),
+    fila_conmutacion(62)$Dx - d_r * fila_conmutacion(62)$Nx,
+    creciente_directa
+  ),
+  digits = 6,
+  titulo = "Conmutación de rentas para el pensionado"
+)
+```
+
+Como en el capítulo 11, conviene decirlo con franqueza: hoy nadie calcula rentas con estas columnas, porque un computador suma los dotales puros directamente. Las incluimos por tres razones. La primera es el respeto por lo que representaron para la profesión. Durante casi dos siglos fueron *la* manera de calcular seguros y rentas: sin ellas, los actuarios no habrían podido hacer a mano los cálculos de una compañía, y buena parte de la notación y de las identidades que usamos hoy viene de ellas. La segunda es que permitieron ir más allá de un valor aislado. Con una sola tabla de columnas, el valor actuarial de un seguro o de una renta a cualquier edad, con cualquier plazo o diferimiento, sale de dos o tres números de la tabla; con la de arriba, por ejemplo, la renta temporal del pensionado a cualquier plazo es $(N_{62}-N_{62+n})/D_{62}$, y basta cambiar una entrada. Así, los actuarios podían analizar a fondo cómo cambia el valor actuarial presente de seguros y rentas cuando cambian la edad, el plazo o el diferimiento, un análisis de sensibilidad que, sumando término por término, habría sido inmanejable. La tercera es que hacen visibles relaciones como $M_x=D_x-d\,N_x$, que con las sumas quedan escondidas. Eso sí, dependen de la tasa: cada tasa exige otra tabla, y para medir la sensibilidad a la tasa había que construir una tabla nueva.
+
+
+## Rentas con pagos fraccionados
+
+Las mesadas no se pagan una vez al año sino cada mes, y Paola lo sabe mejor que nadie: el cierre contable de fin de mes de la compañía incluye la nómina de pensionados. Los BEPS se pagan cada dos meses, y muchos clientes prefieren pagar la prima de su seguro en cuotas mensuales. Necesitamos rentas con $m$ pagos al año.
+
+### Renta vitalicia anticipada con pagos fraccionados
+
+La renta vitalicia anticipada con pagos fraccionados paga $1/m$ en los tiempos $0,\tfrac1m,\tfrac2m,\ldots$, mientras la persona viva, de modo que en un año completo paga $1$. Como en el capítulo 11, sea $K^{(m)}_x=\lfloor mT_x\rfloor/m$ el comienzo de la fracción $1/m$ de año en que ocurre la muerte. Quien muere en la fracción que empieza en $r/m$ alcanza a recibir los pagos de los tiempos $0,\tfrac1m,\ldots,\tfrac rm$, que son $r+1$ pagos, y su valor presente es la renta cierta fraccionada del capítulo 3:
+
+$$
+\ddot Y^{(m)}_x:=\ddot a^{(m)}_{\angl{K^{(m)}_x+1/m}}=\frac{1-v^{K^{(m)}_x+1/m}}{d^{(m)}},
+\qquad d^{(m)}=m\big(1-v^{1/m}\big).
+$$
+
+El numerador tiene, otra vez, un seguro: $v^{K^{(m)}_x+1/m}$ es el valor presente $Z^{(m)}_x$ del seguro de vida total con pago al final de la fracción de año de la muerte, el que Paola valoró en el capítulo 11 para el cierre de fin de mes.
+
+::: {.callout-important title="Resultado. Renta vitalicia con pagos fraccionados" icon=false}
+$$
+\boxed{\begin{gathered}
+\ddot a^{(m)}_x=\frac1m\sum_{r=0}^{\infty}v^{r/m}\,{}_{r/m}p_x=\frac{1-A^{(m)}_x}{d^{(m)}},\qquad
+A^{(m)}_x+d^{(m)}\,\ddot a^{(m)}_x=1,\\
+\operatorname{Var}\big(\ddot Y^{(m)}_x\big)=\frac{{}^{2}A^{(m)}_x-\big(A^{(m)}_x\big)^2}{\big(d^{(m)}\big)^2}
+\end{gathered}}
+$$
+:::
+
+La primera igualdad es el pago corriente con los pagos de $1/m$; las otras salen de $\ddot Y^{(m)}_x=(1-Z^{(m)}_x)/d^{(m)}$, como en los calendarios anteriores. Con $m=1$ se recupera la renta anual, y la identidad es la misma de siempre con la tasa de descuento que corresponde al calendario.
+
+### Vencida, temporal y diferida
+
+Las relaciones entre las rentas son las de los pagos anuales, con pagos de $1/m$. La vencida paga en $\tfrac1m,\tfrac2m,\ldots$; le falta el primer pago, que es seguro y vale $1/m$:
+
+$$
+a^{(m)}_x=\ddot a^{(m)}_x-\frac1m.
+$$
+
+La temporal a $n$ años es la vitalicia menos la diferida $n$ años, y la diferida es, como siempre, un dotal puro por la renta que empieza después:
+
+$$
+\ddot a^{(m)}_{x:\angl{n}}=\frac1m\sum_{r=0}^{mn-1}v^{r/m}\,{}_{r/m}p_x=\ddot a^{(m)}_x-{}_nE_x\,\ddot a^{(m)}_{x+n}.
+$$
+
+Y la temporal vencida, que paga en $\tfrac1m,\ldots,n$, se diferencia de la anticipada, que paga en $0,\ldots,n-\tfrac1m$, en dos pagos: le falta el de hoy, que vale $1/m$, y le sobra el del tiempo $n$, que vale ${}_nE_x/m$. Así,
+
+$$
+a^{(m)}_{x:\angl{n}}=\ddot a^{(m)}_{x:\angl{n}}-\frac1m\big(1-{}_nE_x\big).
+$$
+
+### Pago fraccionado bajo UDD
+
+Con una tabla anual, las probabilidades ${}_{r/m}p_x$ en fechas fraccionarias necesitan un supuesto sobre cómo se reparten las muertes dentro de cada año, como en los capítulos 9 y 11. Bajo UDD, el capítulo 11 dio un resultado limpio para los seguros, $A^{(m)}_x=\frac{i}{i^{(m)}}A_x$, y con la identidad lo trasladamos a las rentas en cuatro pasos:
+
+$$
+\begin{aligned}
+\ddot a^{(m)}_x
+&=\frac{1-A^{(m)}_x}{d^{(m)}}
+&& \text{por la identidad fraccionada}\\
+&=\frac{1-\frac{i}{i^{(m)}}A_x}{d^{(m)}}
+&& \text{bajo UDD, por el capítulo 11}\\
+&=\frac{1-\frac{i}{i^{(m)}}\big(1-d\,\ddot a_x\big)}{d^{(m)}}
+&& \text{porque } A_x=1-d\,\ddot a_x\\
+&=\frac{i\,d}{i^{(m)}\,d^{(m)}}\,\ddot a_x-\frac{i-i^{(m)}}{i^{(m)}\,d^{(m)}}
+&& \text{separando el término en } \ddot a_x
+\end{aligned}
+$$
+
+::: {.callout-important title="Resultado. Rentas fraccionadas bajo UDD" icon=false}
+Si las muertes se distribuyen uniformemente dentro de cada año de edad,
+$$
+\boxed{\ddot a^{(m)}_x=\alpha(m)\,\ddot a_x-\beta(m),\qquad
+\ddot a^{(m)}_{x:\angl{n}}=\alpha(m)\,\ddot a_{x:\angl{n}}-\beta(m)\big(1-{}_nE_x\big)}
+$$
+con
+$$
+\alpha(m)=\frac{i\,d}{i^{(m)}\,d^{(m)}},\qquad \beta(m)=\frac{i-i^{(m)}}{i^{(m)}\,d^{(m)}}.
+$$
+:::
+
+La versión temporal sale de restar a la vitalicia la diferida, ${}_nE_x\,\ddot a^{(m)}_{x+n}$, con la fórmula de la vitalicia aplicada a la edad $x+n$: los términos en $\alpha(m)$ dan $\alpha(m)\big(\ddot a_x-{}_nE_x\,\ddot a_{x+n}\big)=\alpha(m)\,\ddot a_{x:\angl{n}}$, y los de $\beta(m)$, $-\beta(m)(1-{}_nE_x)$. Observe que $\alpha$ y $\beta$ dependen solo de la tasa y de $m$, no de la edad ni de la tabla: bajo UDD, toda renta fraccionada es una función lineal de la anual. Al 4 %,
+
+```{r}
+#| label: coeficientes-udd
+
+coeficientes_udd <- function(m, i = tasa_real) {
+  i_m <- m * ((1 + i)^(1 / m) - 1)         # tasa nominal de interés
+  d_m <- m * (1 - (1 + i)^(-1 / m))        # tasa nominal de descuento
+  d_i <- i / (1 + i)
+  list(alfa = i * d_i / (i_m * d_m), beta = (i - i_m) / (i_m * d_m))
+}
+
+udd_12 <- coeficientes_udd(12)             # mesadas mensuales
+```
+
+$$
+\begin{gathered}
+i^{(12)}=0.039285,\qquad d^{(12)}=0.039157,\\
+\alpha(12)=`r formatear_numero(udd_12$alfa, 6)`,\qquad
+\beta(12)=`r formatear_numero(udd_12$beta, 6)`.
+\end{gathered}
+$$
+
+El coeficiente $\alpha$ es prácticamente $1$, y $\beta(12)$ es un poco más que $11/24=0.4583$. Es decir, la renta mensual vale casi lo mismo que la anual menos medio pago. Ese medio pago se explica con las fechas de los pagos. La renta anual anticipada entrega el peso de cada año el primer día, mientras que la mensual lo reparte en doce pagos de $1/12$, el primero ese mismo día, el segundo un mes después, y así hasta el último, que llega once meses después. En promedio, cada peso de la renta mensual llega $(0+1+\cdots+11)/12=5.5$ meses más tarde, o sea, $11/24$ de año. Volveremos sobre ese $11/24$ en la sección siguiente.
+
+Antes de pedirle el cálculo a `annuity_x()`, hagamos a mano la renta mensual del pensionado, mes a mes. Por el pago corriente, cada mesada de $1/12$ es un dotal puro. Agrupemos los meses por años, con $r=12k+j$, donde $k$ es el año y $j=0,1,\ldots,11$ el mes dentro del año:
+
+$$
+\begin{aligned}
+\ddot a^{(12)}_{62}
+&=\frac1{12}\sum_{r=0}^{\infty}v^{r/12}\,{}_{r/12}p_{62}
+&& \text{por el pago corriente}\\
+&=\sum_{k=0}^{\infty}\frac1{12}\sum_{j=0}^{11}v^{k+j/12}\,{}_{k+j/12}p_{62}
+&& \text{con } r=12k+j\\
+&=\sum_{k=0}^{\infty}v^k\,{}_kp_{62}\,\frac1{12}\sum_{j=0}^{11}v^{j/12}\Big(1-\tfrac{j}{12}\,q_{62+k}\Big)
+&& \text{bajo UDD,}\\
+&&& {}_{k+s}p_x={}_kp_x\,(1-s\,q_{x+k})
+\end{aligned}
+$$
+
+Así, con
+
+$$
+b_k:=\frac1{12}\sum_{j=0}^{11}v^{j/12}\Big(1-\tfrac{j}{12}\,q_{62+k}\Big),
+\qquad
+\ddot a^{(12)}_{62}=\sum_{k=0}^{\infty}{}_kE_{62}\;b_k.
+$$
+
+El número $b_k$ es el valor, al comienzo del año $k$, de las doce mesadas de ese año, y cada año entra multiplicado por su dotal puro, ${}_kE_{62}=v^k\,{}_kp_{62}$. Calculemos el primer año, $k=0$. Con $q_{62}=8\,250/897\,019=0.009197$ y $v^{1/12}=1.04^{-1/12}=0.996737$, las doce mesadas valen:
+
+| Mes $j$ | $v^{j/12}$ | ${}_{j/12}p_{62}=1-\tfrac{j}{12}\,q_{62}$ | Producto |
+|:---:|---:|---:|---:|
+| 0 | 1.000000 | 1.000000 | 1.000000 |
+| 1 | 0.996737 | 0.999234 | 0.995973 |
+| 2 | 0.993485 | 0.998467 | 0.991962 |
+| 3 | 0.990243 | 0.997701 | 0.987966 |
+| 4 | 0.987012 | 0.996934 | 0.983986 |
+| 5 | 0.983791 | 0.996168 | 0.980021 |
+| 6 | 0.980581 | 0.995401 | 0.976071 |
+| 7 | 0.977381 | 0.994635 | 0.972137 |
+| 8 | 0.974192 | 0.993869 | 0.968219 |
+| 9 | 0.971013 | 0.993102 | 0.964315 |
+| 10 | 0.967844 | 0.992336 | 0.960427 |
+| 11 | 0.964686 | 0.991569 | 0.956553 |
+
+Los productos suman $11.737629$ (sumados sin redondear), de modo que
+
+$$
+b_0=\frac{11.737629}{12}=0.978136.
+$$
+
+El primer año de mesadas vale un poco menos que el peso que la renta anual anticipada entrega el primer día, por dos razones que se ven en la tabla: las mesadas llegan más tarde, y la columna $v^{j/12}$ las descuenta; y el pensionado puede morir antes de cobrarlas, y la columna ${}_{j/12}p_{62}$ las pondera. Para el segundo año, $k=1$, la cuenta es la misma con $q_{63}=9\,134/888\,769=0.010277$: los productos suman $11.731836$ y $b_1=0.977653$. Ese año solo empieza si el pensionado llega vivo a los 63, así que se multiplica por el dotal puro ${}_1E_{62}=v\,p_{62}=0.952695$:
+
+$$
+\begin{aligned}
+\ddot a^{(12)}_{62:\angl{2}}&=b_0+{}_1E_{62}\;b_1=0.978136+(0.952695)(0.977653)\\
+&=0.978136+0.931405=1.909541.
+\end{aligned}
+$$
+
+Así sigue, año por año, hasta el año que empieza a los 110: 49 años y 588 mesadas, con una columna de doce productos para cada año. A mano ya no es razonable; el código siguiente hace la misma suma, mes a mes, y la compara con `annuity_x()`, en la que la frecuencia de pago es el argumento `k` y el supuesto, `frac`:
+
+```{r}
+#| label: mensuales-pensionados
+
+mensual_h <- annuity_x(
+  rv08_h,                        # RV08, hombres
+  x = edad_h,                    # 62 años
+  i = tasa_real,                 # 4 % real
+  k = 12,                        # doce pagos de 1/12 al año
+  timing = "due",                # al comienzo de cada mes
+  frac = "UDD"                   # muertes uniformes dentro del año
+)
+mensual_m <- annuity_x(rv08_m, x = edad_m, i = tasa_real, k = 12,
+                       timing = "due", frac = "UDD")
+mensual_h_vencida <- annuity_x(rv08_h, x = edad_h, i = tasa_real, k = 12)
+
+meses <- 0:11                              # mes j dentro del año
+q_62 <- 1 - px_en(rv08_h, edad_h)          # q62
+q_63 <- 1 - px_en(rv08_h, edad_h + 1)      # q63
+b_0 <- sum(v_r^(meses / 12) * (1 - meses / 12 * q_62)) / 12  # primer año
+b_1 <- sum(v_r^(meses / 12) * (1 - meses / 12 * q_63)) / 12  # segundo año
+dos_anios_h <- b_0 + v_r * px_en(rv08_h, edad_h) * b_1        # con 1E62
+
+suma_mensual_h <- sum(                     # pago corriente, mes a mes
+  v_r^((0:599) / 12) * t_px(rv08_h, x = edad_h, t = (0:599) / 12)
+) / 12
+```
+
+`b_0`, `b_1` y `dos_anios_h` son las cuentas de la tabla y de los dos primeros años, y `suma_mensual_h` es la misma suma llevada hasta el final: 600 meses, que cubren de los 62 a los 112 años, con ${}_{r/12}p_{62}$ calculada por `t_px()` bajo UDD, el supuesto guardado en la tabla. Después de los 111 años la sobrevida es cero, de modo que los meses que sobran no aportan nada.
+
+::: {.callout-warning title="La frecuencia es `k`, cada pago es $1/k$ y la renta es vencida por defecto" icon=false}
+En `annuity_x()`, como en `insurance_variable_k()` del capítulo 11, `k` es la frecuencia de pago y `m` la conversión de la tasa nominal. La renta queda normalizada a $1$ por año: con `k = 12` cada pago es de $1/12$, y para valorar una mesada de $M$ hay que multiplicar por $12M$, no por $M$. Y si se omite `timing`, la renta es vencida.
+:::
+
+```{r}
+#| label: auditoria-mensuales
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c("Pensionado: primer año de mesadas, a mano",
+               "Pensionado: dos primeros años, a mano",
+               "Pensionado: suma mes a mes bajo UDD",
+               "Pensionado: alfa por renta anual menos beta",
+               "Pensionada: alfa por renta anual menos beta",
+               "Pensionado vencida: anticipada menos 1/12",
+               "Cliente 40:20 al 5 %: alfa, beta y dotal puro"),
+  analitico = c(
+    b_0,
+    dos_anios_h,
+    suma_mensual_h,
+    udd_12$alfa * renta_h - udd_12$beta,
+    udd_12$alfa * renta_m - udd_12$beta,
+    mensual_h - 1 / 12,
+    coeficientes_udd(12, tasa)$alfa * renta_cliente -
+      coeficientes_udd(12, tasa)$beta *
+        (1 - t_Ex(asegurados_h, x = edad, t = plazo, i = tasa))
+  ),
+  paquete = c(
+    annuity_x(rv08_h, x = edad_h, i = tasa_real, n = 1:2, k = 12,
+              timing = "due"),
+    mensual_h, mensual_h, mensual_m, mensual_h_vencida,
+    annuity_x(asegurados_h, x = edad, i = tasa, n = plazo, k = 12,
+              timing = "due")
+  ),
+  digits = 6,
+  titulo = "Rentas con pagos mensuales bajo UDD"
+)
+```
+
+Una mesada de un peso pagada al comienzo de cada mes le cuesta a la aseguradora $12\,\ddot a^{(12)}_{62}=`r formatear_numero(12 * mensual_h, 4)`$ pesos en el pensionado, y pagada al final de cada mes, $12\,a^{(12)}_{62}=`r formatear_numero(12 * mensual_h_vencida, 4)`$: exactamente una mesada menos, la del primer mes. En la pensionada, $12\,\ddot a^{(12)}_{57}=`r formatear_numero(12 * mensual_m, 4)`$. Frente a la renta anual anticipada, pagar cada mes abarata la renta del pensionado en `r formatear_numero(renta_h - mensual_h, 4)` por peso de renta anual, un `r formatear_numero(100 * (1 - mensual_h / renta_h), 1)` %.
+
+### UDD, fuerza constante y Balducci
+
+¿Cuánto importa el supuesto? `annuity_x()` acepta los tres del capítulo 9. Para el pensionado,
+
+```{r}
+#| label: supuestos-fraccionados
+
+supuestos <- tibble::tibble(supuesto = c("UDD", "CF", "Balducci")) |>
+  dplyr::mutate(
+    renta = purrr::map_dbl(supuesto, \(s) annuity_x(  # una por supuesto
+      rv08_h, x = edad_h, i = tasa_real, k = 12, timing = "due", frac = s
+    )),
+    diferencia = renta - dplyr::first(renta)    # first(): la renta con UDD
+  )
+```
+
+```{r}
+#| label: tabla-supuestos
+#| echo: false
+#| results: asis
+
+supuestos |>
+  dplyr::transmute(
+    Supuesto = c("Distribución uniforme (UDD)", "Fuerza constante (CF)",
+                 "Balducci"),
+    `Renta mensual anticipada` = renta,
+    `Diferencia frente a UDD` = diferencia
+  ) |>
+  tabla_resultado(
+    titulo = "Renta mensual del pensionado según el supuesto fraccionario",
+    digits = 6,
+    align = c("l", "r", "r")
+  )
+```
+
+Las tres rentas quedan en el orden UDD, fuerza constante, Balducci, y no es una casualidad.
+
+::: {.callout-important title="Resultado. El orden de los supuestos pasa a las rentas" icon=false}
+Para toda edad $y$ y todo $0<s<1$, ${}_sp_y^{\,\mathrm{UDD}}\geq{}_sp_y^{\,\mathrm{CF}}\geq{}_sp_y^{\,\mathrm{Bal}}$. Por lo tanto, $\ddot a^{(m)\,\mathrm{UDD}}_x\geq\ddot a^{(m)\,\mathrm{CF}}_x\geq\ddot a^{(m)\,\mathrm{Bal}}_x$.
+:::
+
+La primera parte es la del capítulo 9, con la desigualdad de Bernoulli: $(1-q)^s\leq1-s\,q$ da ${}_sp^{\,\mathrm{CF}}=p^s\leq1-s\,q={}_sp^{\,\mathrm{UDD}}$, y la misma desigualdad con el exponente $1-s$, $p^{1-s}\leq1-(1-s)\,q$, da ${}_sp^{\,\mathrm{Bal}}=p/\big(1-(1-s)q\big)\leq p/p^{1-s}=p^s$. Para la segunda parte, cada probabilidad de la renta se escribe, con $k=\lfloor r/m\rfloor$ y $s=r/m-k$, como ${}_{r/m}p_x={}_kp_x\;{}_sp_{x+k}$; el primer factor es el mismo con los tres supuestos, que solo difieren en el segundo. Así, término por término, la suma de UDD es la mayor y la de Balducci la menor. La razón es que UDD es el supuesto que más sobrevida asigna dentro del año, y una renta paga por sobrevida.
+
+La diferencia entre UDD y Balducci es de `r formatear_numero(-dplyr::last(supuestos$diferencia), 4)` por peso de renta anual, es decir, `r formatear_numero(-12 * dplyr::last(supuestos$diferencia), 3)` mesadas en toda la vida de la renta. Eso sí, en una renta el supuesto fraccionario casi no pesa; lo que pesa es la tabla, como veremos.
+
+
+## Límite del pago fraccionado: renta continua con una tabla
+
+En la sección de las rentas continuas dejamos pendiente una cuenta: el valor de $\bar a_{62}$ con la RV08. Una tabla anual no dice cuántas personas siguen vivas en cada instante, pero acabamos de ver que con un supuesto fraccionario se calculan rentas con pagos tan frecuentes como se quiera. Cuando los pagos se hacen cada vez más frecuentes, la renta fraccionada se acerca a la continua, y por ese camino llegaremos a ella.
+
+### Convergencia de $\ddot a^{(m)}_x$ a $\bar a_x$
+
+::: {.callout-important title="Resultado. La renta fraccionada converge a la continua" icon=false}
+Para todo $m\geq1$,
+$$
+\boxed{a^{(m)}_x\leq\bar a_x\leq\ddot a^{(m)}_x\leq\bar a_x+\frac1m}
+$$
+de modo que $\ddot a^{(m)}_x\to\bar a_x$ y $a^{(m)}_x\to\bar a_x$ cuando $m\to\infty$, sin ningún supuesto sobre la mortalidad.
+:::
+
+La demostración usa una sola propiedad: la función $g(t):=v^t\,{}_tp_x$ es no creciente, porque sus dos factores lo son. Sigamos tres pasos.
+
+**Paso 1.** En cada intervalo $[r/m,(r+1)/m]$, la función queda entre sus valores en los extremos: $g\big(\tfrac{r+1}{m}\big)\leq g(t)\leq g\big(\tfrac rm\big)$.
+
+**Paso 2.** En cada intervalo, la integral queda entre los dos rectángulos de base $1/m$. Integrando en el intervalo, que mide $1/m$,
+$$
+\frac1m\,g\Big(\frac{r+1}{m}\Big)\leq\int_{r/m}^{(r+1)/m}g(t)\,dt\leq\frac1m\,g\Big(\frac rm\Big).
+$$
+
+**Paso 3.** $a^{(m)}_x\leq\bar a_x\leq\ddot a^{(m)}_x\leq\bar a_x+1/m$. Sumando en $r\geq0$, a la izquierda queda la renta vencida, que paga $1/m$ en los tiempos $\tfrac1m,\tfrac2m,\ldots$; en el centro, $\bar a_x$; y a la derecha, la anticipada. Como $\ddot a^{(m)}_x-a^{(m)}_x=1/m$, la desigualdad de la izquierda da $\ddot a^{(m)}_x\leq\bar a_x+1/m$.
+
+Las dos rentas fraccionadas son sumas de Riemann de la integral, una por la izquierda y otra por la derecha, y la continua queda en medio. Con UDD y la RV08, la evidencia numérica para el pensionado es esta:
+
+```{r}
+#| label: convergencia-fraccionada
+
+renta_continua_h <- purrr::map_dbl(        # integral año por año, UDD
+  0:48,                                    # un año k en cada elemento
+  \(k) integrate(\(t) v_r^t * t_px(rv08_h, x = edad_h, t = t),
+                 k, k + 1, rel.tol = 1e-10)$value
+) |>
+  sum()
+
+convergencia <- tibble::tibble(m = c(1, 2, 4, 12, 52, 365)) |>
+  dplyr::mutate(
+    anticipada = annuity_x(rv08_h, x = edad_h, i = tasa_real, k = m,
+                           timing = "due"),
+    vencida = annuity_x(rv08_h, x = edad_h, i = tasa_real, k = m),
+    exceso = anticipada - renta_continua_h,         # distancia a la continua
+    cota = 1 / m
+  )
+```
+
+La integral de $\bar a_{62}$ se calcula año por año, de los 62 a los 111, porque bajo UDD la sobrevida cambia de pendiente en cada edad entera, y `integrate()` trabaja mejor con funciones suaves en cada tramo. Los argumentos `k = m` de `annuity_x()` reciben las seis frecuencias a la vez.
+
+```{r}
+#| label: tabla-convergencia
+#| echo: false
+#| results: asis
+
+convergencia |>
+  dplyr::transmute(
+    `Pagos al año` = as.character(m),
+    `Vencida` = vencida,
+    `Anticipada` = anticipada,
+    `Anticipada menos continua` = exceso,
+    `Cota 1/m` = cota
+  ) |>
+  tabla_resultado(
+    titulo = "Rentas fraccionadas del pensionado y renta continua (UDD)",
+    digits = 6,
+    align = c("c", "r", "r", "r", "r")
+  )
+```
+
+La renta continua del pensionado es $\bar a_{62}=`r formatear_numero(renta_continua_h, 4)`$, y las dos columnas de rentas fraccionadas la encierran cada vez más de cerca. Fíjese en la cuarta columna: el exceso de la anticipada no solo es menor que $1/m$, sino que es casi exactamente la mitad, $1/(2m)$. Esa regularidad, observada al menos de manera empírica, es la que explica Woolhouse.
+
+### Renta continua bajo UDD
+
+Antes de Woolhouse, el cálculo exacto. Bajo UDD, el capítulo 11 dio $\bar A_x=\frac{i}{\delta}A_x$, y con los mismos cuatro pasos de la renta fraccionada, cambiando $i^{(m)}$ y $d^{(m)}$ por $\delta$, que es su límite:
+
+::: {.callout-important title="Resultado. Renta continua bajo UDD" icon=false}
+$$
+\boxed{\bar a_x=\alpha(\infty)\,\ddot a_x-\beta(\infty),\qquad
+\alpha(\infty)=\frac{i\,d}{\delta^2},\qquad
+\beta(\infty)=\frac{i-\delta}{\delta^2}}
+$$
+y, para la temporal, $\bar a_{x:\angl{n}}=\alpha(\infty)\,\ddot a_{x:\angl{n}}-\beta(\infty)\big(1-{}_nE_x\big)$.
+:::
+
+Al 4 %, $\alpha(\infty)=`r formatear_numero(tasa_real * d_r / delta_r^2, 6)`$ y $\beta(\infty)=`r formatear_numero((tasa_real - delta_r) / delta_r^2, 6)`$, de modo que
+
+$$
+\bar a_{62}=(`r formatear_numero(tasa_real * d_r / delta_r^2, 6)`)(`r formatear_numero(renta_h, 6)`)-`r formatear_numero((tasa_real - delta_r) / delta_r^2, 6)`=`r formatear_numero(tasa_real * d_r / delta_r^2 * renta_h - (tasa_real - delta_r) / delta_r^2, 4)`,
+$$
+
+el mismo valor de la integral. Es el número que usamos como referencia en el ejemplo de la fuerza constante, y queda, como dijimos allí, entre los 11.61 de la ley con la misma expectativa y los 14.45 de la renta cierta.
+
+### Aproximaciones de Woolhouse
+
+Bajo UDD, la renta fraccionada es exacta y sencilla, así que ¿para qué una aproximación? Por dos razones. La primera, histórica: antes de que existiera un supuesto estándar, Woolhouse buscó una fórmula que no dependiera de cómo se reparten las muertes dentro del año. La segunda, práctica: su fórmula sirve también con una ley de mortalidad o con cualquier supuesto, y es la que pregunta el examen FAM.
+
+La herramienta es la fórmula de sumación de Euler y Maclaurin. Si $g$ es suave y $g$ y sus derivadas tienden a cero en el infinito, para $h>0$,
+
+$$
+h\sum_{r=0}^{\infty}g(rh)=\int_0^\infty g(t)\,dt+\frac h2\,g(0)-\frac{h^2}{12}\,g'(0)+\frac{h^4}{720}\,g'''(0)-\cdots
+$$
+
+La demostración está fuera del alcance de estas notas; si está interesado, consulte el capítulo 9 de *Concrete Mathematics* de Graham, Knuth y Patashnik.[^gkp] La aplicamos a $g(t)=v^t\,{}_tp_x$, para la cual $g(0)=1$ y, derivando el producto,
+
+$$
+g'(t)=\frac{d}{dt}\Big(e^{-\delta t}\,{}_tp_x\Big)=-\big(\delta+\mu_{x+t}\big)\,v^t\,{}_tp_x,
+\qquad g'(0)=-(\delta+\mu_x),
+$$
+
+donde usamos $\frac{d}{dt}{}_tp_x=-{}_tp_x\,\mu_{x+t}$, del capítulo 9. Ahora seguimos tres pasos, despreciando los términos con $h^4$ y potencias mayores.
+
+**Paso 1.** Con $h=1/m$, el lado izquierdo es $\ddot a^{(m)}_x$:
+$$
+\ddot a^{(m)}_x\approx\bar a_x+\frac{1}{2m}+\frac{\delta+\mu_x}{12\,m^2}.
+$$
+
+**Paso 2.** Con $h=1$, el lado izquierdo es $\ddot a_x$:
+$$
+\ddot a_x\approx\bar a_x+\frac12+\frac{\delta+\mu_x}{12}.
+$$
+
+**Paso 3.** $\ddot a^{(m)}_x$ se aproxima con $\ddot a_x$, sin pasar por $\bar a_x$: al restar la segunda de la primera, $\bar a_x$ desaparece:
+$$
+\ddot a^{(m)}_x\approx\ddot a_x-\frac{m-1}{2m}-\frac{m^2-1}{12\,m^2}\,\big(\delta+\mu_x\big).
+$$
+
+::: {.callout-important title="Resultado. Aproximaciones de Woolhouse" icon=false}
+De segundo orden,
+$$
+\boxed{\ddot a^{(m)}_x\approx\ddot a_x-\frac{m-1}{2m}-\frac{m^2-1}{12\,m^2}\,\big(\delta+\mu_x\big),\qquad
+\bar a_x\approx\ddot a_x-\frac12-\frac{\delta+\mu_x}{12}}
+$$
+De primer orden, sin el último término. Para la temporal a $n$ años, restando la diferida,
+$$
+\ddot a^{(m)}_{x:\angl{n}}\approx\ddot a_{x:\angl{n}}-\frac{m-1}{2m}\big(1-{}_nE_x\big)-\frac{m^2-1}{12\,m^2}\Big[\delta+\mu_x-{}_nE_x\big(\delta+\mu_{x+n}\big)\Big].
+$$
+:::
+
+La de primer orden es el $11/24$ de la sección anterior: con $m=12$, $(m-1)/(2m)=11/24$. La de la renta continua sale de hacer $m\to\infty$, o directamente del paso 2, y explica la columna de la tabla anterior: $\ddot a^{(m)}_x-\bar a_x\approx\frac{1}{2m}$.
+
+Para ser sinceros, la fórmula de segundo orden necesita $\mu_x$, la fuerza de mortalidad en la edad exacta $x$, y una tabla anual no la da. `annuity_x()` la aproxima con $\mu_y\approx-\ln p_y$, que es la fuerza constante del año que va de $y$ a $y+1$, es decir, una fuerza promedio de ese año más que la del comienzo. Una aproximación centrada en la edad $y$ sería el promedio de las fuerzas de los dos años vecinos, $-\tfrac12\big(\ln p_{y-1}+\ln p_y\big)$. Para el pensionado, $-\ln p_{62}=`r formatear_numero(-log(px_en(rv08_h, 62)), 6)`$ y la versión centrada da $`r formatear_numero(-(log(px_en(rv08_h, 61)) + log(px_en(rv08_h, 62))) / 2, 6)`$, pero como el término va multiplicado por $143/1728=0.0828$, la diferencia en la renta mensual es de `r formatear_numero(143 / 1728 * (-log(px_en(rv08_h, 62)) + (log(px_en(rv08_h, 61)) + log(px_en(rv08_h, 62))) / 2), 6)`. No cambia nada que importe.
+
+```{r}
+#| label: woolhouse-pensionado
+
+mu_aprox <- function(tabla, edad_mu) -log(px_en(tabla, edad_mu))  # -ln p
+
+woolhouse <- tibble::tibble(
+  metodo = c("none", "first", "second"),
+  mensual = purrr::map_dbl(metodo, \(w) annuity_x(  # una por método
+    rv08_h, x = edad_h, i = tasa_real, k = 12, timing = "due",
+    woolhouse = w
+  )),
+  continua = c(
+    renta_continua_h,
+    renta_h - 1 / 2,
+    renta_h - 1 / 2 - (delta_r + mu_aprox(rv08_h, edad_h)) / 12
+  )
+)
+
+woolhouse_segundo_a_mano <- renta_h - 11 / 24 -
+  143 / 1728 * (delta_r + mu_aprox(rv08_h, edad_h))
+
+dotal_cliente <- t_Ex(asegurados_h, x = edad, t = plazo, i = tasa)
+woolhouse_temporal_a_mano <- renta_cliente - 11 / 24 * (1 - dotal_cliente) -
+  143 / 1728 * (log(1 + tasa) + mu_aprox(asegurados_h, edad) -
+                  dotal_cliente * (log(1 + tasa) +
+                                     mu_aprox(asegurados_h, edad + plazo)))
+```
+
+```{r}
+#| label: auditoria-woolhouse
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c("Pensionado: Woolhouse de segundo orden, mensual",
+               "Cliente 40:20 al 5 %: Woolhouse de segundo orden",
+               "Pensionado: renta continua, integral y UDD"),
+  analitico = c(
+    woolhouse_segundo_a_mano,
+    woolhouse_temporal_a_mano,
+    renta_continua_h
+  ),
+  paquete = c(
+    dplyr::filter(woolhouse, metodo == "second")$mensual,
+    annuity_x(asegurados_h, x = edad, i = tasa, n = plazo, k = 12,
+              timing = "due", woolhouse = "second"),
+    tasa_real * d_r / delta_r^2 * renta_h - (tasa_real - delta_r) / delta_r^2
+  ),
+  digits = 6,
+  titulo = "Woolhouse a mano frente a annuity_x() y renta continua"
+)
+```
+
+```{r}
+#| label: tabla-woolhouse
+#| echo: false
+#| results: asis
+
+woolhouse |>
+  dplyr::transmute(
+    Método = c("Exacto bajo UDD", "Woolhouse de primer orden",
+               "Woolhouse de segundo orden"),
+    `Renta mensual` = mensual,
+    `Error mensual` = mensual - dplyr::first(mensual),
+    `Renta continua` = continua,
+    `Error continua` = continua - dplyr::first(continua)
+  ) |>
+  tabla_resultado(
+    titulo = "Woolhouse frente al cálculo exacto, pensionado de 62 años",
+    digits = 6,
+    align = c("l", "r", "r", "r", "r")
+  )
+```
+
+La aproximación de primer orden se pasa en unas cinco milésimas; la de segundo orden, en menos de una milésima por peso de renta anual, unos nueve mil pesos de capital por cada millón de mesada mensual. Para una tabla anual, Woolhouse de segundo orden y UDD dan, en la práctica, lo mismo, y no coinciden exactamente por una razón de fondo: Euler y Maclaurin suponen una función suave, y bajo UDD la sobrevida tiene un quiebre en cada edad entera. El balance favorece a UDD cuando hay tabla, porque es exacto con su supuesto y no necesita $\mu_x$; Woolhouse gana cuando lo que hay es una ley de mortalidad, o cuando hay que hacer la cuenta con lápiz y papel.
+
+[^gkp]: R. L. Graham, D. E. Knuth y O. Patashnik, *Concrete Mathematics: A Foundation for Computer Science*, 2.ª ed., Addison-Wesley, 1994, sección 9.5.
+
+
+## Riesgo de longevidad
+
+La segunda pregunta del comité es qué tanto puede apartarse el costo real de una renta de su valor actuarial. En los seguros por muerte del capítulo 11, la compañía pierde cuando los asegurados mueren pronto; en las rentas, pierde cuando los pensionados viven mucho. Ese es el **riesgo de longevidad**, y para medirlo hace falta la distribución completa del valor presente, que solo da el pago agregado.
+
+### Distribución y percentiles del valor presente
+
+El valor presente $\ddot Y_{62}=\ddot a_{\angl{K_{62}+1}}$ es una función creciente de $K_{62}$: cuanto más vive el pensionado, más cuesta su renta. Esa monotonía hace fáciles los percentiles.
+
+::: {.callout-important title="Resultado. Percentiles de la renta vitalicia" icon=false}
+Sea $k_\alpha$ el percentil $\alpha$ de $K_x$, el menor entero $k$ con $\Pr(K_x\leq k)\geq\alpha$. Entonces el percentil $\alpha$ de $\ddot Y_x$ es
+$$
+\boxed{y_\alpha=\ddot a_{\angl{k_\alpha+1}}}
+$$
+:::
+
+Como $h(k)=\ddot a_{\angl{k+1}}$ es estrictamente creciente, el evento $\{\ddot Y_x\leq h(k)\}$ es el mismo que $\{K_x\leq k\}$, y los dos tienen la misma probabilidad. El menor valor posible de $\ddot Y_x$ con probabilidad acumulada de al menos $\alpha$ es, entonces, $h(k_\alpha)$. Es el resultado de los percentiles del seguro de vida total del capítulo 11, con el sentido invertido: allí el valor presente decrecía con $K_x$, y los percentiles altos correspondían a las muertes tempranas; aquí corresponden a las vidas largas.
+
+```{r}
+#| label: distribucion-renta
+
+distribucion_h <- rv08_h |>
+  dplyr::mutate(
+    dx = lx - dplyr::lead(lx, default = 0)         # lead(): lx siguiente, o 0
+  ) |>
+  dplyr::filter(x >= edad_h, dx > 0) |>
+  dplyr::transmute(                                # solo las columnas nuevas
+    k = x - edad_h,                                # años completos
+    probabilidad = dx / lx_en(rv08_h, edad_h),     # Pr(K = k)
+    y = (1 - v_r^(k + 1)) / d_r,                   # renta cierta k + 1
+    acumulada = cumsum(probabilidad)               # cumsum(): suma acumulada
+  )
+
+percentil_renta <- function(alfa) {
+  distribucion_h |>
+    dplyr::filter(acumulada >= alfa) |>
+    dplyr::slice(1)                                # primera fila: el menor k
+}
+
+percentiles_h <- tibble::tibble(
+  alfa = c(0.05, 0.25, 0.5, 0.75, 0.95, 0.99)
+) |>
+  dplyr::mutate(
+    fila = purrr::map(alfa, percentil_renta)       # map(): una fila por alfa
+  ) |>
+  tidyr::unnest(fila)                              # abre la fila en columnas
+
+mas_que_media <- distribucion_h |>
+  dplyr::filter(y > renta_h) |>
+  dplyr::summarise(p = sum(probabilidad)) |>
+  dplyr::pull(p)                                   # Pr(Y > a62)
+```
+
+```{r}
+#| label: tabla-percentiles
+#| echo: false
+#| results: asis
+
+percentiles_h |>
+  dplyr::transmute(
+    Percentil = paste0(formatear_numero(100 * alfa, 0), " %"),
+    `Años completos` = as.character(k),
+    `Edad al morir` = paste(edad_h + k, "a", edad_h + k + 1),
+    `Valor presente` = y,
+    `Frente a la media` = y / renta_h - 1
+  ) |>
+  tabla_resultado(
+    titulo = "Percentiles de la renta vitalicia anticipada del pensionado",
+    digits = 4,
+    align = c("c", "c", "c", "r", "r")
+  )
+```
+
+La mediana del valor presente, `r formatear_numero(dplyr::filter(percentiles_h, alfa == 0.5)$y, 4)`, es mayor que la media, `r formatear_numero(renta_h, 4)`, y la probabilidad de que la renta del pensionado cueste más que su valor actuarial es de `r formatear_numero(mas_que_media, 4)`. Es decir, seis de cada diez rentas cuestan más que la reserva que se constituyó para ellas. ¿Cómo puede cerrar la cuenta? Bien, las cuatro restantes cuestan mucho menos: un pensionado que muere a los 66 años recibió cinco pagos, y su renta costó menos de un tercio de la media. La distribución es asimétrica hacia la izquierda, con una cola de muertes tempranas que arrastra el promedio hacia abajo, y la gráfica lo muestra. En su código hay tres piezas de `ggplot2` que conviene explicar. `geom_col()` dibuja una barra por cada fila de la tabla, con la altura que trae la columna `probabilidad`; no hay que confundirla con `geom_bar()`, que no recibe alturas, sino que cuenta cuántas filas hay de cada valor de `x`. `geom_vline()` traza una recta vertical en el valor que se le dé, aquí el valor actuarial. Y `annotate()` agrega un elemento que no viene de los datos, en este caso un texto; con `y = Inf`, el texto queda pegado al borde superior de la gráfica, sea cual sea la escala del eje; `vjust = 1.5` lo baja un poco, y `hjust = 1` hace que el texto termine en la posición dada, de modo que queda a la izquierda de la recta:
+
+```{r}
+#| label: grafico-distribucion-renta
+#| fig-cap: >-
+#|   Distribución del valor presente de la renta vitalicia anticipada del
+#|   pensionado de 62 años, al 4 % real con la RV08.
+
+distribucion_h |>
+  ggplot2::ggplot(ggplot2::aes(x = y, y = probabilidad)) +
+  ggplot2::geom_col(                             # una barra por fila
+    fill = purrr::pluck(colores_libro, "azul"),  # pluck(): el azul
+    width = 0.3                                  # ancho, en unidades de x
+  ) +
+  ggplot2::geom_vline(                           # recta vertical
+    xintercept = renta_h,                        # en el valor actuarial
+    colour = purrr::pluck(colores_libro, "rojo"),
+    linetype = "dashed"                          # trazo discontinuo
+  ) +
+  ggplot2::annotate(                             # texto que no es un dato
+    "text", x = renta_h - 0.3, y = Inf,          # Inf: el borde superior
+    vjust = 1.5, hjust = 1,                      # abajo y a la izquierda
+    label = "valor actuarial",
+    colour = purrr::pluck(colores_libro, "rojo")
+  ) +
+  ggplot2::labs(
+    x = "Valor presente de la renta",
+    y = "Probabilidad",
+    title = "La mayoría de las rentas cuesta más que el promedio"
+  ) +
+  ggplot2::theme_minimal()                       # sin fondo gris
+```
+
+Las barras se amontonan a la derecha porque, desde los 80 años, cada año adicional de vida agrega a la renta un pago cada vez más descontado: el valor presente se acerca a su máximo, $\ddot a_{\angl{49}}=`r formatear_numero((1 - v_r^49) / d_r, 4)`$, el de quien llega a los 110 años, pero no lo pasa.
+
+### VaR y TVaR
+
+Un percentil dice hasta dónde llega el costo de la renta en la mayoría de los casos, pero el riesgo está en los casos que quedan por fuera. Para medirlos usamos las dos cantidades del capítulo 11. Imaginemos cien pensionados de 62 años con la mortalidad de la RV08 y ordenemos sus rentas, ya terminadas, de la más barata a la más cara. El $\operatorname{VaR}_{0.95}$ es, a grandes rasgos, la renta del pensionado que queda en el puesto 95: solo cinco de cada cien cuestan más. Pero el VaR no dice cuánto más. El $\operatorname{TVaR}_{0.95}$ responde justamente eso: es el costo promedio de esas cinco rentas más caras, las de los pensionados que más viven. Para la aseguradora, el VaR marca dónde empiezan los malos escenarios, y el TVaR dice cuánto cuestan, en promedio, cuando ocurren.
+
+Con las definiciones del capítulo 11, el $\operatorname{VaR}_\alpha$ de $\ddot Y_x$ es su percentil $\alpha$. Para el TVaR hay un detalle propio de las distribuciones discretas. Todos los pensionados que mueren en el mismo año de edad tienen exactamente el mismo valor presente, así que el valor $y_\alpha$ puede acumular más probabilidad de la que hace falta para completar el $1-\alpha$ de la cola. Por eso el resultado que demostramos allí promedia todo lo que queda estrictamente por encima de $y_\alpha$ y le agrega, del propio $y_\alpha$, solo la probabilidad que falta, $F(y_\alpha)-\alpha$:
+
+$$
+\operatorname{TVaR}_\alpha=\frac{\operatorname{E}\big[\ddot Y\,\mathbf{1}\{\ddot Y>y_\alpha\}\big]+y_\alpha\big(F(y_\alpha)-\alpha\big)}{1-\alpha}.
+$$
+
+```{r}
+#| label: var-tvar-renta
+
+tvar_renta <- function(alfa) {
+  fila <- percentil_renta(alfa)                    # VaR y F(VaR)
+  cola <- distribucion_h |>
+    dplyr::filter(y > fila$y) |>
+    dplyr::summarise(s = sum(y * probabilidad)) |>
+    dplyr::pull(s)
+  (cola + fila$y * (fila$acumulada - alfa)) / (1 - alfa)
+}
+
+var_95 <- percentil_renta(0.95)$y
+tvar_95 <- tvar_renta(0.95)
+```
+
+Al 95 %, $\operatorname{VaR}_{0.95}=`r formatear_numero(var_95, 4)`$ y $\operatorname{TVaR}_{0.95}=`r formatear_numero(tvar_95, 4)`$: en el peor 5 % de los casos, que son los pensionados que llegan a los 98 años o más, la renta cuesta en promedio un `r formatear_numero(100 * (tvar_95 / renta_h - 1), 1)` % más que su valor actuarial. Observe la diferencia con el seguro temporal del capítulo 11, cuyo VaR al 90 % era cero y cuyo TVaR al mismo nivel era diez veces su media. La cola de una renta es corta, porque nadie vive más de 110 años; la del seguro temporal es larguísima en proporción a la media, porque lo más probable es no pagar nada.
+
+### Muchos pensionados: lo que se diversifica y lo que no
+
+Para una aseguradora, un pensionado que vive mucho no es un problema si tiene muchos y sus vidas son independientes. Si la compañía tiene $N$ pensionados de 62 años con la mortalidad de la RV08, el valor presente total de sus rentas, $S_N=\ddot Y_1+\cdots+\ddot Y_N$, tiene media $N\,\ddot a_{62}$ y desviación estándar $\sigma\sqrt N$, con $\sigma=\sigma_{\ddot Y}$, porque las varianzas de variables independientes se suman. Por pensionado, la desviación es $\sigma/\sqrt N$, como en la simulación del capítulo 11. Por el teorema del límite central, la reserva por pensionado que alcanza con una probabilidad del 99 % es, aproximadamente,
+
+$$
+\ddot a_{62}+z_{0.99}\,\frac{\sigma}{\sqrt N},\qquad z_{0.99}=2.3263.
+$$
+
+```{r}
+#| label: diversificacion
+
+sigma_renta <- fila_renta("Vitalicia")$hombre_desviacion
+
+diversificacion <- tibble::tibble(N = c(1, 100, 1000, 10000)) |>
+  dplyr::mutate(
+    desviacion = sigma_renta / sqrt(N),            # por pensionado
+    margen = qnorm(0.99) * desviacion / renta_h    # recargo relativo
+  )
+
+cargar_multiplicativa <- function(tabla, rho) {    # mu' = rho mu
+  lifetable(x = tabla$x, qx = 1 - tabla$px^rho, radix = 100000)
+}
+
+mejora_h <- annuity_x(cargar_multiplicativa(rv08_h, 0.9), x = edad_h,
+                      i = tasa_real, timing = "due") / renta_h - 1
+mejora_m <- annuity_x(cargar_multiplicativa(rv08_m, 0.9), x = edad_m,
+                      i = tasa_real, timing = "due") / renta_m - 1
+```
+
+```{r}
+#| label: tabla-diversificacion
+#| echo: false
+#| results: asis
+
+diversificacion |>
+  dplyr::transmute(
+    `Pensionados` = formatear_numero(N, 0),
+    `Desviación por pensionado` = desviacion,
+    `Recargo para el 99 %` = paste0(formatear_numero(100 * margen, 2), " %")
+  ) |>
+  tabla_resultado(
+    titulo = "Riesgo de longevidad por pensionado según la cartera",
+    digits = 4,
+    align = c("r", "r", "r")
+  )
+```
+
+Con un solo pensionado, la aproximación normal no sirve, porque la distribución es asimétrica y acotada; el percentil 99 exacto es `r formatear_numero(percentil_renta(0.99)$y, 4)`, un `r formatear_numero(100 * (percentil_renta(0.99)$y / renta_h - 1), 1)` % por encima de la media. Con cien o más, la aproximación es razonable, y el recargo cae como $1/\sqrt N$: con mil pensionados, basta un `r formatear_numero(100 * dplyr::filter(diversificacion, N == 1000)$margen, 2)` % sobre el valor actuarial.
+
+Ahora bien, todo esto supone que la RV08 describe bien la mortalidad de los pensionados. Si no es así, el error afecta a todos a la vez y no se diversifica. Supongamos que la mortalidad real de los pensionados es un 10 % menor que la de la tabla a todas las edades. Con la carga multiplicativa del capítulo 9, ahora con $\rho=0.9$, ${}_tp'_x=\big({}_tp_x\big)^{0.9}$, y la renta del pensionado sube un `r formatear_numero(100 * mejora_h, 2)` %; la de la pensionada, un `r formatear_numero(100 * mejora_m, 2)` %. Ese aumento es el mismo con cien pensionados que con cien mil. Con mil pensionados, el error de tabla ya pesa más que todo el riesgo de azar al 99 %. Es la distinción entre el riesgo de longevidad **no sistemático**, el de que cada pensionado viva más o menos que el promedio, que se diversifica con el tamaño de la cartera, y el **sistemático**, el de que el promedio mismo esté mal, que no se diversifica y que solo se maneja con tablas actualizadas, márgenes de prudencia o reaseguro. La RV08 se construyó con la experiencia de 2005 a 2008, y la mortalidad de los pensionados no se ha quedado quieta desde entonces.
+
+### Comprobación por simulación
+
+Como en los capítulos 9 y 11, simulemos la renta para confirmar los momentos con un método que no usa ninguna de las fórmulas.
+
+::: {.callout-note title="Función tidyactuarial: `simulate_annuity_x()`" icon=false}
+`simulate_annuity_x()` simula vidas futuras con una tabla y devuelve el valor presente de la renta de cada una.
+
+```r
+simulate_annuity_x(
+  lt,
+  x = NULL,
+  i = NULL,
+  i_type = NULL,
+  m = NULL,
+  n = Inf,
+  k = 1L,
+  timing = c("due", "immediate"),
+  payment = 1,
+  frac = c("udd", "cml", "balducci"),
+  method = c("inverse"),
+  n_sim = 10000L,
+  seed = NULL,
+  output = c("simulations", "summary"),
+  ...
+)
+```
+
+La función `simulate_annuity_x()` funciona mediante los siguientes argumentos:
+
+1. `lt` (obligatorio): la tabla de vida. Para la renta vitalicia, debe terminar con una edad sin sobrevivientes.
+2. `x` e `i` (obligatorios): la edad entera y la tasa anual.
+3. `i_type` y `m` (opcionales): la convención de la tasa, como en `annuity_x()`.
+4. `n` (opcional): el plazo entero; `Inf`, por defecto, para la vitalicia.
+5. `k` (opcional): el número de pagos por año.
+6. `timing` (opcional): `"due"`, la anticipada, que aquí es el valor por defecto, o `"immediate"`.
+7. `payment` (opcional): el monto de *cada* pago. Para una renta de $1$ por año con `k` pagos hay que usar `payment = 1 / k`.
+8. `frac` (opcional): el supuesto con que se simula la fracción del año en que ocurre la muerte, en minúsculas: `"udd"`, `"cml"` o `"balducci"`.
+9. `method` (opcional): el método de simulación; por ahora solo la inversión de la distribución.
+10. `n_sim` y `seed` (opcionales): el número de vidas y la semilla.
+11. `output` (opcional): `"simulations"`, una fila por vida, o `"summary"`, un resumen.
+
+**Salida.** Con `output = "simulations"`, un tibble con una fila por vida y columnas como `Kx`, `Tx`, `n_payments` y `present_value`. Con `"summary"`, la media, la varianza, el error estándar de la media, percentiles, el VaR y el TVaR simulados.
+:::
+
+::: {.callout-warning title="Dos funciones, tres convenciones distintas" icon=false}
+`annuity_x()` y `simulate_annuity_x()` valoran la misma renta, pero no comparten los valores por defecto. La primera es vencida por defecto y la segunda anticipada; la primera escribe el supuesto fraccionario con mayúsculas (`"UDD"`) y la segunda con minúsculas (`"udd"`); y la primera normaliza la renta a $1$ por año, mientras que la segunda paga `payment` en cada fecha. Conviene escribir siempre `timing`, `frac` y `payment`, aunque coincidan con los valores por defecto.
+:::
+
+```{r}
+#| label: simulacion-renta
+
+simulacion_anual <- simulate_annuity_x(
+  rv08_h, x = edad_h, i = tasa_real,
+  timing = "due",                # explícito, aunque sea el defecto
+  n_sim = 10000, seed = 2027
+)
+simulacion_mensual <- simulate_annuity_x(
+  rv08_h, x = edad_h, i = tasa_real,
+  k = 12, payment = 1 / 12,      # renta de 1 al año en doce pagos
+  frac = "udd", timing = "due",
+  n_sim = 10000, seed = 2027
+)
+
+resumir_simulacion <- function(simulacion) {
+  simulacion |>
+    dplyr::summarise(
+      media = mean(present_value),
+      desviacion = sd(present_value),
+      error = desviacion / sqrt(dplyr::n()),       # n() = vidas simuladas
+      p95 = quantile(present_value, 0.95, type = 1)  # sin interpolar
+    )
+}
+
+i2_r <- (1 + tasa_real)^2 - 1                      # tasa del segundo momento
+i_12 <- 12 * ((1 + tasa_real)^(1 / 12) - 1)
+i2_12 <- 12 * ((1 + i2_r)^(1 / 12) - 1)
+d_12 <- 12 * (1 - (1 + tasa_real)^(-1 / 12))
+seguro_mensual <- tasa_real / i_12 * seguro_h      # A^(12) bajo UDD
+segundo_mensual <- i2_r / i2_12 * segundo_h        # 2A^(12) bajo UDD
+
+comparacion_simulacion <- tibble::tibble(
+  renta = c("Anual", "Mensual"),
+  exacta_media = c(renta_h, mensual_h),
+  exacta_desviacion = c(
+    sigma_renta,
+    sqrt(segundo_mensual - seguro_mensual^2) / d_12
+  ),
+  simulada = list(resumir_simulacion(simulacion_anual),  # una tabla por
+                  resumir_simulacion(simulacion_mensual))  # fila
+) |>
+  tidyr::unnest(simulada) |>                       # columnas de la simulación
+  dplyr::mutate(errores = (media - exacta_media) / error)
+```
+
+La desviación exacta de la renta mensual sale de la identidad fraccionada, $\sigma=\sqrt{{}^{2}A^{(12)}-(A^{(12)})^2}/d^{(12)}$, con los seguros mensuales bajo UDD del capítulo 11: $A^{(12)}=\frac{i}{i^{(12)}}A$, y el segundo momento con la tasa $i_2$.
+
+```{r}
+#| label: tabla-simulacion
+#| echo: false
+#| results: asis
+
+comparacion_simulacion |>
+  dplyr::transmute(
+    Renta = renta,
+    `Media exacta` = exacta_media,
+    `Media simulada` = media,
+    `Desviación exacta` = exacta_desviacion,
+    `Desviación simulada` = desviacion,
+    `Errores estándar` = errores
+  ) |>
+  tabla_resultado(
+    titulo = "Renta del pensionado: valores exactos y 10 000 vidas simuladas",
+    digits = 4,
+    align = c("l", "r", "r", "r", "r", "r")
+  )
+```
+
+Las medias simuladas quedan a menos de un error estándar de las exactas, que es lo que se espera por azar, y las desviaciones coinciden en las dos primeras cifras. Fíjese en que la desviación de la renta mensual es prácticamente la misma de la anual: pagar cada mes cambia el valor esperado en casi medio pago, pero no cambia el riesgo, que está en cuántos años se vive y no en cómo se reparten los pagos dentro del año. El percentil 95 simulado de la renta anual, `r formatear_numero(dplyr::filter(comparacion_simulacion, renta == "Anual")$p95, 4)`, coincide con el exacto, porque los dos son valores posibles de una distribución discreta y la simulación cayó en el mismo.
+
+
+## Efecto de la tasa, de la tabla y de la indexación
+
+El valor de una renta depende de tres supuestos que la regulación fija o que la compañía elige: la tasa, la tabla y la manera como crecen las mesadas. Veamos cada uno.
+
+### Tasa
+
+Una tasa mayor descuenta más cada pago, y la renta baja. ¿Cuánto? Con tasa cero, la renta vale $1+e_{62}$, el número esperado de pagos:
+
+```{r}
+#| label: efecto-tasa
+
+duracion_renta <- function(tabla, x0, i) {         # Macaulay de los flujos
+  tibble::tibble(k = 0:(max(tabla$x) - x0)) |>     # años desde la emisión
+    dplyr::mutate(
+      dotal = t_Ex(tabla, x = x0, t = k, i = i)    # kEx: flujo esperado
+    ) |>
+    dplyr::summarise(D = sum(k * dotal) / sum(dotal)) |>
+    dplyr::pull(D)
+}
+
+personas <- tibble::tibble(
+  sexo = c("Pensionado de 62", "Pensionada de 57"),
+  tabla = list(rv08_h, rv08_m),                    # una tabla por persona
+  x0 = c(edad_h, edad_m)
+)
+
+efecto_tasa <- personas |>
+  tidyr::expand_grid(                              # cada persona, cada tasa
+    i = seq(0, 0.08, by = 0.005)
+  ) |>
+  dplyr::mutate(
+    renta = purrr::pmap_dbl(                       # tabla, x0, i de cada fila
+      list(tabla, x0, i),
+      \(tabla, x0, i) annuity_x(tabla, x = x0, i = i, timing = "due")
+    ),
+    duracion = purrr::pmap_dbl(
+      list(tabla, x0, i), duracion_renta
+    )
+  )
+
+tasa_h <- function(i_buscada) {
+  efecto_tasa |>
+    dplyr::filter(sexo == "Pensionado de 62", abs(i - i_buscada) < 1e-9)
+}
+```
+
+`annuity_x()` admite también la tasa cero, y con ella da el número esperado de pagos, $1+e_{62}$. `duracion_renta()` toma los flujos esperados de la renta, que son los dotales puros ${}_kE_x$ de `t_Ex()`, y calcula su duración de Macaulay, el promedio de los tiempos $k$ ponderado por esos flujos. `personas` guarda cada pensionado con su tabla en una columna-lista; `tidyr::expand_grid()` repite cada persona con todas las tasas, y `purrr::pmap_dbl()` aplica las funciones a cada fila con su tabla, su edad y su tasa.
+
+```{r}
+#| label: grafico-efecto-tasa
+#| fig-cap: >-
+#|   Renta vitalicia anticipada unitaria de los dos pensionados según la tasa
+#|   técnica real, con la RV08.
+
+efecto_tasa |>
+  ggplot2::ggplot(ggplot2::aes(x = 100 * i, y = renta, colour = sexo)) +
+  ggplot2::geom_line(linewidth = 0.9) +
+  ggplot2::geom_vline(xintercept = 4, linetype = "dotted") +
+  escala_color_libro(
+    values = purrr::keep_at(                 # keep_at(): solo esos colores
+      colores_libro, c("azul", "oro")
+    ),
+    breaks = c("Pensionado de 62", "Pensionada de 57")
+  ) +
+  ggplot2::labs(
+    x = "Tasa técnica real (%)",
+    y = "Renta anticipada unitaria",
+    colour = NULL,
+    title = "Un punto menos de tasa encarece la renta un 10 %"
+  ) +
+  ggplot2::theme_minimal() +
+  ggplot2::theme(legend.position = "bottom")
+```
+
+Para el pensionado, la renta pasa de `r formatear_numero(tasa_h(0)$renta, 2)` con tasa cero a `r formatear_numero(renta_h, 2)` al 4 % y a `r formatear_numero(tasa_h(0.08)$renta, 2)` al 8 %. La sensibilidad se mide con la herramienta del capítulo 7. Para una cartera grande de pensionados iguales, los flujos esperados son ${}_kp_x$ en cada tiempo $k$, como los cupones de un bono, y la renta es su valor presente. Su duración de Macaulay es
+
+$$
+D=\frac{\sum_{k\geq0}k\,v^k\,{}_kp_x}{\ddot a_x}=\frac{(I\ddot a)_x-\ddot a_x}{\ddot a_x},
+$$
+
+porque $\sum k\,v^k\,{}_kp_x=\sum(k+1)\,v^k\,{}_kp_x-\sum v^k\,{}_kp_x$. Con las columnas de conmutación de la sección anterior, la del pensionado al 4 % es $(151.8241-14.1272)/14.1272=`r formatear_numero(duracion_renta(rv08_h, edad_h, tasa_real), 4)`$ años, y la de la pensionada, `r formatear_numero(duracion_renta(rv08_m, edad_m, tasa_real), 4)`. Con la duración modificada, $D/(1+i)$, un punto más de tasa debería bajar la renta del pensionado en un `r formatear_numero(100 * 0.01 * duracion_renta(rv08_h, edad_h, tasa_real) / (1 + tasa_real), 2)` %; el cambio exacto es del `r formatear_numero(100 * (1 - tasa_h(0.05)$renta / renta_h), 2)` %, un poco menos, porque la curva es convexa, como la del precio de un bono. Y un punto menos la sube en un `r formatear_numero(100 * (tasa_h(0.03)$renta / renta_h - 1), 2)` %.
+
+Para la compañía, esto significa que la reserva de una cartera de rentas se comporta como un bono largo, de unos diez años de duración, en pesos de poder de compra constante: si las tasas reales del mercado caen por debajo del 4 % técnico, la compañía tiene que conseguir ese 4 % con inversiones que ya no lo pagan. Por eso el gremio asegurador ha señalado ese riesgo como una de las restricciones a la oferta de rentas vitalicias en Colombia.[^mora-tasa]
+
+### Tabla y sexo
+
+La tasa no es el único supuesto que mueve el valor. En el capítulo 11 vimos que una tabla de menor mortalidad abarata los seguros por muerte; para las rentas pasa lo contrario, y la demostración es todavía más corta.
+
+::: {.callout-important title="Resultado. Menos mortalidad, rentas más caras" icon=false}
+Si $q'_y\leq q_y$ para toda edad $y\geq x$, entonces ${}_kp'_x\geq{}_kp_x$ para todo $k$, y todas las rentas de este capítulo valen más con la tabla de menor mortalidad.
+:::
+
+La primera parte es el ejercicio 12 del capítulo 11: ${}_kp'_x=\prod_{j<k}(1-q'_{x+j})\geq\prod_{j<k}(1-q_{x+j})={}_kp_x$. La segunda sale del pago corriente: cada renta es una suma de términos $b_j\,v^{t_j}\,{}_{t_j}p_x$ con $b_j\geq0$, y cada término es mayor con la tabla de menor mortalidad. Es la razón por la que una compañía que vende seguros y rentas a la vez tiene una cobertura natural parcial: si la mortalidad baja, pierde en las rentas y gana en los seguros.
+
+Con eso en mente, Paola compara las tres tablas colombianas del paquete que cubren las edades de las pensiones. La pregunta es la del comité: ¿cuánto vale una renta mensual según la tabla, el sexo y la edad?
+
+```{r}
+#| label: efecto-tabla
+
+beps_h <- tabla_colombia("BEPS_2014", "male", cierre = TRUE)
+beps_m <- tabla_colombia("BEPS_2014", "female", cierre = TRUE)
+
+bases <- tibble::tibble(
+  tabla = rep(c("RV08 de rentistas", "BEPS 2014", "Asegurados 1998-2003"),
+              each = 2),
+  sexo = rep(c("Hombres", "Mujeres"), times = 3),
+  lt = list(rv08_h, rv08_m, beps_h, beps_m, asegurados_h, asegurados_m)
+)
+
+comparacion_tablas <- bases |>
+  tidyr::expand_grid(                              # cada tabla, cada edad
+    edad_emision = c(50, 60, 70)
+  ) |>
+  dplyr::mutate(
+    renta = purrr::map2_dbl(                       # tabla y edad de cada fila
+      lt, edad_emision,
+      \(lt, e) annuity_x(lt, x = e, i = tasa_real, k = 12, timing = "due")
+    )
+  )
+```
+
+```{r}
+#| label: tabla-efecto-tabla
+#| echo: false
+#| results: asis
+
+comparacion_tablas |>
+  dplyr::select(tabla, sexo, edad_emision, renta) |>
+  tidyr::pivot_wider(names_from = edad_emision, values_from = renta,
+                     names_prefix = "A los ") |>
+  dplyr::rename(Tabla = tabla, Sexo = sexo) |>
+  tabla_resultado(
+    titulo = "Renta mensual anticipada unitaria al 4 % real según la tabla",
+    digits = 4,
+    align = c("l", "l", "r", "r", "r")
+  )
+
+renta_tabla <- function(t, s, e) {
+  comparacion_tablas |>
+    dplyr::filter(tabla == t, sexo == s, edad_emision == e) |>
+    dplyr::pull(renta)
+}
+```
+
+La RV08 da las rentas más caras en todas las combinaciones, y la tabla de asegurados, las más baratas a los 60 y a los 70 años. Si Paola tarifara la renta de un hombre de 60 años con la tabla de asegurados, la cobraría un `r formatear_numero(100 * (1 - renta_tabla("Asegurados 1998-2003", "Hombres", 60) / renta_tabla("RV08 de rentistas", "Hombres", 60)), 1)` % más barata de lo que indica la tabla de rentistas: es el espejo del error del capítulo 11, donde la tabla de rentistas abarataba en un tercio el seguro temporal. Cada tabla describe a la población con la que se construyó. Quien compra una renta vitalicia tiende a vivir más que quien compra un seguro por muerte, y las dos tablas reflejan esa diferencia. La tabla BEPS queda en medio; la Superintendencia la adoptó mientras no haya estadísticas suficientes de la mortalidad de esa población, de modo que es una tabla de referencia más que una experiencia observada.
+
+La diferencia entre sexos también depende de la tabla. Con la RV08, la renta de una mujer de 60 años vale un `r formatear_numero(100 * (renta_tabla("RV08 de rentistas", "Mujeres", 60) / renta_tabla("RV08 de rentistas", "Hombres", 60) - 1), 1)` % más que la de un hombre de la misma edad; con la tabla de asegurados, apenas un `r formatear_numero(100 * (renta_tabla("Asegurados 1998-2003", "Mujeres", 60) / renta_tabla("Asegurados 1998-2003", "Hombres", 60) - 1), 1)` %. Y con la edad, todas las rentas bajan, porque quedan menos años de pagos: de los 50 a los 70 años, la renta mensual del hombre con la RV08 pierde un `r formatear_numero(100 * (1 - renta_tabla("RV08 de rentistas", "Hombres", 70) / renta_tabla("RV08 de rentistas", "Hombres", 50)), 1)` % de su valor.
+
+### Mesadas que crecen más que la inflación
+
+Ya vimos que una mesada que sube con el IPC se valora a la tasa real. Pero las mesadas de un salario mínimo suben con el salario mínimo, que en Colombia ha crecido muchos años por encima de la inflación. Si la mesada crece cada año a una tasa real $g$, la del año $k$ es $(1+g)^k$ veces la de hoy, y con los mismos pasos de la tasa real,
+
+$$
+\sum_{k\geq0}(1+g)^k\,v^k\,{}_kp_x=\sum_{k\geq0}\left(\frac{1+i}{1+g}\right)^{-k}{}_kp_x=\ddot a_x\Big|_{\,i^*},
+\qquad 1+i^*=\frac{1+i}{1+g}.
+$$
+
+Una renta creciente geométricamente es una renta de nivel a una tasa menor. Con un crecimiento real del 1 % por año y la tasa técnica del 4 %, $i^*=1.04/1.01-1=`r formatear_numero(100 * (1.04 / 1.01 - 1), 4)`\,\%$, y la renta del pensionado sube de $`r formatear_numero(renta_h, 4)`$ a
+
+```{r}
+#| label: renta-creciente
+
+crecimiento <- 0.01                                 # crecimiento real
+tasa_creciente <- (1 + tasa_real) / (1 + crecimiento) - 1
+
+creciente_directa_h <- rv08_h |>
+  dplyr::filter(x >= edad_h) |>
+  dplyr::mutate(k = x - edad_h) |>
+  dplyr::summarise(
+    s = sum((1 + crecimiento)^k * v_r^k * lx) / lx_en(rv08_h, edad_h)
+  ) |>
+  dplyr::pull(s)
+
+creciente_paquete_h <- annuity_x(rv08_h, x = edad_h, i = tasa_creciente,
+                                 timing = "due")
+```
+
+$`r formatear_numero(creciente_paquete_h, 4)`$, un `r formatear_numero(100 * (creciente_paquete_h / renta_h - 1), 1)` % más. Ese es el tamaño del riesgo que cubre el mecanismo de deslizamiento del salario mínimo del recuadro: si la compañía tarifara la renta como si la mesada solo subiera con el IPC, y el salario mínimo subiera un punto real por año, la reserva quedaría corta en una décima parte.
+
+```{r}
+#| label: auditoria-creciente
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c("Renta creciente al 1 % real: suma directa y tasa i*"),
+  analitico = creciente_directa_h,
+  paquete = creciente_paquete_h,
+  digits = 6,
+  titulo = "Mesada que crece un 1 % real por año, pensionado de 62 años"
+)
+```
+
+### BEPS: una renta bimestral
+
+Los BEPS se pagan cada dos meses, de modo que su renta tiene $m=6$. Supongamos que una vinculada de 57 años llega a la edad de retiro con COP 20 millones ahorrados. Al elegir el ingreso vitalicio recibe el incentivo del Gobierno, un 20 % adicional, y su capital pasa a COP 24 millones.[^incentivo] Con la tabla BEPS, la tasa real del 4 % como ilustración y pagos al final de cada bimestre, la pieza que hace falta es $a^{(6)}_{57}$. Recordemos qué mide. Como todas las rentas del capítulo, es unitaria: es el valor hoy de una renta que paga $1$ peso al año, repartido en seis pagos de $1/6$ al final de cada bimestre, mientras la vinculada viva. Si cada pago bimestral es de $B$ millones, la renta paga $6B$ millones al año, es decir, $6B$ veces la renta unitaria, y vale $6B\,a^{(6)}_{57}$. Al igualar ese valor con el capital, $24=6B\,a^{(6)}_{57}$:
+
+```{r}
+#| label: renta-beps
+
+renta_beps_m <- annuity_x(beps_m, x = 57, i = tasa_real, k = 6)  # vencida
+pago_bimestral <- 24 / (6 * renta_beps_m)          # COP millones
+renta_rv08_bimestral <- annuity_x(rv08_m, x = 57, i = tasa_real, k = 6)
+```
+
+$$
+B=\frac{24}{6\,(`r formatear_numero(renta_beps_m, 4)`)}=`r formatear_numero(pago_bimestral, 4)`,
+$$
+
+unos `r formatear_numero(1000 * pago_bimestral, 0)` mil pesos cada dos meses, que se reajustan con el IPC. El número $`r formatear_numero(renta_beps_m, 4)`$ se entiende así: cada peso de renta anual, pagado en seis cuotas de $1/6$ mientras la vinculada viva, le cuesta hoy a la aseguradora `r formatear_numero(renta_beps_m, 4)` pesos de capital. Con COP 24 millones alcanza, entonces, para una renta de $24/`r formatear_numero(renta_beps_m, 4)`=`r formatear_numero(24 / renta_beps_m, 4)`$ millones al año, que en seis pagos son los `r formatear_numero(pago_bimestral, 4)` millones de cada bimestre. Con las mesadas mensuales el razonamiento es el mismo, con doce pagos en lugar de seis: una mesada de $M$ es una renta anual de $12M$, y vale $12M\,a^{(12)}_x$ si se paga al final de cada mes, o $12M\,\ddot a^{(12)}_x$ si se paga al comienzo, como vimos en la notación. Con la RV08, la misma renta valdría `r formatear_numero(renta_rv08_bimestral, 4)` por peso de renta anual y el pago bimestral sería un `r formatear_numero(100 * (1 - renta_beps_m / renta_rv08_bimestral), 1)` % menor. Claro está, el ejemplo no incluye gastos ni la tasa que efectivamente usan las aseguradoras para los BEPS; muestra cómo se convierte un capital en un pago bimestral vitalicio.
+
+[^mora-tasa]: Mora, «Retos de política de las rentas vitalicias», citado en la perspectiva histórica.
+
+[^incentivo]: Ministerio de Justicia y del Derecho, «¿Cómo vincularme al programa de Beneficios Económicos Periódicos (BEPS)?», 2025, <https://www.ambitojuridico.com/sites/default/files/2025-06/DOCUMENTO-Minjusticia-2025%28ComovincularmealprogramadeBeneficiosEconomicosPeri%C3%B3dicosBEPS%29.pdf>.
+
+
+## Caso integrador: capital, mesadas y primas
+
+Paola tiene ya todas las piezas. Le falta juntarlas con las condiciones reales de las dos pensiones. Cada pensionado recibe doce mesadas al año, al final de cada mes, y la mesada adicional, que se paga junto con la de noviembre. Para fijar las fechas, supongamos que las dos pensiones empiezan el 1 de enero: la primera mesada se paga al final de enero, en $t=1/12$, y la adicional del primer año, con la de noviembre, en $t=11/12$; la del año siguiente, en $t=1+11/12$, y así sucesivamente, siempre que el pensionado esté vivo. Supongamos también que ninguno de los dos tiene beneficiarios: las rentas que siguen pagando a un cónyuge después de la muerte del pensionado son rentas sobre dos vidas, tema de un capítulo posterior. La tasa es el 4 % real, la tabla, la RV08, y el supuesto fraccionario, UDD.
+
+Antes del código, la cuenta a mano de la parte nueva, la mesada adicional. Por cada peso de mesada, su valor es
+
+$$
+\sum_{k\geq0}v^{k+11/12}\;{}_{k+11/12}p_x
+=\sum_{k\geq0}v^{k+11/12}\;{}_kp_x\Big(1-\tfrac{11}{12}\,q_{x+k}\Big),
+$$
+
+porque bajo UDD ${}_{k+s}p_x={}_kp_x\,(1-s\,q_{x+k})$. Es una renta anual vencida a la que le faltan once doceavos de año de espera en cada pago, y vale un poco más que $a_x$. Las doce mesadas mensuales, por su parte, valen $12\,a^{(12)}_x$ por cada peso de mesada.
+
+```{r}
+#| label: caso-integrador
+
+factor_capital <- function(tabla, x0, i = tasa_real) {
+  v_i <- 1 / (1 + i)
+  meses <- 1:(12 * (111 - x0))                     # finales de mes
+  fechas_adicional <- (0:(110 - x0)) + 11 / 12     # con la de noviembre
+  c(
+    mensuales = sum(v_i^(meses / 12) * t_px(tabla, x = x0, t = meses / 12)),
+    adicional = sum(v_i^fechas_adicional *
+                      t_px(tabla, x = x0, t = fechas_adicional))
+  )
+}
+
+adicional_a_mano <- function(tabla, x0, i = tasa_real) {
+  tabla |>
+    dplyr::filter(x >= x0) |>
+    dplyr::mutate(k = x - x0) |>
+    dplyr::summarise(
+      s = sum((1 + i)^-(k + 11 / 12) * lx / lx_en(tabla, x0) *
+                (1 - 11 / 12 * qx))                # UDD dentro del año
+    ) |>
+    dplyr::pull(s)
+}
+
+factores <- tibble::tibble(
+  persona = c("Pensionado de 62", "Pensionada de 57"),
+  tabla = list(rv08_h, rv08_m),
+  x0 = c(edad_h, edad_m)
+) |>
+  dplyr::mutate(
+    f = purrr::map2(tabla, x0, factor_capital),    # una lista por persona
+    mensuales = purrr::map_dbl(f, "mensuales"),    # el elemento "mensuales"
+    adicional = purrr::map_dbl(f, "adicional"),    # el elemento "adicional"
+    total = mensuales + adicional,                 # capital por peso
+    mesada_400 = 400 / total                       # con COP 400 millones
+  )
+
+factor_de <- function(p) dplyr::filter(factores, persona == p)
+f_h <- factor_de("Pensionado de 62")
+f_m <- factor_de("Pensionada de 57")
+```
+
+`factor_capital()` suma, mes a mes, los dotales puros de las mesadas, con `t_px()` bajo UDD, y aparte los de la mesada adicional. `adicional_a_mano()` calcula la adicional con la fórmula de arriba, directamente con las columnas `lx` y `qx` de la tabla, sin `t_px()`. En `factores`, `purrr::map_dbl(f, "mensuales")` extrae de cada resultado el elemento con ese nombre.
+
+```{r}
+#| label: auditoria-integrador
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c("Pensionado: mesadas mensuales frente a 12 a(12)",
+               "Pensionado: mesada adicional con lx y qx",
+               "Pensionada: mesadas mensuales frente a 12 a(12)",
+               "Pensionada: mesada adicional con lx y qx"),
+  analitico = c(
+    f_h$mensuales, adicional_a_mano(rv08_h, edad_h),
+    f_m$mensuales, adicional_a_mano(rv08_m, edad_m)
+  ),
+  paquete = c(
+    12 * annuity_x(rv08_h, x = edad_h, i = tasa_real, k = 12),
+    f_h$adicional,
+    12 * annuity_x(rv08_m, x = edad_m, i = tasa_real, k = 12),
+    f_m$adicional
+  ),
+  digits = 6,
+  titulo = "Capital por peso de mesada, con trece mesadas al año"
+)
+```
+
+```{r}
+#| label: tabla-integrador
+#| echo: false
+#| results: asis
+
+factores |>
+  dplyr::transmute(
+    Pensionado = persona,
+    `Doce mesadas` = mensuales,
+    `Mesada adicional` = adicional,
+    `Capital por peso de mesada` = total,
+    `Mesada con COP 400 millones` = mesada_400
+  ) |>
+  tabla_resultado(
+    titulo = "Capital necesario por cada peso de mesada, 4 % real y RV08",
+    digits = 4,
+    align = c("l", "r", "r", "r", "r")
+  )
+```
+
+Cada peso de mesada mensual, con la adicional incluida, le exige a la aseguradora `r formatear_numero(f_h$total, 2)` pesos de capital en el pensionado y `r formatear_numero(f_m$total, 2)` en la pensionada. Si los dos llegan con COP 400 millones en su cuenta, la mesada de él es de COP `r formatear_numero(f_h$mesada_400, 4)` millones y la de ella de `r formatear_numero(f_m$mesada_400, 4)`: con el mismo ahorro, ella recibe un `r formatear_numero(100 * (1 - f_m$mesada_400 / f_h$mesada_400), 1)` % menos cada mes, porque empieza cinco años antes y se espera que viva más.
+
+Ahora el riesgo. El valor presente de la pensión de cada uno depende de cuántas mesadas alcance a recibir. Quien muere en el mes $r+1$ recibió $r$ mesadas mensuales y $\lfloor(r+1)/12\rfloor$ adicionales, y con la probabilidad de morir en cada mes, ${}_{r/12}p_x-{}_{(r+1)/12}p_x$, se tiene la distribución completa:
+
+```{r}
+#| label: riesgo-integrador
+
+distribucion_pension <- function(tabla, x0, i = tasa_real) {
+  v_i <- 1 / (1 + i)
+  tibble::tibble(r = 0:(12 * (111 - x0))) |>       # mesadas recibidas
+    dplyr::mutate(
+      sobrevive = t_px(tabla, x = x0, t = r / 12),
+      probabilidad = sobrevive -
+        dplyr::lead(sobrevive, default = 0),       # el mes siguiente, o 0
+      adicionales = (r + 1) %/% 12,                # %/%: noviembres completos
+      vp = cumsum(                                 # mesadas acumuladas
+        dplyr::if_else(r == 0, 0, v_i^(r / 12))
+      ) +
+        purrr::map_dbl(                            # las adicionales recibidas
+          adicionales,
+          \(a) sum(v_i^((seq_len(a) - 1) + 11 / 12))  # seq_len(a): 1, ..., a
+        )
+    )
+}
+
+riesgo_pension <- function(tabla, x0) {
+  distribucion_pension(tabla, x0) |>
+    dplyr::summarise(
+      media = sum(probabilidad * vp),
+      desviacion = sqrt(sum(probabilidad * vp^2) - media^2),
+      mas_que_media = sum(probabilidad * (vp > media)),
+      meses_agotar = min(dplyr::if_else(vp >= media, r, NA_integer_),
+                         na.rm = TRUE),            # meses que paga la media
+      margen_1000 = qnorm(0.99) * desviacion / sqrt(1000) / media
+    )
+}
+
+riesgo_h <- riesgo_pension(rv08_h, edad_h)
+riesgo_m <- riesgo_pension(rv08_m, edad_m)
+```
+
+En `distribucion_pension()`, `cumsum()` acumula el valor de las mesadas mensuales recibidas, y `purrr::map_dbl()` suma el de las adicionales. `riesgo_pension()` resume la distribución: su media, que debe coincidir con el capital de la tabla anterior, su desviación, la probabilidad de que la pensión cueste más que su capital, el número de meses al cabo de los cuales el valor presente de lo pagado alcanza el capital, y el recargo que haría falta con mil pensionados iguales para cubrir el 99 % de los casos.
+
+```{r}
+#| label: auditoria-riesgo
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c("Pensionado: media de la distribución mensual",
+               "Pensionada: media de la distribución mensual"),
+  analitico = c(riesgo_h$media, riesgo_m$media),
+  paquete = c(f_h$total, f_m$total),
+  digits = 6,
+  titulo = "La distribución mes a mes reproduce el capital"
+)
+```
+
+Para el pensionado, el capital de `r formatear_numero(f_h$total, 2)` por peso de mesada alcanza para pagar `r formatear_numero(riesgo_h$meses_agotar, 0)` meses, `r formatear_numero(riesgo_h$meses_agotar / 12, 1)` años, es decir, hasta los `r formatear_numero(edad_h + riesgo_h$meses_agotar / 12, 1)` años de edad; la probabilidad de que viva más que eso, y su renta cueste más que su capital, es de `r formatear_numero(riesgo_h$mas_que_media, 4)`. Para la pensionada, el capital paga `r formatear_numero(riesgo_m$meses_agotar / 12, 1)` años y la probabilidad es de `r formatear_numero(riesgo_m$mas_que_media, 4)`. La desviación estándar es de `r formatear_numero(riesgo_h$desviacion, 2)` y `r formatear_numero(riesgo_m$desviacion, 2)` pesos por peso de mesada, y con mil pensionados de cada perfil bastaría un recargo del `r formatear_numero(100 * riesgo_h$margen_1000, 2)` % y del `r formatear_numero(100 * riesgo_m$margen_1000, 2)` % sobre el capital para cubrir el 99 % de los casos.
+
+Queda la tercera pregunta, la del cliente del capítulo 11. Si paga la prima del seguro temporal cada mes, al comienzo del mes y mientras viva, durante los veinte años del contrato, la prima *anualizada* es $200\,A^{1}_{40:\angl{20}}/\ddot a^{(12)}_{40:\angl{20}}$, y cada cuota mensual es la doceava parte:
+
+```{r}
+#| label: prima-mensual-cliente
+
+renta_cliente_mensual <- annuity_x(asegurados_h, x = edad, i = tasa,
+                                   n = plazo, k = 12, timing = "due")
+prima_anualizada <- capital * temporal_cliente / renta_cliente_mensual
+cuota_mensual <- prima_anualizada / 12
+```
+
+$$
+P^{(12)}=\frac{200\,(`r formatear_numero(temporal_cliente, 6)`)}{`r formatear_numero(renta_cliente_mensual, 4)`}=`r formatear_numero(prima_anualizada, 4)`,
+\qquad
+\frac{P^{(12)}}{12}=`r formatear_numero(cuota_mensual, 4)`.
+$$
+
+Pagar cada mes le cuesta al cliente un `r formatear_numero(100 * (prima_anualizada / prima_temporal - 1), 1)` % más al año que pagar una sola prima anual de `r formatear_numero(prima_temporal, 4)`, porque las cuotas llegan más tarde y se interrumpen en el mes de la muerte. Claro está, en la práctica las compañías cobran además un recargo por fraccionamiento, que cubre los gastos de recaudar doce veces; aquí solo aparece el efecto actuarial.
+
+Con esto, Paola le responde al comité. Con la RV08, una tasa técnica del 4 % real y trece mesadas al año, la aseguradora necesita `r formatear_numero(f_h$total, 2)` pesos de capital por cada peso de mesada del pensionado de 62 años y `r formatear_numero(f_m$total, 2)` por cada peso de mesada de la pensionada de 57; con un saldo de COP 400 millones, sus mesadas serían de COP `r formatear_numero(f_h$mesada_400, 2)` y `r formatear_numero(f_m$mesada_400, 2)` millones, reajustadas cada año con el IPC. El factor anual del pensionado, `r formatear_numero(renta_h, 1)`, coincide con el que publica Fasecolda. Más de la mitad de las rentas costará más que su capital, porque la distribución tiene una cola de muertes tempranas, pero con una cartera de mil pensionados de cada perfil el riesgo de azar se cubre con un recargo del `r formatear_numero(100 * riesgo_h$margen_1000, 1)` % para él y del `r formatear_numero(100 * riesgo_m$margen_1000, 1)` % para ella. Lo que no se diversifica es el riesgo de que la tabla esté equivocada: si la mortalidad real de los pensionados es un 10 % menor que la de la RV08, todas las rentas de hombres de 62 años valen un `r formatear_numero(100 * mejora_h, 1)` % más, sin importar cuántas haya; y si la tasa real que consigue la compañía baja un punto, valen un `r formatear_numero(100 * (tasa_h(0.03)$renta / renta_h - 1), 0)` % más. Una mesada de un salario mínimo que suba un punto real por encima del IPC cuesta un `r formatear_numero(100 * (creciente_paquete_h / renta_h - 1), 1)` % más que una indexada al IPC, y ese riesgo lo cubre el mecanismo de deslizamiento. Por último, el cliente del seguro temporal pagaría una prima anual pura de COP `r formatear_numero(prima_temporal, 4)` millones, o cuotas mensuales de COP `r formatear_numero(cuota_mensual, 4)` millones. Todas estas son primas y reservas *puras*: no incluyen gastos de administración, comisiones ni margen, que son el tema del capítulo siguiente.
+
+
+## Errores frecuentes
+
+::: {.callout-warning title="Errores frecuentes" icon=false}
+Antes de valorar una renta, comprobemos:
+
+1. **Una renta de vida no es una renta cierta.** Ni siquiera una renta cierta por la expectativa de vida: por la concavidad de $\ddot a_{\angl{n}}$ en $n$, esa renta siempre sobrevalora la renta vitalicia, y en el pensionado el error es de casi un 6 %.
+2. **Anticipada y vencida difieren en un pago.** En la vitalicia, $a_x=\ddot a_x-1$; en la temporal, además, aparece el dotal puro: $a_{x:\angl{n}}=\ddot a_{x:\angl{n}}-1+{}_nE_x$. Con pagos fraccionados, la diferencia es $1/m$.
+3. ***Inmediata* significa dos cosas.** En la ley, la renta que empieza enseguida; en `annuity_x()`, la vencida, que además es el valor por defecto. Escriba siempre `timing`.
+4. **Cada identidad entre seguros y rentas tiene su calendario.** $A_x+d\,\ddot a_x=1$ empareja el seguro con pago al final del año con la renta anticipada anual; $\bar A_x+\delta\,\bar a_x=1$, los dos continuos; $A^{(m)}_x+d^{(m)}\ddot a^{(m)}_x=1$, los fraccionados. Mezclar calendarios rompe la igualdad.
+5. **La renta temporal va con el seguro mixto, no con el temporal.** $A_{x:\angl{n}}+d\,\ddot a_{x:\angl{n}}=1$; con el temporal, al lado derecho queda $1-{}_nE_x$.
+6. **La varianza de la renta se divide por $d^2$.** $\operatorname{Var}(\ddot Y_x)=({}^{2}A_x-A_x^2)/d^2$, con ${}^{2}A_x$ a la tasa $(1+i)^2-1$. Restar el cuadrado de la renta a la renta del segundo momento no da la varianza.
+7. **`h` es la espera y `n` la duración.** En una renta temporal diferida, conviene escribir las fechas de los pagos antes de elegir los argumentos.
+8. **En `annuity_x()`, `k` es la frecuencia de pago y cada pago es $1/k$.** Una mesada de $M$ se valora con $12M\,\ddot a^{(12)}_x$; y `m` es la conversión de la tasa nominal, no la frecuencia.
+9. **Las pensiones colombianas tienen trece mesadas.** Valorar solo las doce mensuales deja por fuera la mesada adicional, que en los dos pensionados es cerca del `r formatear_numero(100 * f_h$adicional / f_h$total, 1)` % del capital.
+10. **Una mesada indexada al IPC se valora a la tasa real.** Valorar mesadas constantes a la tasa nominal, o mesadas crecientes a la tasa real sin ajustar el crecimiento, da valores equivocados; una renta que crece a la tasa real $g$ se valora a $(1+i)/(1+g)-1$.
+11. **Woolhouse es una aproximación y necesita $\mu_x$.** Con una tabla anual, `annuity_x()` usa $-\ln p_x$; bajo UDD, la fórmula con $\alpha(m)$ y $\beta(m)$ es exacta y más sencilla.
+12. **El supuesto fraccionario pesa poco; la tabla, mucho.** Entre UDD y Balducci hay menos de una décima de mesada en toda la vida de la renta; entre la RV08 y la tabla de asegurados, a los 60 años, más del 5 % del capital.
+13. **Cada tabla con su producto.** La tabla de asegurados abarata las rentas y la de rentistas abarata los seguros por muerte. Una tabla de baja mortalidad es prudente para rentas e imprudente para seguros.
+14. **La media no es lo que cuesta una renta típica.** Seis de cada diez rentas del pensionado cuestan más que su valor actuarial; la cola de riesgo está en las vidas largas.
+15. **Solo se diversifica el riesgo no sistemático.** El recargo de azar cae como $1/\sqrt N$, pero un error en la tabla o en la tasa afecta a todos los pensionados a la vez.
+16. **`simulate_annuity_x()` no usa las convenciones de `annuity_x()`.** Es anticipada por defecto, paga `payment` en cada fecha y escribe el supuesto en minúsculas.
+17. **Las funciones de conmutación dependen de la tasa.** Cada tasa exige otras columnas; con ellas, $(I\ddot a)_x=S_x/D_x$ y la duración de la renta es $\big((I\ddot a)_x-\ddot a_x\big)/\ddot a_x$.
+:::
+
+
+
+## Problemas tipo FAM
+
+Las rentas sobre una vida son tema del examen FAM de la Society of Actuaries. Su temario pide calcular los valores presentes de las rentas con pagos anuales, fraccionados y continuos, sus medias y varianzas, y sus relaciones con los seguros, y su bibliografía obligatoria incluye el capítulo de rentas de Dickson, Hardy y Waters, con las aproximaciones de Woolhouse.[^fam-2027] El examen ALTAM da por sabido este material y lo lleva a los modelos con varios estados. El problema de esta sección es el desafío que el autor propuso para este capítulo, resuelto con la RV08 de hombres.
+
+[^fam-2027]: Society of Actuaries, temario del examen FAM (*Fundamentals of Actuarial Mathematics*) de febrero de 2027, tema 9 y bibliografía, <https://www.soa.org/globalassets/assets/files/edu/2027/spring/syllabi/2027-2-fam-syllabus.pdf>, consultado en noviembre de 2026.
+
+### Problema 1. Una renta a los 60 años por tres caminos
+
+Con la RV08 de hombres y una tasa del 5 % efectivo anual, para un hombre de 60 años:
+
+a. Verifique la recursión $\ddot a_{60}=1+v\,p_{60}\,\ddot a_{61}$.
+b. Calcule $\operatorname{Var}\big(\ddot a_{\angl{K_{60}+1}}\big)$ con la fórmula $\big({}^{2}A_{60}-A_{60}^2\big)/d^2$.
+c. Compare $\ddot a^{(12)}_{60}$, calculada de manera exacta bajo UDD, con la aproximación de Woolhouse de segundo orden.
+
+Resuélvalo con lápiz y papel, con los valores de la tabla que se indican, y verifique después con `tidyactuarial`.
+
+#### Análisis
+
+Las tres partes usan tres ideas distintas del capítulo. La parte a. es la ecuación entre dos edades: el pago de hoy más, si la persona llega viva a los 61, la renta de esa edad descontada un año. La parte b. es la identidad $\ddot Y=(1-Z)/d$, que convierte la varianza de la renta en la del seguro de vida total; el cuidado está en el segundo momento, que se calcula a la tasa $i_2=(1.05)^2-1=10.25\,\%$, y en dividir por $d^2$. La parte c. compara la fórmula exacta bajo UDD, $\alpha(12)\,\ddot a_{60}-\beta(12)$, con Woolhouse, que necesita $\delta$ y una aproximación de $\mu_{60}$; usamos la del paquete, $\mu_{60}\approx-\ln p_{60}$. Los datos de la tabla son $l_{60}=911\,595$, $l_{61}=904\,607$, $\ddot a_{61}=13.18766$ y ${}^{2}A_{60}=0.162716$.
+
+#### Resolución
+
+**Paso 1. La recursión.** Con $p_{60}=904\,607/911\,595=0.992334$,
+
+$$
+\begin{aligned}
+\ddot a_{60}&=1+\frac{0.992334}{1.05}\,(13.18766)=1+(0.945080)(13.18766)\\
+&=1+12.46340=13.46340.
+\end{aligned}
+$$
+
+**Paso 2. La varianza.** Con $d=0.05/1.05=0.047619$, la identidad da el seguro, $A_{60}=1-d\,\ddot a_{60}=1-(0.047619)(13.46340)=0.358886$, y
+
+$$
+\begin{aligned}
+\operatorname{Var}\big(\ddot Y_{60}\big)&=\frac{0.162716-0.358886^2}{0.047619^2}=\frac{0.162716-0.128799}{0.0022676}\\
+&=\frac{0.033917}{0.0022676}=14.957,
+\end{aligned}
+$$
+
+con una desviación estándar de $3.8675$ por peso de renta anual.
+
+**Paso 3. La renta mensual.** Al 5 %, $i^{(12)}=0.048889$ y $d^{(12)}=0.048691$, de donde $\alpha(12)=1.000197$ y $\beta(12)=0.466508$, y la renta exacta bajo UDD es
+
+$$
+\ddot a^{(12)}_{60}=(1.000197)(13.46340)-0.466508=12.99954.
+$$
+
+Para Woolhouse, $\delta=\ln1.05=0.048790$ y $\mu_{60}\approx-\ln(0.992334)=0.007695$:
+
+$$
+\begin{aligned}
+\ddot a^{(12)}_{60}&\approx13.46340-\frac{11}{24}-\frac{143}{1728}\,(0.048790+0.007695)\\
+&=13.46340-0.458333-0.004674=13.00039.
+\end{aligned}
+$$
+
+#### Interpretación del resultado
+
+La recursión reproduce $\ddot a_{60}$ con una sola multiplicación a partir de $\ddot a_{61}$: si la tabla trae las rentas de todas las edades, cada una sirve para auditar la anterior. La desviación estándar de $3.87$ es el `r formatear_numero(100 * 3.8675 / 13.4634, 1)` % de la media: un hombre de 60 años que compra una renta de COP 10 millones al año tiene, en valor presente, una renta de COP 134.6 millones en promedio, que puede apartarse de ese promedio en más de COP 38 millones. Y en la renta mensual, Woolhouse de segundo orden se aparta del valor exacto en $0.00085$ por peso de renta anual, menos de una diezmilésima del valor: para una renta de COP 10 millones al año, unos 8 500 pesos de capital.
+
+#### Verificación con `tidyactuarial`
+
+```{r}
+#| label: problema-altam
+
+tasa_p <- 0.05
+d_p <- tasa_p / (1 + tasa_p)
+
+renta_60 <- annuity_x(rv08_h, x = 60, i = tasa_p, timing = "due")
+renta_61 <- annuity_x(rv08_h, x = 61, i = tasa_p, timing = "due")
+seguro_60 <- insurance_x(rv08_h, x = 60, i = tasa_p)
+segundo_60 <- insurance_x(rv08_h, x = 60, i = (1 + tasa_p)^2 - 1)
+
+mensual_60 <- annuity_x(rv08_h, x = 60, i = tasa_p, k = 12, timing = "due",
+                        frac = "UDD")
+woolhouse_60 <- annuity_x(rv08_h, x = 60, i = tasa_p, k = 12,
+                          timing = "due", woolhouse = "second")
+```
+
+```{r}
+#| label: auditoria-altam
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c("a. Recursión frente a annuity_x()",
+               "b. Varianza por la identidad frente a la distribución",
+               "c. Exacta bajo UDD: alfa y beta frente a annuity_x()",
+               "c. Woolhouse de segundo orden a mano"),
+  analitico = c(
+    1 + px_en(rv08_h, 60) / (1 + tasa_p) * renta_61,
+    (segundo_60 - seguro_60^2) / d_p^2,
+    coeficientes_udd(12, tasa_p)$alfa * renta_60 -
+      coeficientes_udd(12, tasa_p)$beta,
+    renta_60 - 11 / 24 - 143 / 1728 * (log(1 + tasa_p) +
+                                         mu_aprox(rv08_h, 60))
+  ),
+  paquete = c(
+    renta_60,
+    momentos_renta(rv08_h, 60, i = tasa_p)$desviacion^2,
+    mensual_60,
+    woolhouse_60
+  ),
+  digits = 6,
+  titulo = "Problema 1: un hombre de 60 años al 5 % con la RV08"
+)
+```
+
+La varianza de la auditoría se compara con la que da `momentos_renta()`, que la calcula por el pago agregado, con la distribución de $K_{60}$ y sin pasar por el seguro. En este problema, el balance entre caminos favorece al lápiz: con los valores de la tabla, cada parte es una línea, mientras que la suma directa de la renta, o de su segundo momento, exigiría 51 términos. El código coincide con las cuentas a mano en las seis cifras.
+
+#### Error frecuente
+
+El error más común está en la parte b.: calcular el segundo momento a la tasa $2i=10\,\%$ en lugar de $i_2=10.25\,\%$. Con el 10 %, ${}^{2}A_{60}=0.168015$, la varianza sale de $17.294$ y la desviación de $4.1586$, un 7.5 % más. El segundo error común es dividir por $d$ en lugar de $d^2$, que da $0.7123$, un número que ni siquiera tiene las unidades de una varianza.
+
+::: {.callout-important title="Resultado" icon=false}
+a. $\ddot a_{60}=1+(0.945080)(13.18766)=13.4634$.
+b. $\operatorname{Var}(\ddot Y_{60})=14.957$, con una desviación estándar de $3.8675$.
+c. $\ddot a^{(12)}_{60}=12.99954$ exacta bajo UDD y $13.00039$ con Woolhouse de segundo orden; la diferencia es de $0.00085$.
+:::
+
+<!--
+PROBLEMAS TIPO FAM: ESPACIO PARA MÁS PROBLEMAS DEL AUTOR
+(pendiente: problemas tipo SOA más robustos, que enviará el autor)
+
+Formato de cada problema, como en los capítulos anteriores:
+
+### Problema 2. Título
+Enunciado con partes a., b., c.
+
+#### Análisis
+#### Resolución
+#### Interpretación del resultado
+#### Verificación con `tidyactuarial`
+#### Error frecuente
+#### Variación (opcional)
+
+::: {.callout-important title="Resultado" icon=false}
+:::
+
+Temas del capítulo que se prestan para problemas originales: pago corriente
+y pago agregado; varianza de la renta temporal por el seguro mixto y de la
+diferida por el diferido; rentas fraccionadas bajo UDD y Woolhouse;
+percentiles, VaR y TVaR del valor presente; riesgo sistemático frente a no
+sistemático; rentas crecientes geométricamente y tasa real; primas anuales
+por el principio de equivalencia.
+-->
+
+
+## Ejercicios del capítulo
+
+Los ejercicios siguen la progresión del capítulo:
+
+$$
+\begin{gathered}
+\text{valor presente}
+\longrightarrow
+\text{renta continua}
+\longrightarrow
+\text{renta anual}
+\longrightarrow
+\text{recursión y conmutación}\\
+\longrightarrow
+\text{pago fraccionado}
+\longrightarrow
+\text{límite y Woolhouse}
+\longrightarrow
+\text{longevidad}\\
+\longrightarrow
+\text{tasa, tabla e indexación}.
+\end{gathered}
+$$
+
+En todos conviene seguir el mismo orden: escribir las fechas de los pagos y el valor presente $Y$, deducir el valor actuarial y, solo después, usar `tidyactuarial` para calcular o auditar. Salvo que se diga otra cosa, use la RV08 con el cierre en 111 años, la tasa del 4 % real, el pensionado de 62 años y la pensionada de 57, y rentas anticipadas.
+
+### Ejercicios analíticos
+
+1. **Las fechas de una renta.** Para el pensionado, escriba el valor presente de la renta vitalicia anticipada, de la vencida y de la temporal anticipada a 5 años si muere a los 63.4 años, a los 66.2 años o a los 80 años.
+
+   Valor de control: si muere a los 63.4 años, $1.961538$, $0.961538$ y $1.961538$; a los 66.2, la temporal vale $\ddot a_{\angl{5}}=4.629895$.
+
+2. **Dos caminos para los perros.** Calcule por el pago agregado y por el pago corriente la renta temporal anticipada de tres primas de los perros, $\ddot a_{0:\angl{3}}$, al 5 %, y explique por qué coinciden.
+
+   Valor de control: $\ddot a_{0:\angl{3}}=2.697913$.
+
+3. **Tasa cero.** Demuestre que $\ddot a_x=1+e_x$ y que $\bar a_x=\mathring{e}_x$ cuando la tasa es cero, y calcule los dos valores para el pensionado con los resultados del capítulo 9.
+
+   Valor de control: $21.8271$ y $21.3271$.
+
+4. **Jensen con pagos continuos.** Demuestre que $\bar a_x\leq\bar a_{\angl{\mathring{e}_x}}$ si $\delta>0$, siguiendo los tres pasos de la versión anual, y compruébelo con el pensionado.
+
+   Valor de control: $\bar a_{62}=13.6224\leq14.4505$.
+
+5. **La identidad anual.** A partir de $\ddot Y_x=(1-v^{K_x+1})/d$, demuestre que $A_x+d\,\ddot a_x=1$ y que $\operatorname{Var}(\ddot Y_x)=({}^{2}A_x-A_x^2)/d^2$. Con $A_{62}=0.456646$ y ${}^{2}A_{62}=0.240129$, calcule la renta del pensionado y su desviación estándar.
+
+   Valor de control: $\ddot a_{62}=14.1272$ y $\sigma=4.6221$.
+
+6. **La identidad vencida.** Demuestre que $i\,a_x+(1+i)\,A_x=1$ y explíquela con el depósito que no crece. Compruébela con $a_{62}=13.1272$ y $A_{62}=0.456646$.
+
+7. **Las dos relaciones de la temporal.** Demuestre que $a_{x:\angl{n}}=\ddot a_{x:\angl{n}}-1+{}_nE_x$ y que $\ddot a_{x:\angl{n}}=1+a_{x:\angl{n-1}}$. Compruebe la primera con el pensionado y $n=3$.
+
+   Valor de control: ${}_3E_{62}=0.861780$ y $a_{62:\angl{3}}=2.721114$.
+
+8. **La renta diferida de la pensionada.** Calcule ${}_{8\mid}\ddot a_{57}$ como ${}_8E_{57}\,\ddot a_{65}$ y como $\ddot a_{57}-\ddot a_{57:\angl{8}}$.
+
+   Valor de control: ${}_8E_{57}=0.704135$, $\ddot a_{65}=14.8108$, ${}_{8\mid}\ddot a_{57}=10.4288$ y $\ddot a_{57:\angl{8}}=6.9111$.
+
+9. **Fuerza constante con pagos anuales.** Con $\mu=0.05$ e $i=4\,\%$, calcule $\ddot a_x$, $a_x$ y $\bar a_x$. Calcule también $\alpha(\infty)\,\ddot a_x-\beta(\infty)$ y explique por qué no coincide con $\bar a_x$.
+
+   Valor de control: $\ddot a_x=11.7156$, $a_x=10.7156$, $\bar a_x=11.2082$; la fórmula de UDD da $11.2105$.
+
+10. **De Moivre.** Con $\omega=100$, $x=60$ e $i=4\,\%$, calcule $\bar a_{60}$ y, con $A_{60}=a_{\angl{40}}/40$, la renta anual $\ddot a_{60}$.
+
+    Valor de control: $\bar a_{60}=12.6298$, $A_{60}=0.494819$ y $\ddot a_{60}=13.1347$.
+
+11. **Conmutación.** Con $D_{62}=78\,837.820$, $N_{62}=1\,113\,757.579$, $N_{63}=1\,034\,919.759$, $N_{65}=888\,333.950$, $N_{72}=482\,123.8$ y $S_{62}=11\,969\,478.571$, calcule $\ddot a_{62}$, $\ddot a_{62:\angl{3}}$, ${}_{10\mid}\ddot a_{62}$, $a_{62}$, $(I\ddot a)_{62}$ y la duración de la renta.
+
+    Valor de control: $14.1272$, $2.8593$, $6.1154$, $13.1272$, $151.8241$ y $9.7469$ años.
+
+12. **Los coeficientes de UDD.** Demuestre que $\alpha(m)\to i\,d/\delta^2$ y $\beta(m)\to(i-\delta)/\delta^2$ cuando $m\to\infty$. Calcule $\alpha$ y $\beta$ al 4 % para $m=2$, $4$ y $12$ y compare $\beta(m)$ con $(m-1)/(2m)$.
+
+    Valor de control: $\beta(2)=0.254951$, $\beta(4)=0.381189$ y $\beta(12)=0.464889$, frente a $0.25$, $0.375$ y $0.458333$.
+
+13. **La cota del límite.** Para el pensionado con $m=4$, compruebe numéricamente $a^{(4)}_{62}\leq\bar a_{62}\leq\ddot a^{(4)}_{62}\leq\bar a_{62}+\tfrac14$ y calcule qué fracción de la cota $1/m$ ocupa el exceso de la anticipada.
+
+    Valor de control: $13.497708\leq13.622409\leq13.747708\leq13.872409$; el exceso es la mitad de la cota, $0.125299$.
+
+14. **Woolhouse para la temporal.** Deduzca la aproximación de Woolhouse de segundo orden para $\ddot a^{(m)}_{x:\angl{n}}$ a partir de la vitalicia y la diferida, y calcúlela para el cliente del capítulo 11, con la tabla de asegurados al 5 %.
+
+    Valor de control: $12.348927$, frente a $12.348740$ exacta bajo UDD.
+
+15. **La varianza de la renta diferida.** Sea $Y$ el valor presente de la renta vitalicia anticipada diferida $h$ años. Demuestre que $Y=\mathbf{1}\{K_x\geq h\}\,(v^h-v^{K_x+1})/d$ y que
+    $$
+    \operatorname{E}[Y^2]=\frac{v^{2h}\,{}_hp_x-2\,v^h\,{}_{h\mid}A_x+{}^{2}\big({}_{h\mid}A_x\big)}{d^2}.
+    $$
+    Con ${}_{10}p_{62}=0.855788$, ${}_{10\mid}A_{62}=0.342933$ y su segundo momento, $0.149346$, calcule la desviación estándar de ${}_{10\mid}\ddot a_{62}$.
+
+    Valor de control: $\sigma=3.7899$, la de la tabla de momentos.
+
+16. **Menos mortalidad.** Demuestre que si $q'_y\leq q_y$ para toda edad, la renta vitalicia, la temporal y la diferida valen más con la tabla de menor mortalidad. Con la carga multiplicativa $\rho=0.9$, calcule el aumento de la renta de los dos pensionados y explique por qué el de la pensionada es menor.
+
+    Valor de control: un 2.65 % para el pensionado y un 1.62 % para la pensionada.
+
+### Ejercicios con R: `tidyactuarial` y el tidyverse
+
+17. **La temporal de la pensionada.** Calcule a mano los tres primeros dotales puros de la pensionada y, con `annuity_x()`, $\ddot a_{57:\angl{5}}$. Grafique los dotales puros ${}_kE_{57}$ para $k=0,\ldots,40$ y explique su forma.
+
+    Valor de control: $\ddot a_{57:\angl{5}}=4.597776$.
+
+18. **Tasa y edad.** Con `tidyr::expand_grid()`, calcule la renta vitalicia anticipada de los dos sexos para edades de 55 a 75 años y tasas del 3, 4 y 5 %, y grafíquela. ¿Pesa más un año de edad o un punto de tasa?
+
+    Valor de control, a los 62 años, hombres: $15.5688$, $14.1272$ y $12.9053$.
+
+19. **La fecha de inicio de la pensión.** Repita el caso integrador para el pensionado suponiendo que la pensión empieza el 1 de julio, de modo que la mesada adicional se paga en $t=5/12+k$. Explique por qué solo cambia el valor de la mesada adicional.
+
+    Valor de control: capital por peso de mesada de $176.6728$, frente a $176.1777$ con inicio en enero.
+
+20. **Woolhouse para varias frecuencias.** Para la pensionada, calcule con `annuity_x()` la renta exacta bajo UDD y las dos aproximaciones de Woolhouse para $k=2,4,6,12$. ¿Cómo crece el error con $k$?
+
+    Valor de control, $k=6$: $16.91898$ exacta, $16.92323$ de primer orden y $16.91979$ de segundo orden.
+
+21. **El riesgo de la pensionada.** Construya la distribución de $\ddot Y_{57}$ y calcule su $\operatorname{VaR}_{0.95}$, su $\operatorname{TVaR}_{0.95}$ y la probabilidad de que la renta cueste más que su valor actuarial. Compare con el pensionado.
+
+    Valor de control: $\operatorname{VaR}_{0.95}=21.3708$, $\operatorname{TVaR}_{0.95}=21.8288$ y probabilidad de $0.6174$.
+
+22. **La simulación converge.** Simule la renta de la pensionada con `simulate_annuity_x()`, la semilla 2027 y 1 000, 10 000 y 100 000 vidas. Compruebe que el error estándar de la media se comporta como $\sigma/\sqrt n$.
+
+    Valor de control: media exacta de $17.3399$ y desviación de $3.9800$; con 100 000 vidas, error estándar de $0.0126$.
+
+23. **BEPS para un hombre.** Un vinculado de 62 años llega con COP 20 millones ahorrados y recibe el incentivo del 20 %. Con la tabla `BEPS_2014`, el 4 % real y pagos al final de cada bimestre, calcule su pago bimestral y compárelo con el de la vinculada de 57 años del capítulo.
+
+    Valor de control: $a^{(6)}_{62}=12.8884$ y pago bimestral de COP 0.3104 millones.
+
+24. **Primas de la mujer.** Calcule la prima anual pura del seguro temporal a 20 años por COP 200 millones para la mujer de 40 años del capítulo 11, y la cuota mensual si paga al comienzo de cada mes. ¿Cuánto más paga al año por pagar mensualmente?
+
+    Valor de control: prima anual de COP 0.6240 millones; cuota mensual de 0.0532, un 2.4 % más al año.
+
+25. **Una mesada que crece más.** Repita la renta creciente del pensionado con un crecimiento real del 2 % por año, primero con la suma directa y después con la tasa $i^*$.
+
+    Valor de control: $17.3571$, un 22.9 % más que la renta indexada al IPC.
+
+26. **Rentas para personas con diabetes.** Con la carga multiplicativa $\rho=1.8$ del capítulo 11, calcule la renta vitalicia del pensionado y de la pensionada con diabetes. Algunos mercados ofrecen rentas *agravadas*, con mesadas mayores para personas con enfermedades crónicas. ¿Cuánto mayor podría ser la mesada con el mismo capital?
+
+    Valor de control: la renta del pensionado baja un 15.3 % y la de la pensionada un 9.9 %, de modo que sus mesadas podrían ser un 18.1 % y un 10.9 % mayores.
+
+::: {.callout-note title="Práctica adicional" icon=false}
+Para seguir practicando, elija una renta del capítulo y cambie una sola cosa a la vez: la edad, el plazo, el diferimiento, la frecuencia de pago, la tasa, la tabla o el crecimiento de la mesada. Antes de calcular, prediga hacia dónde se moverán la media, la desviación y el TVaR, y por qué; después compruébelo con R. Cuando la predicción falle, busque la razón en la identidad con el seguro o en la distribución de $K_x$.
+:::
+
+
+## Síntesis del capítulo
+
+Una renta de vida es una sucesión de pagos que se hacen mientras una persona viva. Su valor presente es una variable aleatoria, una renta cierta con un número aleatorio de pagos, y su valor actuarial es el valor esperado de esa variable, que se calcula por dos caminos que dan lo mismo: el pago corriente, que suma un dotal puro por cada fecha, y el pago agregado, que promedia la renta cierta de cada duración posible de la vida. El primero es el más cómodo para la media; el segundo es el único que da la distribución. Con tasa cero, la renta es el número esperado de pagos, y con tasa positiva es siempre menor que la renta cierta por la expectativa de vida, porque la renta cierta es cóncava en el número de pagos y la dispersión de la vida le quita valor.
+
+En los tres calendarios, la renta y el seguro con el mismo calendario están ligados por una identidad lineal: $\bar A+\delta\,\bar a=1$, $A+d\,\ddot a=1$ y $A^{(m)}+d^{(m)}\,\ddot a^{(m)}=1$, y en la renta temporal el seguro que corresponde es el mixto. De esas identidades salen las varianzas, $({}^{2}A-A^2)/d^2$ en el caso anual, y la correlación $-1$ entre los valores presentes de la renta y del seguro. La vencida es la anticipada menos un pago, la diferida es un dotal puro por la renta que empieza después, la recursión $\ddot a_x=1+v\,p_x\,\ddot a_{x+1}$ calcula todas las edades en una pasada, y las columnas $N_x$ y $S_x$ convierten las rentas, la creciente incluida, en cocientes.
+
+Con pagos fraccionados, cada pago es de $1/m$, y bajo UDD la renta es una función lineal de la anual, $\alpha(m)\,\ddot a_x-\beta(m)$, con coeficientes que solo dependen de la tasa. Cuando $m$ crece, la renta fraccionada converge a la continua sin ningún supuesto, con un error menor que $1/m$, y la aproximación de Woolhouse, deducida con la fórmula de Euler y Maclaurin, explica por qué ese error es casi exactamente $1/(2m)$. El supuesto fraccionario casi no cambia el valor de una renta; la tabla, en cambio, lo cambia mucho.
+
+El riesgo de una renta es el de longevidad. Su distribución es asimétrica, con una cola de muertes tempranas que baja la media, de modo que la mayoría de las rentas cuesta más que su valor actuarial. En una cartera grande, el riesgo de azar se diversifica como $1/\sqrt N$, pero el error en la tabla o en la tasa no se diversifica. Una tasa menor encarece la renta según su duración, de unos diez años para un pensionado de 62; una tabla de menor mortalidad la encarece, al revés de lo que pasa con los seguros por muerte; y una mesada indexada al IPC se valora a la tasa real, mientras que una que crece por encima de la inflación se valora a una tasa todavía menor.
+
+### Identidades fundamentales
+
+| Magnitud | Expresión |
+|---|---|
+| Pago corriente | $\operatorname{E}[Y]=\sum_j b_j\,v^{t_j}\,{}_{t_j}p_x=\sum_j b_j\cdot{}_{t_j}E_x$ |
+| Pago agregado | $\ddot a_x=\sum_{k\geq0}\ddot a_{\angl{k+1}}\cdot{}_kp_x\,q_{x+k}=\sum_{k\geq0}v^k\,{}_kp_x$ |
+| Tasa cero | $\ddot a_x=1+e_x$, $\ \bar a_x=\mathring{e}_x$; $\ $ si $i>0$, $\ \ddot a_x\leq(1-v^{1+e_x})/d$ |
+| Renta continua | $\bar a_x=\int_0^\infty v^t\,{}_tp_x\,dt=\dfrac{1-\bar A_x}{\delta}$, $\ \operatorname{Var}=\dfrac{{}^{2}\bar A_x-\bar A_x^2}{\delta^2}$ |
+| Fuerza constante | $\bar a_x=\dfrac{1}{\mu+\delta}$, $\ \ddot a_x=\dfrac{1+i}{i+q}$ |
+| Renta anual | $\ddot a_x=\dfrac{1-A_x}{d}$, $\ \operatorname{Var}(\ddot Y_x)=\dfrac{{}^{2}A_x-A_x^2}{d^2}$ |
+| Vencida | $a_x=\ddot a_x-1$, $\ i\,a_x+(1+i)\,A_x=1$ |
+| Temporal | $\ddot a_{x:\angl{n}}=\dfrac{1-A_{x:\angl{n}}}{d}$, $\ a_{x:\angl{n}}=\ddot a_{x:\angl{n}}-1+{}_nE_x$ |
+| Diferida | ${}_{h\mid}\ddot a_x={}_hE_x\,\ddot a_{x+h}=\ddot a_x-\ddot a_{x:\angl{h}}$ |
+| Recursión | $\ddot a_x=1+v\,p_x\,\ddot a_{x+1}$ |
+| Conmutación | $\ddot a_x=\dfrac{N_x}{D_x}$, $\ \ddot a_{x:\angl{n}}=\dfrac{N_x-N_{x+n}}{D_x}$, $\ (I\ddot a)_x=\dfrac{S_x}{D_x}$, $\ M_x=D_x-d\,N_x$ |
+| Pago fraccionado | $\ddot a^{(m)}_x=\dfrac{1-A^{(m)}_x}{d^{(m)}}$, $\ a^{(m)}_x=\ddot a^{(m)}_x-\dfrac1m$ |
+| UDD | $\ddot a^{(m)}_x=\alpha(m)\,\ddot a_x-\beta(m)$, $\ \alpha(m)=\dfrac{i\,d}{i^{(m)}d^{(m)}}$, $\ \beta(m)=\dfrac{i-i^{(m)}}{i^{(m)}d^{(m)}}$ |
+| Límite | $a^{(m)}_x\leq\bar a_x\leq\ddot a^{(m)}_x\leq\bar a_x+\dfrac1m$ |
+| Woolhouse | $\ddot a^{(m)}_x\approx\ddot a_x-\dfrac{m-1}{2m}-\dfrac{m^2-1}{12m^2}(\delta+\mu_x)$ |
+| Percentiles | $y_\alpha=\ddot a_{\angl{k_\alpha+1}}$ |
+| Duración | $D=\dfrac{(I\ddot a)_x-\ddot a_x}{\ddot a_x}$ |
+| Tasa real y crecimiento | $1+i=\dfrac{1+j}{1+g}$; $\ $ renta creciente a $g$: $\ \ddot a_x$ a la tasa $\dfrac{1+i}{1+g}-1$ |
+
+## Transición al capítulo siguiente
+
+Paola ya calculó primas en este capítulo: la del amparo de los perros y la del seguro temporal del cliente. En los dos casos igualó dos valores actuariales, el de lo que la compañía promete y el de lo que el cliente paga, y despejó la prima. Esa igualdad tiene nombre, el **principio de equivalencia**, y el comité le hará enseguida las preguntas que siguen: ¿qué pasa con los gastos de emisión, la comisión del asesor y los gastos de administración de cada año? ¿Y cuánto vale la obligación de la compañía cinco años después de vendido el seguro, cuando el cliente ya pagó cinco primas y todavía faltan quince?
+
+En el capítulo siguiente estudiaremos las primas. Con las dos piezas de los capítulos 11 y 12, la prima anual pura de un seguro de vida total pagadero de por vida es
+
+$$
+P_x=\frac{A_x}{\ddot a_x}=\frac{1}{\ddot a_x}-d,
+$$
+
+por la identidad de este capítulo, y la pérdida de la compañía, $L=Z-P\,\ddot Y$, será otra variable aleatoria, con media cero bajo el principio de equivalencia y con una varianza que se calcula, otra vez, con un seguro. Después vendrán las primas con gastos y, en el capítulo de reservas, el valor de la obligación en el tiempo, ${}_tV=A_{x+t}-P\,\ddot a_{x+t}$, en el que las rentas de este capítulo volverán a ser la pieza central. Las funciones `premium_x()` y `reserve_x()` de `tidyactuarial` harán esas cuentas.
+

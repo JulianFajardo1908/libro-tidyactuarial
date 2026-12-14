@@ -2,6 +2,7 @@ name: Compilar y publicar libro Quarto
 
 on:
   workflow_dispatch:
+  pull_request:
   push:
     branches: [main]
     paths:
@@ -9,13 +10,17 @@ on:
       - "*.qmd"
       - "R/**"
       - "estilo-libro.scss"
+      - "_quarto-pdf.yml"
+      - "_quarto-web.yml"
+      - "herramientas/pdf/**"
+      - "portada/**"
       - ".github/workflows/publicar-libro.yml"
 
 permissions:
   contents: write
 
 concurrency:
-  group: publicacion-libro
+  group: publicacion-libro-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -35,10 +40,17 @@ jobs:
       - name: Instalar Quarto
         uses: quarto-dev/quarto-actions/setup@v2
 
+      # Binarios de Posit Package Manager y librerías del sistema que piden
+      # (libcurl, libuv, fontconfig...). Instalar desde la fuente de CRAN falla.
       - name: Instalar paquetes de R
-        shell: bash
-        run: |
-          Rscript -e 'install.packages(c("tidyactuarial", "tidyverse", "knitr", "lubridate"), repos = "https://cloud.r-project.org")'
+        uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          packages: |
+            any::tidyactuarial
+            any::tidyverse
+            any::knitr
+            any::rmarkdown
+            any::lubridate
 
       - name: Verificar version de tidyactuarial
         shell: bash
@@ -48,16 +60,50 @@ jobs:
       - name: Compilar el libro en HTML
         run: quarto render --to html
 
-      - name: Verificar los capitulos del tomo 1
+      - name: Verificar los capitulos (1 a 14)
         shell: bash
         run: |
           test -f _book/index.html
           test -f _book/prefacio.html
           for f in 01-tasas-interes 02-ecuaciones-valor 03-anualidades-ciertas \
                    04-anualidades-variables-continuas 05-amortizacion-prestamos \
-                   06-bonos 07-duracion-convexidad-inmunizacion 08-curvas-spot-forward; do
+                   06-bonos 07-duracion-convexidad-inmunizacion 08-curvas-spot-forward \
+                   09-supervivencia-tablas-vida 10-kaplan-meier 11-seguros-vida \
+                   12-anualidades-contingentes-vida 13-primas-seguros-vida \
+                   14-reservas-seguros-vida; do
             test -f "_book/$f.html"
           done
+
+      # PDF descargable del tomo 1 (perfil «pdf»: lualatex, Alegreya, 17 × 24 cm).
+      # Ver herramientas/pdf/LEEME.md.
+      - name: Instalar LaTeX
+        run: |
+          sudo apt-get update -qq
+          # fonts-texgyre-math trae TeX Gyre Pagella Math (fórmulas); no viene con texlive.
+          sudo apt-get install -y --no-install-recommends \
+            texlive-latex-extra texlive-fonts-recommended texlive-fonts-extra \
+            texlive-lang-spanish texlive-luatex lmodern fonts-texgyre-math poppler-utils
+
+      - name: Compilar el PDF del tomo 1
+        run: quarto render --profile pdf --to pdf
+
+      - name: Poner el PDF junto al HTML
+        shell: bash
+        run: |
+          pdf=_book-pdf/matematica-actuarial-con-r-tomo1.pdf
+          test -f "$pdf"
+          paginas=$(pdfinfo "$pdf" | awk '/^Pages:/ {print $2}')
+          echo "PDF: $paginas páginas, $(du -h "$pdf" | cut -f1)"
+          test "$paginas" -gt 500
+          cp "$pdf" _book/
+          grep -q 'matematica-actuarial-con-r-tomo1.pdf' _book/index.html
+
+      - name: Conservar PDF compilado
+        uses: actions/upload-artifact@v4
+        with:
+          name: libro-quarto-pdf
+          path: _book-pdf/matematica-actuarial-con-r-tomo1.pdf
+          retention-days: 14
 
       - name: Conservar HTML compilado
         uses: actions/upload-artifact@v4
@@ -66,7 +112,9 @@ jobs:
           path: _book/
           retention-days: 14
 
+      # En un pull request solo se compila y verifica; se publica al cambiar main.
       - name: Publicar en la rama gh-pages
+        if: github.event_name != 'pull_request'
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
