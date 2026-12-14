@@ -18,6 +18,8 @@ book:
   repo-actions: [issue]
   site-url: https://julianfajardo1908.github.io/libro-tidyactuarial/
   search: true
+  cover-image: portada/portada-tomo1.png
+  cover-image-alt: "Portada del tomo 1: cadenas de pipes de R con la notación actuarial de la teoría del interés"
   # PDF del tomo 1: el workflow lo compila con el perfil «pdf» y lo deja junto
   # al HTML; Quarto pone el botón de descarga en la barra lateral.
   output-file: "matematica-actuarial-con-r-tomo1"
