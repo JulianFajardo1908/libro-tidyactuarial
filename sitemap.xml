@@ -2,42 +2,66 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://julianfajardo1908.github.io/libro-tidyactuarial/index.html</loc>
-    <lastmod>2026-12-12T00:40:55.725Z</lastmod>
+    <lastmod>2026-12-14T20:42:41.593Z</lastmod>
   </url>
   <url>
     <loc>https://julianfajardo1908.github.io/libro-tidyactuarial/prefacio.html</loc>
-    <lastmod>2026-12-12T00:40:55.725Z</lastmod>
+    <lastmod>2026-12-14T20:42:41.593Z</lastmod>
   </url>
   <url>
     <loc>https://julianfajardo1908.github.io/libro-tidyactuarial/01-tasas-interes.html</loc>
-    <lastmod>2026-12-12T00:40:55.720Z</lastmod>
+    <lastmod>2026-12-14T20:42:41.580Z</lastmod>
   </url>
   <url>
     <loc>https://julianfajardo1908.github.io/libro-tidyactuarial/02-ecuaciones-valor.html</loc>
-    <lastmod>2026-12-12T00:40:55.720Z</lastmod>
+    <lastmod>2026-12-14T20:42:41.580Z</lastmod>
   </url>
   <url>
     <loc>https://julianfajardo1908.github.io/libro-tidyactuarial/03-anualidades-ciertas.html</loc>
-    <lastmod>2026-12-12T00:40:55.721Z</lastmod>
+    <lastmod>2026-12-14T20:42:41.581Z</lastmod>
   </url>
   <url>
     <loc>https://julianfajardo1908.github.io/libro-tidyactuarial/04-anualidades-variables-continuas.html</loc>
-    <lastmod>2026-12-12T00:40:55.721Z</lastmod>
+    <lastmod>2026-12-14T20:42:41.582Z</lastmod>
   </url>
   <url>
     <loc>https://julianfajardo1908.github.io/libro-tidyactuarial/05-amortizacion-prestamos.html</loc>
-    <lastmod>2026-12-12T00:40:55.721Z</lastmod>
+    <lastmod>2026-12-14T20:42:41.582Z</lastmod>
   </url>
   <url>
     <loc>https://julianfajardo1908.github.io/libro-tidyactuarial/06-bonos.html</loc>
-    <lastmod>2026-12-12T00:40:55.722Z</lastmod>
+    <lastmod>2026-12-14T20:42:41.583Z</lastmod>
   </url>
   <url>
     <loc>https://julianfajardo1908.github.io/libro-tidyactuarial/07-duracion-convexidad-inmunizacion.html</loc>
-    <lastmod>2026-12-12T00:40:55.723Z</lastmod>
+    <lastmod>2026-12-14T20:42:41.584Z</lastmod>
   </url>
   <url>
     <loc>https://julianfajardo1908.github.io/libro-tidyactuarial/08-curvas-spot-forward.html</loc>
-    <lastmod>2026-12-12T00:40:55.724Z</lastmod>
+    <lastmod>2026-12-14T20:42:41.585Z</lastmod>
+  </url>
+  <url>
+    <loc>https://julianfajardo1908.github.io/libro-tidyactuarial/09-supervivencia-tablas-vida.html</loc>
+    <lastmod>2026-12-14T20:42:41.586Z</lastmod>
+  </url>
+  <url>
+    <loc>https://julianfajardo1908.github.io/libro-tidyactuarial/10-kaplan-meier.html</loc>
+    <lastmod>2026-12-14T20:42:41.586Z</lastmod>
+  </url>
+  <url>
+    <loc>https://julianfajardo1908.github.io/libro-tidyactuarial/11-seguros-vida.html</loc>
+    <lastmod>2026-12-14T20:42:41.587Z</lastmod>
+  </url>
+  <url>
+    <loc>https://julianfajardo1908.github.io/libro-tidyactuarial/12-anualidades-contingentes-vida.html</loc>
+    <lastmod>2026-12-14T20:42:41.588Z</lastmod>
+  </url>
+  <url>
+    <loc>https://julianfajardo1908.github.io/libro-tidyactuarial/13-primas-seguros-vida.html</loc>
+    <lastmod>2026-12-14T20:42:41.589Z</lastmod>
+  </url>
+  <url>
+    <loc>https://julianfajardo1908.github.io/libro-tidyactuarial/14-reservas-seguros-vida.html</loc>
+    <lastmod>2026-12-14T20:42:41.591Z</lastmod>
   </url>
 </urlset>
