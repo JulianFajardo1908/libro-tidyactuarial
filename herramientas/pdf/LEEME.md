@@ -12,7 +12,8 @@ quarto render --profile pdf --to pdf
 ## Qué hace cada archivo
 
 - `_quarto-pdf.yml` (raíz): tamaño de página, márgenes, fuentes del libro
-  (Alegreya, Alegreya Sans, IBM Plex Mono; fórmulas en TeX Gyre Pagella Math),
+  (Merriweather en texto y títulos, Alegreya Sans, IBM Plex Mono; fórmulas en
+  TeX Gyre Pagella Math escalada a la altura de las minúsculas de Merriweather),
   `scrbook` a dos caras, índice a dos niveles.
 - `cabecera.tex`: ángulo actuarial con el paquete `actuarialangle` (en HTML lo
   dibuja MathJax con `\enclose{actuarial}`), arreglo del `\%` de babel en
@@ -23,7 +24,9 @@ quarto render --profile pdf --to pdf
   de `\longrightarrow` o por cadenas de `=`); si aun así no cabe, la reduce lo
   justo. En el registro de LaTeX cada fórmula reducida deja una línea
   `libro-reducida: pagina N`. También permite cortar el código en línea largo
-  después de `_ ( , =` y `::`.
+  después de `_ ( , =` y `::`. En las tablas con anchos relativos, si la cifra,
+  palabra o fórmula larga de una columna no cabe, le da a esa columna el ancho
+  que necesita y las demás ceden, sin cambiar el ancho de la tabla.
 - `before-body.tex`: portada (`portada/portada-tomo1.pdf`), portadilla y
   página legal (licencias, versión, enlaces).
 
