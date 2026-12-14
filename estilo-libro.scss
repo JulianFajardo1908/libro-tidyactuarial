@@ -4,7 +4,7 @@
 // Paleta tomada del mundo de los títulos valores: papel de seguridad,
 // tinta azul de grabado, oro de sello, verde billete y rojo de sello.
 
-@import url("https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;0,700;1,400;1,500&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Merriweather:ital,wght@0,400;0,700;1,400&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap");
 
 // Colores base
 $papel: #FCFDFB;
@@ -18,15 +18,16 @@ $linea: #D9DFE5;
 
 // Tipografía
 $font-family-sans-serif: "Alegreya Sans", "Source Sans 3", system-ui, sans-serif;
-$font-family-base: "Alegreya", "Iowan Old Style", Georgia, serif;
+$font-family-base: "Merriweather", Georgia, serif;
 $headings-font-family: "Alegreya Sans", "Source Sans 3", system-ui, sans-serif;
 $font-family-monospace: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 
-// Tamaño en pantalla. Alegreya tiene una altura de x pequeña, así que 17 px
-// se leen como unos 15-16 px de una tipografía de texto habitual. Interlineado
-// más compacto (12 dic. 2026, a pedido del autor).
-$font-size-root: 17px;
-$line-height-base: 1.45;
+// Tamaño en pantalla. Merriweather tiene una altura de x grande, así que
+// 15,5 px se leen como unos 17 px de una tipografía de texto habitual.
+// Fuente e interlineado elegidos por el autor (14 dic. 2026). El PDF sigue
+// en Alegreya (herramientas/pdf/).
+$font-size-root: 15.5px;
+$line-height-base: 1.55;
 $paragraph-margin-bottom: 0.85rem;
 $headings-font-weight: 600;
 $headings-line-height: 1.25;
