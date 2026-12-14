@@ -75,10 +75,10 @@ jobs:
       - name: Instalar LaTeX
         run: |
           sudo apt-get update -qq
-          # tex-gyre trae TeX Gyre Pagella Math (fórmulas); sin recomendados no se instala sola.
+          # fonts-texgyre-math trae TeX Gyre Pagella Math (fórmulas); no viene con texlive.
           sudo apt-get install -y --no-install-recommends \
             texlive-latex-extra texlive-fonts-recommended texlive-fonts-extra \
-            texlive-lang-spanish texlive-luatex lmodern tex-gyre poppler-utils
+            texlive-lang-spanish texlive-luatex lmodern fonts-texgyre-math poppler-utils
 
       - name: Compilar el PDF del tomo 1
         run: quarto render --profile pdf --to pdf
