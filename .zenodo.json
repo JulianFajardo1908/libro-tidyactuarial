@@ -1,0 +1,34 @@
+{
+  "title": "Matemática actuarial con R y tidyactuarial. Tomo 1: Teoría del interés",
+  "upload_type": "publication",
+  "publication_type": "book",
+  "description": "<p>Libro de matemática actuarial escrito en Quarto, con ejemplos reproducibles en R y el paquete tidyactuarial. El tomo 1 cubre la teoría del interés: tasas de interés, ecuaciones de valor, anualidades ciertas, anualidades variables y continuas, amortización de préstamos, bonos, duración, convexidad e inmunización, y curvas spot y forward.</p><p>Este registro archiva el código fuente del libro (archivos .qmd). La versión web se lee en https://julianfajardo1908.github.io/libro-tidyactuarial/.</p>",
+  "creators": [
+    {
+      "name": "Fajardo, Julián Mauricio"
+    }
+  ],
+  "access_right": "open",
+  "license": "cc-by-nc-nd-4.0",
+  "language": "spa",
+  "keywords": [
+    "matemática actuarial",
+    "matemática financiera",
+    "teoría del interés",
+    "R",
+    "tidyactuarial",
+    "Quarto"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://julianfajardo1908.github.io/libro-tidyactuarial/",
+      "relation": "isSourceOf",
+      "resource_type": "publication-book"
+    },
+    {
+      "identifier": "https://CRAN.R-project.org/package=tidyactuarial",
+      "relation": "requires",
+      "resource_type": "software"
+    }
+  ]
+}
