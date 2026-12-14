@@ -1,0 +1,3266 @@
+---
+title: "Sobrevida, tablas de vida y modelos de mortalidad"
+---
+
+```{r}
+#| label: setup-sobrevida
+#| include: false
+#| message: false
+#| warning: false
+
+source("R/configuracion-libro.R")
+
+options(
+  libro_digits_numero = 4,
+  libro_digits_tabla = 4,
+  libro_digits_comparacion = 6,
+  libro_max_cols = 6
+)
+```
+
+```{r}
+#| label: control-funciones-sobrevida
+#| include: false
+
+funciones_requeridas <- c(
+  "lifetable",
+  "t_px",
+  "t_qx",
+  "e_x",
+  "mortality_law_table",
+  "simulate_lifetime",
+  "solve_value"
+)
+
+funciones_faltantes <- setdiff(
+  funciones_requeridas,
+  getNamespaceExports("tidyactuarial")
+)
+
+if (length(funciones_faltantes) > 0) {
+  stop(
+    "Faltan funciones requeridas en tidyactuarial: ",
+    paste(funciones_faltantes, collapse = ", ")
+  )
+}
+```
+
+::: {.hidden}
+$$
+\def\angl#1{\enclose{actuarial}{#1}}
+$$
+:::
+
+
+## Propósito del capítulo
+
+Con este capítulo empieza la segunda parte del libro. En la primera, todos los pagos eran ciertos: el fondo de becas del capítulo 8 pagaba sus $40\,000\,000$ en el año 5, pasara lo que pasara. Ahora Paola tiene sobre el escritorio otro tipo de obligación. La aseguradora vende rentas vitalicias a los pensionados del Régimen de Ahorro Individual con Solidaridad (RAIS), el régimen pensional de cuentas individuales que creó la Ley 100 de 1993: a cambio del saldo de su cuenta, les paga una mesada mensual mientras vivan.[^rais] Esta semana llegaron dos solicitudes, la de un pensionado de 62 años y la de una pensionada de 57, las edades de pensión de vejez en Colombia para hombres y mujeres. Antes de hablar de primas o de reservas, el comité de inversiones le hace a Paola preguntas más básicas: ¿qué probabilidad hay de que dentro de veinte años la aseguradora siga pagándole a cada uno? ¿Cuántos años se espera que dure cada renta? ¿Y qué tanto puede apartarse la duración real de esa cifra?
+
+Como vimos al final del capítulo 8, un pago $B_t$ que se hace en la fecha $t$ solo si ocurre un evento $E_t$ tiene un valor presente aleatorio, $B_t\,v(t)\,\mathbf{1}_{E_t}$, cuyo valor esperado es $B_t\,v(t)\,\Pr(E_t)$. El factor financiero ya lo sabemos calcular. Lo que falta es la probabilidad: en una renta vitalicia, el evento $E_t$ es que el pensionado siga vivo en la fecha $t$, y para calcular esa probabilidad hay que modelar cuánto va a vivir.
+
+Ese es el tema de este capítulo. Empezaremos con el tiempo futuro de vida de una persona de edad $x$ como variable aleatoria, con su función de sobrevida y su fuerza de mortalidad. Después veremos cómo una tabla de vida describe esa variable en edades enteras, por qué sus columnas son valores esperados de variables aleatorias binomiales, cómo se calculan con ella probabilidades de sobrevida, de muerte y diferidas, y qué supuestos hacen falta para las edades fraccionarias. Seguiremos con la expectativa futura de vida y sus momentos, con las leyes analíticas de mortalidad y su ajuste a datos reales, con las tablas *select*, en las que la mortalidad depende también del tiempo transcurrido desde la suscripción, y con las cargas de mortalidad, que adaptan una tabla a un asegurado con un riesgo mayor que el promedio. Todo el capítulo trabaja con tablas reales: la RV08 de rentistas, la que exige la Superintendencia Financiera de Colombia para las rentas vitalicias, la tabla colombiana de asegurados y las tablas de 2023 de las Naciones Unidas para Colombia y Japón.
+
+Como en los capítulos anteriores, primero va la matemática; las funciones de `tidyactuarial` entran después para reproducir y auditar los cálculos, y, en este capítulo, también para simular vidas y comprobar con la simulación lo que dicen las fórmulas.
+
+::: {.callout-important title="Valor esperado de un pago contingente" icon=false}
+Un pago cierto de una unidad en la fecha $t$ vale hoy $v^t$. Si el pago se hace solo cuando una vida de edad $x$ sigue viva en $t$, su valor esperado es
+
+$$
+v^t\,{}_tp_x,
+$$
+
+donde ${}_tp_x$ es la probabilidad de que esa vida sobreviva $t$ años. Este capítulo estudia el segundo factor.
+:::
+
+[^rais]: El Régimen de Ahorro Individual con Solidaridad está definido en el artículo 59 de la Ley 100 de 1993, y la renta vitalicia inmediata es una de las modalidades de pensión que prevé su artículo 79 (<https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=5248>). La Ley 2381 de 2024 reorganiza el sistema pensional en pilares; la Corte Constitucional avaló la mayor parte de ella en la sentencia C-264 de 2026 y fijó el 1 de abril de 2027 como fecha de inicio del nuevo sistema («Reforma pensional: sobrevivió al procedimiento, pero la batalla jurídica continúa», *Semana*, 28 de agosto de 2026).
+
+
+## Perspectiva histórica
+
+El estudio actuarial de la vida humana empezó mucho antes que la teoría moderna de la probabilidad. Gobiernos, administradores de rentas y, más tarde, compañías de seguros necesitaban saber cuánto tiempo sobrevivían las personas y cómo cambiaba la mortalidad con la edad, porque valorar pagos que dependen de la vida exige algo más que una tasa de interés.
+
+En 1662, John Graunt publicó sus *Natural and Political Observations* sobre los *Bills of Mortality* de Londres, unos registros semanales de bautizos y entierros que se llevaban con fines administrativos y sanitarios.[^graunt-1662] Graunt mostró que, aunque la duración de una vida en particular es incierta, la mortalidad de una población tiene regularidades que se pueden estudiar con números. Ese cambio de mirada, de la incertidumbre individual a la regularidad colectiva, está en el origen de la demografía y de la matemática actuarial.
+
+Tres décadas después, Edmond Halley construyó una tabla de vida con los registros de nacimientos y defunciones de la ciudad de Breslau y la usó para calcular el precio de rentas vitalicias.[^halley-1693] Su trabajo de 1693 juntó por primera vez las dos piezas que siguen estructurando las contingencias de vida: la distribución de la sobrevida y el valor financiero de pagos que dependen de que una persona siga viva. En 1725, Abraham de Moivre propuso en sus *Annuities upon Lives* suponer que el número de sobrevivientes decrece linealmente con la edad, una simplificación que le permitió calcular rentas vitalicias con fórmulas cerradas; es la ley que lleva su nombre.[^demoivre-1725]
+
+En los siglos XVIII y XIX, las tablas se hicieron más sistemáticas y empezaron a usarse en seguros de vida y pensiones. Calcular con ellas, a mano, era muy laborioso, y para simplificarlo aparecieron las funciones de conmutación: George Barrett diseñó entre 1786 y 1811 un método de columnas que Francis Baily publicó en 1813, y Griffith Davies y otros lo perfeccionaron después.[^barrett] Durante más de siglo y medio, las columnas $D_x$, $N_x$, $C_x$ y $M_x$ fueron la herramienta de cálculo de los actuarios. Hoy un computador hace esas sumas directamente, y las estudiaremos en el capítulo de seguros, donde se ve con claridad qué simplifican.
+
+En paralelo surgió otra pregunta: ¿se puede describir la mortalidad con una ley matemática, en lugar de una lista de números? Benjamin Gompertz propuso en 1825 que la fuerza de mortalidad adulta crece exponencialmente con la edad,[^gompertz-1825] y William Makeham le agregó en 1860 un término constante que no depende de la edad.[^makeham-1860] En el siglo XX llegaron leyes con más parámetros: la de Wilfred Perks, de 1932, frena el crecimiento de la mortalidad a edades muy altas,[^perks-1932] y la de Larry Heligman y John Pollard, de 1980, describe con ocho parámetros la vida entera, desde la infancia hasta la vejez.[^hp-1980] Estas leyes no reemplazaron a las tablas observadas, pero dieron modelos analíticos con los que se entiende mejor la forma de la mortalidad.
+
+En Colombia, las tablas de mortalidad que se usan en seguros y pensiones las adopta la Superintendencia Financiera de Colombia. Las tablas de rentistas RV89 se adoptaron en 1994 y fueron reemplazadas por las RV08, construidas con la experiencia de 2005 a 2008, mediante la Resolución 1555 de 2010.[^res-1555] Son las que usaremos en este capítulo.
+
+[^graunt-1662]: J. Graunt, *Natural and Political Observations Mentioned in a Following Index, and Made upon the Bills of Mortality*, Londres, 1662.
+
+[^halley-1693]: E. Halley, «An Estimate of the Degrees of the Mortality of Mankind, drawn from curious Tables of the Births and Funerals at the City of Breslaw; with an Attempt to ascertain the Price of Annuities upon Lives», *Philosophical Transactions of the Royal Society of London*, vol. 17, 1693, pp. 596-610.
+
+[^demoivre-1725]: A. de Moivre, *Annuities upon Lives*, Londres, 1725.
+
+[^barrett]: El método de Barrett se publicó como apéndice de la edición de 1813 de la obra de Francis Baily sobre rentas vitalicias. Véase «George Barrett (actuary)», <https://en.wikipedia.org/wiki/George_Barrett_(actuary)>.
+
+[^gompertz-1825]: B. Gompertz, «On the Nature of the Function Expressive of the Law of Human Mortality, and on a New Mode of Determining the Value of Life Contingencies», *Philosophical Transactions of the Royal Society of London*, vol. 115, 1825, pp. 513-583.
+
+[^makeham-1860]: W. M. Makeham, «On the Law of Mortality and the Construction of Annuity Tables», *The Assurance Magazine, and Journal of the Institute of Actuaries*, vol. 8, n.º 6, 1860, pp. 301-310.
+
+[^perks-1932]: W. Perks, «On Some Experiments in the Graduation of Mortality Statistics», *Journal of the Institute of Actuaries*, vol. 63, n.º 1, 1932, pp. 12-57.
+
+[^hp-1980]: L. Heligman y J. H. Pollard, «The Age Pattern of Mortality», *Journal of the Institute of Actuaries*, vol. 107, n.º 1, 1980, pp. 49-80.
+
+[^res-1555]: Superintendencia Financiera de Colombia, Resolución 1555 del 30 de julio de 2010, <https://normativa.colpensiones.gov.co/colpensiones/compilacion/docs/resolucion_superfinanciera_1555_2010.htm>.
+
+
+## Notación y convenciones
+
+Seguimos la notación del examen FAM de la Society of Actuaries y del libro de Dickson, Hardy y Waters, que es la bibliografía del examen.[^amlcr] Las edades se miden en años, $x$ es la edad actual de la vida que se estudia y $t\geq0$ es un tiempo futuro, también en años. Para un evento $A$, $\mathbf{1}_A$ es su indicadora: vale $1$ si $A$ ocurre y $0$ si no, de modo que $E[\mathbf{1}_A]=\Pr(A)$.
+
+| Símbolo | Significado | Símbolo | Significado |
+|---|---|---|---|
+| $T_x$ | Tiempo futuro de vida de una vida de edad $x$ | $K_x$ | Años completos futuros, $\lfloor T_x\rfloor$ |
+| $S_x(t)$ | Función de sobrevida de $T_x$ | $F_x(t)$ | Función de distribución de $T_x$ |
+| $f_x(t)$ | Densidad de $T_x$ | $\mu_{x+t}$ | Fuerza de mortalidad a la edad $x+t$ |
+| ${}_tp_x$ | Probabilidad de sobrevivir $t$ años, $S_x(t)$ | ${}_tq_x$ | Probabilidad de morir antes de $t$ años, $F_x(t)$ |
+| ${}_{t\mid u}q_x$ | Sobrevivir $t$ años y morir en los $u$ siguientes | $\omega$ | Edad límite de la tabla |
+| $\mathcal{L}_x$, $\mathcal{D}_x$ | Número aleatorio de sobrevivientes a la edad $x$ y de muertes entre $x$ y $x+1$ en la cohorte | $l_x$, $d_x$ | Sus valores esperados |
+| $L_x$, $m_x$ | Años vividos entre $x$ y $x+1$ y tasa central | $R_x$ | Fracción del año vivida en el año de la muerte, $T_x-K_x$ |
+| $e_x$ | Expectativa futura de vida discreta, $E[K_x]$ | $\mathring{e}_x$ | Expectativa futura de vida completa, $E[T_x]$ |
+| $e_{x:\angl{n}}$ | Expectativa discreta temporal a $n$ años | $\mathring{e}_{x:\angl{n}}$ | Expectativa completa temporal a $n$ años |
+| $q_{[x]+t}$ | Mortalidad *select*: seleccionado a la edad $x$, con $t$ años de duración | $l_{[x]+t}$ | Sobrevivientes de la tabla *select* |
+| $\kappa$ | Carga aditiva de mortalidad | $\mu^{(\kappa)}_{x+t}$, ${}_tp^{(\kappa)}_x$ | Fuerza de mortalidad y sobrevida con la carga |
+
+Algunas aclaraciones. Cuando $t=1$ se omite el subíndice de la izquierda: $p_x={}_1p_x$ y $q_x={}_1q_x$; y ${}_{t\mid}q_x$ abrevia ${}_{t\mid1}q_x$. En inglés, $K_x$ se llama *curtate future lifetime*, y la función `e_x()` de `tidyactuarial` usa la palabra `"curtate"`; en el libro preferimos decir *tiempo futuro de vida discreto* y *expectativa futura de vida discreta*, que describen mejor de qué se trata. Las letras caligráficas $\mathcal{L}_x$ y $\mathcal{D}_x$ son variables aleatorias, y no deben confundirse con $L_x$, que es un número de años vividos. Para la tasa de interés usamos, como siempre, $v=(1+i)^{-1}$.
+
+::: {.callout-warning title="Cada probabilidad lleva su edad" icon=false}
+${}_{10}p_{62}$ y ${}_{10}p_{57}$ son cantidades distintas, aunque el horizonte sea el mismo. Y ${}_tp_x$ no es, en general, $p_x^t$: la mortalidad cambia con la edad, y cada año se sobrevive con una probabilidad distinta.
+:::
+
+[^amlcr]: D. C. M. Dickson, M. R. Hardy y H. R. Waters, *Actuarial Mathematics for Life Contingent Risks*, 3.ª ed., Cambridge University Press, 2020.
+
+
+## Tiempo futuro de vida
+
+### Sobrevida desde una edad dada
+
+Nadie sabe cuánto va a vivir el pensionado de 62 años, pero sí se puede modelar su vida futura como una variable aleatoria. Empecemos por un recién nacido. Sea $T_0$ su edad al morir, una variable aleatoria no negativa. Toda la información sobre $T_0$ está en su función de sobrevida,
+
+$$
+S_0(x):=\Pr(T_0>x),\qquad x\geq0,
+$$
+
+la probabilidad de que el recién nacido llegue con vida a la edad $x$. No cualquier función sirve para esto.
+
+::: {.callout-important title="Resultado. Propiedades de una función de sobrevida" icon=false}
+Si $\Pr(T_0>0)=1$, la función $S_0$ cumple:
+
+1. $S_0(0)=1$;
+2. $S_0$ es no creciente: si $x\leq y$, entonces $S_0(y)\leq S_0(x)$;
+3. $\displaystyle\lim_{x\to\infty}S_0(x)=0$.
+:::
+
+**Paso 1.** La primera propiedad es la hipótesis escrita con la definición: $S_0(0)=\Pr(T_0>0)=1$.
+
+**Paso 2.** $S_0$ es no creciente. Si $x\leq y$, todo recién nacido que llega con vida a la edad $y$ llegó antes a la edad $x$; es decir, el evento $\{T_0>y\}$ está contenido en $\{T_0>x\}$. Como la probabilidad de un evento no supera la de otro que lo contiene, $S_0(y)\leq S_0(x)$.
+
+**Paso 3.** $S_0(x)\to0$ cuando $x\to\infty$. Tome una sucesión creciente $x_n\to\infty$. Los eventos $A_n:=\{T_0>x_n\}$ decrecen, $A_1\supseteq A_2\supseteq\cdots$, y su intersección es $\{T_0=\infty\}$, que es vacía porque $T_0$ es una variable aleatoria real. Por la continuidad de la probabilidad para sucesiones decrecientes, $S_0(x_n)=\Pr(A_n)\to\Pr(\varnothing)=0$.
+
+Las tres propiedades dicen algo que cualquiera intuye: todos nacen vivos, la probabilidad de seguir vivo no aumenta con la edad y nadie vive para siempre. En este capítulo supondremos además que $S_0$ es derivable, de modo que $T_0$ tiene densidad. Para una persona que ya cumplió $x$ años, lo que interesa es el tiempo que le queda.
+
+::: {.callout-note title="Definición. Tiempo futuro de vida y funciones asociadas" icon=false}
+Sea $x\geq0$ con $S_0(x)>0$. El **tiempo futuro de vida** (*future lifetime*) de una vida de edad $x$ es una variable aleatoria $T_x$ con la distribución de $T_0-x$ condicionada a $T_0>x$:
+
+$$
+\Pr(T_x\leq t):=\Pr(T_0\leq x+t\mid T_0>x),\qquad t\geq0.
+$$
+
+Sus funciones de sobrevida, de distribución y de densidad son
+
+$$
+S_x(t):=\Pr(T_x>t)={}_tp_x,
+\qquad
+F_x(t):=\Pr(T_x\leq t)={}_tq_x,
+\qquad
+f_x(t):=\frac{d}{dt}F_x(t),
+$$
+
+de modo que ${}_tp_x+{}_tq_x=1$. Así, ${}_tp_x$ es la probabilidad de que una vida de edad $x$ llegue con vida a la edad $x+t$, y ${}_tq_x$, la de que muera antes.
+:::
+
+La definición dice que la vida futura de alguien de 62 años se estudia sabiendo que ya llegó a los 62. De ahí sale la primera propiedad.
+
+::: {.callout-important title="Resultado. Condición de consistencia" icon=false}
+Para $x\geq0$ con $S_0(x)>0$ y $t,u\geq0$,
+
+$$
+\boxed{
+{}_tp_x=\frac{S_0(x+t)}{S_0(x)},
+\qquad
+{}_{t+u}p_x={}_tp_x\;{}_up_{x+t}.
+}
+$$
+
+En la segunda igualdad se supone también $S_0(x+t)>0$, para que ${}_up_{x+t}$ esté definida.
+:::
+
+**Paso 1.** Por la definición de $T_x$ y de la probabilidad condicional,
+
+$$
+{}_tp_x=\Pr(T_0>x+t\mid T_0>x)=\frac{\Pr(T_0>x+t,\ T_0>x)}{\Pr(T_0>x)}.
+$$
+
+**Paso 2.** Como $t\geq0$, el evento $\{T_0>x+t\}$ está contenido en $\{T_0>x\}$, así que su intersección es $\{T_0>x+t\}$, y ${}_tp_x=S_0(x+t)/S_0(x)$.
+
+**Paso 3.** Al aplicar el paso 2 dos veces,
+
+$$
+\begin{aligned}
+{}_tp_x\;{}_up_{x+t}
+&=\frac{S_0(x+t)}{S_0(x)}\cdot\frac{S_0(x+t+u)}{S_0(x+t)}
+&& \text{por el paso 2, en } x \text{ y en } x+t\\
+&=\frac{S_0(x+t+u)}{S_0(x)}
+&& \text{simplificando } S_0(x+t)>0\\
+&={}_{t+u}p_x.
+&& \text{por el paso 2, con } t+u
+\end{aligned}
+$$
+
+La segunda igualdad dice algo muy intuitivo: para sobrevivir $t+u$ años, hay que sobrevivir primero $t$ años y después, ya con $x+t$, otros $u$. La usaremos todo el tiempo.
+
+### Fuerza de mortalidad
+
+La probabilidad ${}_tq_x$ mide el riesgo de morir durante un intervalo. Para medirlo en un instante hace falta una intensidad, como la fuerza de interés del capítulo 1.
+
+::: {.callout-note title="Definición. Fuerza de mortalidad" icon=false}
+La **fuerza de mortalidad** (*force of mortality*) a la edad $x+t$ es
+
+$$
+\mu_{x+t}:=\lim_{h\to0^+}\frac{\Pr(T_x\leq t+h\mid T_x>t)}{h},
+$$
+
+siempre que el límite exista.
+:::
+
+Para $h$ pequeño, entonces, $\mu_{x+t}\,h$ es aproximadamente la probabilidad de que una vida que llegó a la edad $x+t$ muera en el siguiente intervalo de longitud $h$. Note que $\mu_{x+t}$ no es una probabilidad: es una tasa por unidad de tiempo, y puede ser mayor que 1.
+
+::: {.callout-important title="Resultado. Fuerza de mortalidad, sobrevida y densidad" icon=false}
+Suponga que $F_x$ es derivable con derivada continua $f_x$ y que ${}_sp_x>0$ para $0\leq s\leq t$. Entonces
+
+$$
+\boxed{
+\mu_{x+t}=\frac{f_x(t)}{{}_tp_x}=-\frac{d}{dt}\ln{}_tp_x,
+\qquad
+{}_tp_x=\exp\left(-\int_0^t\mu_{x+s}\,ds\right),
+\qquad
+f_x(t)={}_tp_x\,\mu_{x+t}.
+}
+$$
+:::
+
+La demostración tiene cinco pasos, y cada uno usa solo lo que dejó el anterior.
+
+**Paso 1.** La probabilidad de morir en $(t,t+h]$, dado que se vive en $t$, es $[F_x(t+h)-F_x(t)]/{}_tp_x$. Para $h>0$, el evento $\{T_x\leq t+h,\ T_x>t\}$ es morir en el intervalo $(t,t+h]$. Por la definición de probabilidad condicional,
+
+$$
+\Pr(T_x\leq t+h\mid T_x>t)
+=\frac{\Pr(t<T_x\leq t+h)}{\Pr(T_x>t)}
+=\frac{F_x(t+h)-F_x(t)}{{}_tp_x}.
+$$
+
+**Paso 2.** $\mu_{x+t}=f_x(t)/{}_tp_x$. Al dividir por $h$, el numerador es un cociente incremental de $F_x$, y el denominador no depende de $h$:
+
+$$
+\mu_{x+t}
+=\frac{1}{{}_tp_x}\,\lim_{h\to0^+}\frac{F_x(t+h)-F_x(t)}{h}
+=\frac{F_x'(t)}{{}_tp_x}
+=\frac{f_x(t)}{{}_tp_x}.
+$$
+
+El límite existe porque $F_x$ es derivable. Esa es la primera igualdad.
+
+**Paso 3.** $\mu_{x+t}=-\frac{d}{dt}\ln{}_tp_x$. Como ${}_tp_x=1-F_x(t)$, su derivada es $-f_x(t)$, y por la regla de la cadena,
+
+$$
+-\frac{d}{dt}\ln{}_tp_x
+=-\frac{1}{{}_tp_x}\,\frac{d}{dt}{}_tp_x
+=\frac{f_x(t)}{{}_tp_x}
+=\mu_{x+t}.
+$$
+
+Esa es la segunda igualdad. El logaritmo está definido porque ${}_tp_x>0$.
+
+**Paso 4.** ${}_tp_x=\exp\left(-\int_0^t\mu_{x+s}\,ds\right)$. El paso 3 vale en cada $s\in[0,t]$. Al integrar entre $0$ y $t$, el teorema fundamental del cálculo da
+
+$$
+\begin{aligned}
+\ln{}_tp_x-\ln{}_0p_x&=-\int_0^t\mu_{x+s}\,ds
+&& \text{integrando el paso 3}\\
+\ln{}_tp_x&=-\int_0^t\mu_{x+s}\,ds
+&& \text{porque } {}_0p_x=1 \text{ y } \ln1=0\\
+{}_tp_x&=\exp\left(-\int_0^t\mu_{x+s}\,ds\right).
+&& \text{tomando la exponencial}
+\end{aligned}
+$$
+
+**Paso 5.** $f_x(t)={}_tp_x\,\mu_{x+t}$. Basta despejar $f_x(t)$ de la igualdad del paso 2.
+
+Fíjese en la analogía con el capítulo 1. Allí, el factor de descuento era $v(t)=\exp\left(-\int_0^t\delta_s\,ds\right)$; aquí, la probabilidad de sobrevida es ${}_tp_x=\exp\left(-\int_0^t\mu_{x+s}\,ds\right)$. La fuerza de mortalidad es a la sobrevida lo que la fuerza de interés es al descuento, y esa semejanza explica por qué, más adelante, las dos se suman en un mismo exponente.
+
+La densidad $f_x(t)={}_tp_x\,\mu_{x+t}$ también se entiende sin cuentas: para morir alrededor del instante $t$ hay que llegar vivo a $t$ y morir justo ahí. Con ella se calcula la probabilidad de morir en cualquier intervalo,
+
+$$
+\Pr(t<T_x\leq t+u)=\int_t^{t+u}{}_sp_x\,\mu_{x+s}\,ds={}_tp_x-{}_{t+u}p_x.
+$$
+
+### Tiempo futuro de vida discreto
+
+Muchos productos pagan por años completos: una renta anual se paga mientras la persona esté viva al comienzo de cada año, y un seguro puede pagarse al final del año de la muerte. Para eso sirve la versión discreta de $T_x$.
+
+::: {.callout-note title="Definición. Tiempo futuro de vida discreto" icon=false}
+El **tiempo futuro de vida discreto** de una vida de edad $x$ es la variable aleatoria
+
+$$
+K_x:=\lfloor T_x\rfloor,
+$$
+
+el número de años completos que vivirá. Toma valores en $\{0,1,2,\ldots\}$, y $K_x=k$ si y solo si $k\leq T_x<k+1$.
+:::
+
+::: {.callout-important title="Resultado. Distribución de $K_x$" icon=false}
+Para $k=0,1,2,\ldots$,
+
+$$
+\boxed{
+\Pr(K_x=k)={}_kp_x-{}_{k+1}p_x={}_kp_x\,q_{x+k}={}_{k\mid}q_x.
+}
+$$
+:::
+
+**Paso 1.** Como $T_x$ es continua, $\Pr(T_x=k)=0$ para cada $k$, y entonces $\Pr(T_x\geq k)=\Pr(T_x>k)={}_kp_x$. Así,
+
+$$
+\Pr(K_x=k)=\Pr(k\leq T_x<k+1)=\Pr(T_x\geq k)-\Pr(T_x\geq k+1)={}_kp_x-{}_{k+1}p_x.
+$$
+
+**Paso 2.** Por la condición de consistencia, ${}_{k+1}p_x={}_kp_x\,p_{x+k}$, y al sacar factor común,
+
+$$
+{}_kp_x-{}_{k+1}p_x={}_kp_x\,(1-p_{x+k})={}_kp_x\,q_{x+k}.
+$$
+
+La última forma, ${}_{k\mid}q_x$, es la notación de la probabilidad diferida que definiremos en la sección de probabilidades temporales. En palabras, para que una vida complete exactamente $k$ años hay que sobrevivir $k$ años y morir en el siguiente.
+
+
+## Tablas de vida
+
+### Cohorte aleatoria y columnas de la tabla
+
+Una tabla de vida describe la distribución de la vida futura en edades enteras, y la manera más clara de entenderla es imaginar un grupo de personas que envejecen juntas. Fije una edad inicial $x_0$ y un número entero $l_{x_0}\geq1$ de vidas de esa edad, el **radix**. Suponga que sus tiempos futuros de vida, $T^{(1)},\ldots,T^{(l_{x_0})}$, son independientes y que todos tienen la distribución de $T_{x_0}$. A ese grupo hipotético lo llamamos una **cohorte**.
+
+::: {.callout-note title="Definición. Sobrevivientes y muertes de la cohorte" icon=false}
+Para una edad entera $x\geq x_0$, el **número de sobrevivientes** a la edad $x$ y el **número de muertes** entre las edades $x$ y $x+1$ son las variables aleatorias
+
+$$
+\mathcal{L}_x:=\sum_{i=1}^{l_{x_0}}\mathbf{1}_{\{T^{(i)}>x-x_0\}},
+\qquad
+\mathcal{D}_x:=\mathcal{L}_x-\mathcal{L}_{x+1}=\sum_{i=1}^{l_{x_0}}\mathbf{1}_{\{x-x_0<T^{(i)}\leq x+1-x_0\}}.
+$$
+
+Sus valores esperados son las columnas de la tabla:
+
+$$
+l_x:=E[\mathcal{L}_x],
+\qquad
+d_x:=E[\mathcal{D}_x]=l_x-l_{x+1}.
+$$
+:::
+
+Cada indicadora vale $1$ si la vida $i$ llega con vida a la edad $x$; al sumarlas se cuentan los sobrevivientes. Veamos qué distribución tienen.
+
+::: {.callout-important title="Resultado. La cohorte es binomial" icon=false}
+Con la notación de la definición,
+
+$$
+\boxed{\begin{gathered}
+\mathcal{L}_x\sim\mathrm{Bin}\!\left(l_{x_0},\ {}_{x-x_0}p_{x_0}\right),
+\qquad
+l_x=l_{x_0}\;{}_{x-x_0}p_{x_0},\\
+\mathrm{Var}(\mathcal{L}_x)=l_{x_0}\;{}_{x-x_0}p_{x_0}\,\bigl(1-{}_{x-x_0}p_{x_0}\bigr).
+\end{gathered}}
+$$
+
+Además, $\mathcal{D}_x\sim\mathrm{Bin}\!\left(l_{x_0},\ {}_{x-x_0\mid}q_{x_0}\right)$, y, condicionado a $\mathcal{L}_x=n$ con $n\geq1$, $\mathcal{D}_x\sim\mathrm{Bin}(n,\ q_x)$.
+:::
+
+**Paso 1.** Cada indicadora es una Bernoulli. Como $T^{(i)}$ tiene la distribución de $T_{x_0}$,
+
+$$
+\Pr\bigl(T^{(i)}>x-x_0\bigr)={}_{x-x_0}p_{x_0},
+$$
+
+así que $\mathbf{1}_{\{T^{(i)}>x-x_0\}}$ es una variable de Bernoulli con ese parámetro.
+
+**Paso 2.** La suma es binomial. Las indicadoras son funciones de vidas independientes, así que son independientes. La suma de $l_{x_0}$ variables de Bernoulli independientes con el mismo parámetro tiene distribución binomial.
+
+**Paso 3.** La esperanza y la varianza de $\mathcal{L}_x$ son las de la binomial, $np$ y $np(1-p)$. En particular, $l_x=l_{x_0}\;{}_{x-x_0}p_{x_0}$.
+
+**Paso 4.** $\mathcal{D}_x$ es binomial con parámetro ${}_{x-x_0\mid}q_{x_0}$. El evento $\{x-x_0<T^{(i)}\leq x+1-x_0\}$ es sobrevivir $x-x_0$ años y morir en el siguiente, cuya probabilidad es ${}_{x-x_0\mid}q_{x_0}={}_{x-x_0}p_{x_0}\,q_x$ por el resultado sobre $K_x$. Con el mismo argumento de los pasos 1 y 2, $\mathcal{D}_x$ es binomial con ese parámetro.
+
+**Paso 5.** Dado $\mathcal{L}_x=n$, $\mathcal{D}_x\sim\mathrm{Bin}(n,q_x)$. Si se sabe que $\mathcal{L}_x=n$, hay $n$ vidas que llegaron a la edad $x$. Por la definición de $T_x$, cada una tiene, desde ahí, la vida futura de una persona de edad $x$, y muere antes de $x+1$ con probabilidad $q_x$, independientemente de las demás. Así, $\mathcal{D}_x\mid\mathcal{L}_x=n\sim\mathrm{Bin}(n,q_x)$.
+
+De este resultado salen las columnas de la tabla como cocientes de valores esperados.
+
+::: {.callout-note title="Definición. Probabilidades anuales de la tabla" icon=false}
+Para una edad entera $x$ con $l_x>0$,
+
+$$
+q_x:=\frac{d_x}{l_x},
+\qquad
+p_x:=1-q_x=\frac{l_{x+1}}{l_x}.
+$$
+:::
+
+La definición es coherente con la de la sección anterior. En efecto, por los pasos 3 y 4, $d_x=l_{x_0}\;{}_{x-x_0}p_{x_0}\,q_x=l_x\,q_x$, de modo que el cociente $d_x/l_x$ es exactamente la probabilidad $q_x$ de la vida individual. El radix es una escala: no hace falta haber observado esas vidas, y en los cocientes se cancela.
+
+::: {.callout-important title="Resultado. Sobrevida en años enteros" icon=false}
+Para $n$ entero positivo,
+
+$$
+\boxed{
+{}_np_x=\prod_{j=0}^{n-1}p_{x+j}=\frac{l_{x+n}}{l_x}.
+}
+$$
+:::
+
+**Paso 1.** Por la condición de consistencia con $u=1$, ${}_{t+1}p_x={}_tp_x\,p_{x+t}$. Al aplicarla con $t=n-1,n-2,\ldots,1$,
+
+$$
+{}_np_x={}_{n-1}p_x\,p_{x+n-1}={}_{n-2}p_x\,p_{x+n-2}\,p_{x+n-1}=\cdots=\prod_{j=0}^{n-1}p_{x+j}.
+$$
+
+**Paso 2.** Al reemplazar cada $p_{x+j}=l_{x+j+1}/l_{x+j}$, el producto es telescópico:
+
+$$
+\frac{l_{x+1}}{l_x}\cdot\frac{l_{x+2}}{l_{x+1}}\cdots\frac{l_{x+n}}{l_{x+n-1}}=\frac{l_{x+n}}{l_x}.
+$$
+
+Por eso la columna $l_x$ es tan útil: con dos de sus valores se obtiene la probabilidad de sobrevivir cualquier número entero de años.
+
+::: {.callout-warning title="$d_x$ no es $q_x$" icon=false}
+$d_x$ es el número esperado de muertes en la cohorte y cambia si cambia el radix; $q_x$ es una probabilidad y no depende del radix. Y ni $l_x$ ni $d_x$ son números observados: son valores esperados de variables aleatorias.
+:::
+
+### Tabla RV08 de rentistas
+
+::: {.callout-note title="En Colombia: las tablas de mortalidad de rentistas RV08" icon=false}
+La Resolución 1555 de 2010 de la Superintendencia Financiera de Colombia adoptó las tablas de mortalidad de rentistas RV08, una para hombres y otra para mujeres, construidas con la experiencia de 2005 a 2008. Reemplazaron a las RV89 y son obligatorias desde el 1 de octubre de 2010 para las administradoras de fondos de pensiones, las administradoras de riesgos laborales y las aseguradoras de vida en sus operaciones técnicas: entre otras, las reservas matemáticas de las rentas vitalicias, el cálculo de las mesadas en retiro programado y la prima de las rentas vitalicias. Cubren las edades de 15 a 110 años, con un radix de $1\,000\,000$ de vidas a los 15 años. Para los ajustes de las reservas ya constituidas, la resolución dio un periodo de transición de hasta veinte años.[^res-1555-tablas]
+:::
+
+[^res-1555-tablas]: Superintendencia Financiera de Colombia, Resolución 1555 de 2010, artículos 2 a 8. La página de tablas de mortalidad de la Superintendencia, <https://www.superfinanciera.gov.co/publicaciones/10103719/atencion-y-servicios-a-la-ciudadania/tramites-y-servicios-/certificados-en-linea/tablas-de-mortalidad-10103719/>, lista las resoluciones que adoptan cada tabla.
+
+Las dos tablas vienen en `tidyactuarial`, en el conjunto de datos `mortality_colombia_tables`. Paola toma la de hombres para el pensionado de 62 años y la de mujeres para la pensionada de 57. Veamos un tramo de la de hombres:
+
+| $x$ | $l_x$ | $d_x$ | $x$ | $l_x$ | $d_x$ |
+|---:|---:|---:|---:|---:|---:|
+| 60 | 911 595 | 6 988 | 64 | 879 635 | 10 078 |
+| 61 | 904 607 | 7 588 | 65 | 869 557 | 11 080 |
+| 62 | 897 019 | 8 250 | 66 | 858 477 | 12 143 |
+| 63 | 888 769 | 9 134 | 67 | 846 334 | 13 265 |
+
+En una cohorte de un millón de hombres de 15 años se espera que $897\,019$ lleguen a los 62, y que $8\,250$ de ellos mueran antes de cumplir 63. Así,
+
+$$
+q_{62}=\frac{8\,250}{897\,019}=0.009197,
+\qquad
+p_{62}=\frac{888\,769}{897\,019}=0.990803.
+$$
+
+Así pues, menos de uno de cada cien pensionados de 62 años muere antes de cumplir 63. La función que arma la tabla completa es `lifetable()`.
+
+::: {.callout-note title="Función tidyactuarial: `lifetable()`" icon=false}
+`lifetable()` construye una tabla de vida anual a partir de las edades y de una de las columnas $l_x$, $q_x$, $p_x$ o $m_x$, y completa las demás.
+
+```r
+lifetable(
+  x,
+  lx = NULL,
+  qx = NULL,
+  px = NULL,
+  mx = NULL,
+  radix = NULL,
+  omega = NULL,
+  close = TRUE,
+  ax = 0.5,
+  type = c("ultimate", "select"),
+  frac = c("UDD", "CF", "Balducci"),
+  check = TRUE,
+  tol = 1e-10
+)
+```
+
+La función `lifetable()` funciona mediante los siguientes argumentos:
+
+1. `x` (obligatorio): edades enteras y consecutivas.
+2. `lx`, `qx`, `px` o `mx` (al menos uno): la columna de partida. Si se da más de una, la prioridad es `lx`, `qx`, `px`, `mx`, y la función comprueba que sean compatibles.
+3. `radix` (condicional): valor inicial de $l_x$, necesario cuando la tabla se construye sin `lx`.
+4. `omega` (opcional): edad límite; si es menor que la última edad, trunca la tabla. No inventa edades.
+5. `close` (opcional): con `TRUE`, el valor por defecto, cierra la tabla en la última edad con $q_\omega=1$. El cierre no agrega la edad siguiente, y eso importa en el último año, como veremos en la sección de edades fraccionarias.
+6. `ax` (opcional): fracción del año que viven, en promedio, quienes mueren entre $x$ y $x+1$; se usa para calcular $m_x$. Por defecto, $0.5$.
+7. `type` (opcional): `"ultimate"` o `"select"`. Es solo una etiqueta: no construye una tabla *select*.
+8. `frac` (opcional): supuesto para edades fraccionarias, `"UDD"`, `"CF"` o `"Balducci"`, que queda guardado para las funciones que lo usan.
+9. `check` y `tol` (opcionales): comprobaciones de consistencia y su tolerancia.
+
+**Salida.** Una `tibble` de clase `lifetable` con las columnas `x`, `lx`, `dx`, `qx`, `px` y `mx`.
+:::
+
+La construimos desde la columna $l_x$ publicada, para que los cálculos a mano y los de R usen exactamente los mismos números. Le agregamos una edad, la 111, con $l_{111}=0$: nadie llega con vida a los 111 años. Ese renglón no cambia ninguna probabilidad de la tabla publicada, pero le dice a `tidyactuarial` que el año que va de los 110 a los 111 existe; la razón la veremos en la sección sobre el último año de la tabla.
+
+```{r}
+#| label: tablas-rv08
+
+rv08 <- mortality_colombia_tables |>
+  dplyr::filter(table_id == "RV08_Rentistas_2005_2008")
+
+rv08_hombres <- rv08 |> dplyr::filter(sex == "male")
+rv08_mujeres <- rv08 |> dplyr::filter(sex == "female")
+
+tabla_hombres <- lifetable(
+  x = c(rv08_hombres$x, 111),       # edades de 15 a 110, más la 111
+  lx = c(rv08_hombres$lx, 0),       # sobrevivientes publicados; l_111 = 0
+  frac = "UDD"                      # supuesto para edades fraccionarias
+)
+
+tabla_mujeres <- lifetable(
+  x = c(rv08_mujeres$x, 111),
+  lx = c(rv08_mujeres$lx, 0),
+  frac = "UDD"
+)
+```
+
+```{r}
+#| label: tabla-rv08-tramo
+#| echo: false
+#| results: asis
+
+tabla_hombres |>
+  dplyr::filter(x >= 60, x <= 67) |>
+  dplyr::transmute(
+    Edad = as.character(x),
+    `l_x` = formatear_numero(lx, 0),
+    `d_x` = formatear_numero(dx, 0),
+    `q_x` = qx,
+    `p_x` = px
+  ) |>
+  tabla_resultado(
+    titulo = "RV08 de hombres, edades 60 a 67",
+    digits = 6,
+    align = c("c", "r", "r", "r", "r")
+  )
+```
+
+```{r}
+#| label: auditoria-q62
+#| echo: false
+#| results: asis
+
+fila_62 <- tabla_hombres |> dplyr::filter(x == 62)
+
+tabla_comparacion(
+  magnitud = c("q_62", "p_62"),
+  analitico = c(8250 / 897019, 888769 / 897019),
+  paquete = c(fila_62$qx, fila_62$px),
+  digits = 6,
+  titulo = "Auditoría de las probabilidades anuales a los 62 años"
+)
+```
+
+¿Qué dice el resultado de la cohorte binomial sobre la cartera de Paola? Suponga que la aseguradora tuviera $1\,000$ pensionados de 62 años con la mortalidad de la RV08 y vidas independientes. El número de muertes del próximo año sería $\mathcal{D}\sim\mathrm{Bin}(1\,000,\ q_{62})$, con media $1\,000\,q_{62}=9.197$ y desviación estándar $\sqrt{1\,000\,q_{62}\,p_{62}}=3.0187$. La tabla dice cuántas muertes esperar; la binomial dice cuánto pueden variar alrededor de esa cifra:
+
+```{r}
+#| label: cartera-binomial
+
+q62 <- fila_62$qx
+
+muertes_cartera <- tibble::tibble(
+  muertes = 0:20                          # muertes posibles en el año
+) |>
+  dplyr::mutate(
+    probabilidad = dbinom(muertes, size = 1000, prob = q62),
+    acumulada = pbinom(muertes, size = 1000, prob = q62)
+  )
+
+prob_15_o_mas <- 1 - pbinom(14, size = 1000, prob = q62)  # Pr(D >= 15)
+```
+
+La probabilidad de que mueran 15 o más pensionados en el año, más de una vez y media lo esperado, es `r formatear_numero(prob_15_o_mas, 4)`. Una cartera más grande tiene, en proporción, menos variabilidad: la desviación estándar crece como $\sqrt{n}$, y la media, como $n$.
+
+### Forma de la mortalidad
+
+Con la tabla completa en R se puede ver toda la curva. Como $q_x$ va de unas pocas diezmilésimas a 1, conviene graficarla en escala logarítmica:
+
+```{r}
+#| label: grafico-curva-mortalidad
+#| fig-cap: >-
+#|   Probabilidad anual de muerte en la RV08, por sexo, en escala
+#|   logarítmica.
+
+dplyr::bind_rows(
+  tabla_hombres |> dplyr::mutate(sexo = "Hombres"),
+  tabla_mujeres |> dplyr::mutate(sexo = "Mujeres")
+) |>
+  dplyr::filter(x < 110) |>                  # sin el cierre q = 1
+  ggplot2::ggplot(ggplot2::aes(x = x, y = qx, colour = sexo)) +
+  ggplot2::geom_line(linewidth = 1.1) +
+  escala_color_libro(
+    values = purrr::keep_at(colores_libro, c("azul", "rojo")),
+    breaks = c("Hombres", "Mujeres")
+  ) +
+  ggplot2::scale_y_log10(labels = scales::label_number()) +
+  ggplot2::labs(
+    x = "Edad",
+    y = "q_x, en escala logarítmica",
+    colour = NULL,
+    title = "La mortalidad de los rentistas crece casi exponencialmente"
+  ) +
+  ggplot2::theme_minimal() +
+  ggplot2::theme(legend.position = "bottom")
+```
+
+La gráfica muestra tres rasgos que se repiten en las tablas de mortalidad adulta. El primero es un crecimiento «casi» exponencial. Precisemos qué quiere decir. Si la fuerza de mortalidad creciera exactamente de forma exponencial, $\mu_x=B\,c^x$, su tasa de crecimiento anual,
+
+$$
+g_x:=\frac{\mu_{x+1}}{\mu_x}-1,
+$$
+
+sería la misma constante $c-1$ en todas las edades, y $\ln\mu_x=\ln B+x\ln c$ sería una recta. Con la RV08 podemos medir $g_x$ directamente. Usamos $\mu_x=-\ln p_x$, que es la fuerza de mortalidad del año bajo el supuesto de fuerza constante que veremos en la sección siguiente, y calculamos la tasa media de crecimiento en cuatro tramos de edad: entre las edades $a$ y $b$, es la tasa constante que lleva $\mu_a$ a $\mu_b$,
+
+$$
+\bar g_{a,b}:=\left(\frac{\mu_b}{\mu_a}\right)^{1/(b-a)}-1.
+$$
+
+```{r}
+#| label: crecimiento-mortalidad
+
+tramos <- tibble::tibble(
+  desde = c(40, 60, 80, 96),
+  hasta = c(60, 80, 96, 108)
+)
+
+mu_hombres <- tabla_hombres |>
+  dplyr::filter(x <= 109) |>
+  dplyr::transmute(x, mu = -log(px))      # fuerza constante en el año
+
+crecimiento <- tramos |>
+  dplyr::mutate(
+    mu_desde = purrr::map_dbl(            # mu al comienzo del tramo
+      desde, \(a) dplyr::filter(mu_hombres, x == a)$mu
+    ),
+    mu_hasta = purrr::map_dbl(            # mu al final del tramo
+      hasta, \(b) dplyr::filter(mu_hombres, x == b)$mu
+    ),
+    g = (mu_hasta / mu_desde)^(1 / (hasta - desde)) - 1,
+    duplicacion = log(2) / log(1 + g)     # años para duplicarse
+  )
+```
+
+```{r}
+#| label: tabla-crecimiento-mortalidad
+#| echo: false
+#| results: asis
+
+crecimiento |>
+  dplyr::transmute(
+    Tramo = paste(desde, "a", hasta, "años"),
+    `Crecimiento anual de mu, en %` = 100 * g,
+    `Años para que mu se duplique` = duplicacion
+  ) |>
+  tabla_resultado(
+    titulo = "Crecimiento de la fuerza de mortalidad en la RV08 de hombres",
+    digits = 2,
+    align = c("l", "r", "r")
+  )
+```
+
+La fuerza de mortalidad crece entre un `r formatear_numero(100 * min(crecimiento$g), 1)` % y un `r formatear_numero(100 * max(crecimiento$g), 1)` % por año, y se duplica cada `r formatear_numero(min(crecimiento$duplicacion), 1)` a `r formatear_numero(max(crecimiento$duplicacion), 1)` años. Ese es el «casi»: la tasa de crecimiento es parecida en todos los tramos, pero no es constante. Es menor antes de los 60 años, donde todavía pesan las causas de muerte que no dependen tanto de la edad, y mayor después. En la escala logarítmica de la gráfica, esas diferencias se ven como una curva ligeramente arqueada, no como una recta perfecta. En las poblaciones con datos confiables a edades muy altas se observa además lo contrario: por encima de los 90 o 95 años, el crecimiento se frena.[^thatcher-1999] En la RV08 el tramo final crece más rápido porque la tabla tiene que cerrarse a los 110 años con $q_{110}=1$. Volveremos a esta idea en las leyes de mortalidad, donde el crecimiento constante es la ley de Gompertz y el freno a edades altas es la ley de Perks.
+
+[^thatcher-1999]: A. R. Thatcher, «The Long-Term Pattern of Adult Mortality and the Highest Attained Age», *Journal of the Royal Statistical Society, Series A*, vol. 162, n.º 1, 1999, pp. 5-43.
+
+El segundo rasgo es la sobremortalidad masculina, que estudiamos en la subsección siguiente. El tercero es la convergencia a edades muy altas: por encima de los 90 años las dos curvas se acercan, y a los 105 casi coinciden.
+
+### Sobremortalidad masculina
+
+En la RV08, la probabilidad de muerte de los hombres es mayor que la de las mujeres en casi todas las edades. Calculemos la razón $q_x^{\text{hombres}}/q_x^{\text{mujeres}}$ edad por edad:
+
+```{r}
+#| label: razon-sexos-rv08
+
+razon_rv08 <- tabla_hombres |>
+  dplyr::select(x, q_hombres = qx) |>
+  dplyr::inner_join(
+    tabla_mujeres |> dplyr::select(x, q_mujeres = qx),
+    by = "x"
+  ) |>
+  dplyr::filter(x <= 109) |>                 # sin las edades de cierre
+  dplyr::mutate(razon = q_hombres / q_mujeres)
+
+razon_hasta_62 <- razon_rv08 |> dplyr::filter(x <= 62)
+mujeres_mayor <- razon_rv08 |> dplyr::filter(razon < 1)
+```
+
+Entre los 15 y los 62 años, la razón está entre `r formatear_numero(min(razon_hasta_62$razon), 3)` y `r formatear_numero(max(razon_hasta_62$razon), 3)`: la mortalidad masculina es casi exactamente 1.78 veces la femenina. Una razón tan estable es, con mucha probabilidad, una huella de la manera en que se graduó la tabla, más que un hecho biológico. Después la razón baja, y a los `r mujeres_mayor$x` años se invierte: la $q_x$ de las mujeres, `r formatear_numero(mujeres_mayor$q_mujeres, 6)`, supera a la de los hombres, `r formatear_numero(mujeres_mayor$q_hombres, 6)`.
+
+La población general muestra un patrón más rico. `tidyactuarial` trae, en el conjunto de datos `mortality_regions`, las tablas de vida de 2023 de las Naciones Unidas para 67 países, entre ellos Colombia, de los 0 a los 99 años.[^wpp-2024] Con ellas, la razón entre sexos de la población colombiana se ve así:
+
+[^wpp-2024]: Naciones Unidas, Departamento de Asuntos Económicos y Sociales, División de Población, *World Population Prospects 2024*, tablas de vida completas, estimaciones de 2023, <https://population.un.org/wpp/>.
+
+```{r}
+#| label: razon-sexos-colombia
+
+colombia <- mortality_regions |>
+  dplyr::filter(location == "Colombia", sex != "both", x <= 99) |>
+  dplyr::select(sex, x, qx) |>
+  tidyr::pivot_wider(names_from = sex, values_from = qx) |>
+  dplyr::mutate(razon = male / female)       # hombres sobre mujeres
+
+pico <- colombia |> dplyr::slice_max(razon, n = 1)
+mujeres_mayor_col <- colombia |> dplyr::filter(razon < 1)
+```
+
+```{r}
+#| label: grafico-razon-sexos
+#| fig-cap: >-
+#|   Razón entre la probabilidad anual de muerte de hombres y de mujeres en
+#|   la población colombiana de 2023 y en la RV08.
+
+dplyr::bind_rows(
+  colombia |> dplyr::transmute(x, razon, fuente = "Colombia 2023"),
+  razon_rv08 |> dplyr::transmute(x, razon, fuente = "RV08")
+) |>
+  ggplot2::ggplot(ggplot2::aes(x = x, y = razon, colour = fuente)) +
+  ggplot2::geom_hline(
+    yintercept = 1, linetype = "dashed",
+    colour = purrr::pluck(colores_libro, "gris")
+  ) +
+  ggplot2::geom_line(linewidth = 1.1) +
+  escala_color_libro(
+    values = purrr::keep_at(colores_libro, c("rojo", "azul")),
+    breaks = c("Colombia 2023", "RV08")
+  ) +
+  ggplot2::labs(
+    x = "Edad",
+    y = "q hombres / q mujeres",
+    colour = NULL,
+    title = "Los hombres jóvenes mueren hasta cuatro veces más"
+  ) +
+  ggplot2::theme_minimal() +
+  ggplot2::theme(legend.position = "bottom")
+```
+
+En la población colombiana, la razón sube bruscamente desde los 15 años y alcanza su máximo, `r formatear_numero(pico$razon, 2)`, a los `r pico$x` años: a esa edad un hombre tiene cuatro veces la probabilidad de morir de una mujer. Esa joroba masculina se debe sobre todo a causas externas. Según el DANE, en 2025 el 66.9 % de las muertes de jóvenes de 18 a 28 años se debió a causas no naturales, y entre ellas predominaron los homicidios.[^dane-2025] Por encima de los 40 años la razón baja y se estabiliza alrededor de 1.5, y en las edades más altas se acerca a 1. La RV08 no muestra la joroba porque es una tabla de rentistas: empieza a los 15 años, está suavizada y describe a una población que llegó a pensionarse.
+
+[^dane-2025]: DANE, *Estadísticas Vitales (EEVV), año acumulado 2025pr*, comunicado de prensa del 20 de marzo de 2026, <https://www.dane.gov.co/files/operaciones/EEVV/2026/20-mar-2026/cp-EEVV-Defunciones-IIsem2025pr.pdf>.
+
+¿Por qué mueren más los hombres? La literatura distingue dos grupos de causas.[^hossin-2021] Las biológicas incluyen la protección cardiovascular que dan los estrógenos hasta la menopausia, el efecto de la testosterona sobre el riesgo cardiovascular, una respuesta inmunitaria más fuerte en las mujeres y la hipótesis del cromosoma X sin respaldo: los hombres tienen un solo cromosoma X, y un gen defectuoso en él no se compensa con una segunda copia. Las conductuales y sociales incluyen el mayor consumo de tabaco y de alcohol, los riesgos laborales, las conductas de riesgo y los accidentes. La ventaja femenina tiene, además, un componente que no depende de la conducta: aparece desde la infancia y se ha observado incluso en hambrunas y epidemias.[^zarulli-2018]
+
+[^hossin-2021]: M. Z. Hossin, «The male disadvantage in life expectancy: can we close the gender gap?», *International Health*, vol. 13, n.º 5, 2021, pp. 482-484.
+
+[^zarulli-2018]: V. Zarulli, J. A. Barthold Jones, A. Oksuzyan, R. Lindahl-Jacobsen, K. Christensen y J. W. Vaupel, «Women live longer than men even during severe famines and epidemics», *Proceedings of the National Academy of Sciences*, vol. 115, n.º 4, 2018, pp. E832-E840.
+
+Eso no quiere decir que la mortalidad femenina sea menor a cualquier edad. Ya vimos que en la RV08 se invierte a los 109 años, y en la población colombiana de 2023 la $q_x$ de las niñas supera a la de los niños a `r if (nrow(mujeres_mayor_col) == 1) "la edad de" else "las edades de"` `r paste(mujeres_mayor_col$x, collapse = ", ")` año. En las edades fértiles, además, las mujeres enfrentan riesgos que los hombres no tienen: en Colombia, la razón de mortalidad materna fue de 45.6 muertes por cada 100 000 nacidos vivos en 2024.[^dane-materna] La sobremortalidad masculina es una regularidad fuerte, pero depende de la edad, de la población y de la época.
+
+[^dane-materna]: DANE, *Estadísticas Vitales (EEVV), primer semestre de 2025pr*, boletín técnico del 6 de febrero de 2026, <https://www.dane.gov.co/files/operaciones/EEVV/2026/6-feb-2026/bol-EEVV-Isem2025pr.pdf>. La cifra corrige la publicada inicialmente, 45.8.
+
+Para una aseguradora, estas diferencias son dinero. La pensionada de 57 años, por ejemplo, empieza a cobrar cinco años antes que el pensionado de 62 y, como veremos, se espera que cobre durante más de ocho años más. En el capítulo de anualidades contingentes volveremos sobre esto y veremos qué le pasa al precio de una renta cuando la tabla con que se tarifa no refleja la mortalidad de quienes la compran; la RV08, por ejemplo, se construyó con la experiencia de 2005 a 2008 y es la tabla de rentistas vigente desde 2010.
+
+### Tasa central de mortalidad
+
+Además de $q_x$ y de $\mu_x$, en la construcción de tablas se usa una tercera medida.
+
+::: {.callout-note title="Definición. Exposición y tasa central de mortalidad" icon=false}
+Los **años vividos** por la cohorte entre las edades $x$ y $x+1$ y la **tasa central de mortalidad** son
+
+$$
+L_x:=\int_0^1l_{x+s}\,ds,
+\qquad
+m_x:=\frac{d_x}{L_x}.
+$$
+:::
+
+$L_x$ es la exposición al riesgo, en años-persona, y $m_x$ mide muertes por año de exposición: es una tasa, no una probabilidad. Para calcular $L_x$ hace falta saber cómo se reparten las muertes dentro del año, y ahí aparecen los supuestos de la sección siguiente. Con los dos más usados, la tasa central tiene fórmulas cerradas.
+
+::: {.callout-important title="Resultado. Tasa central bajo dos supuestos" icon=false}
+Si las muertes se distribuyen uniformemente dentro del año, es decir, $l_{x+s}=l_x-s\,d_x$ para $0\leq s\leq1$, entonces
+
+$$
+\boxed{m_x=\frac{q_x}{1-\tfrac12\,q_x}.}
+$$
+
+Si la fuerza de mortalidad es constante dentro del año, es decir, $\mu_{x+s}=\mu_x$ para $0\leq s<1$, entonces
+
+$$
+\boxed{m_x=\mu_x=-\ln p_x.}
+$$
+:::
+
+Veamos los dos casos por separado.
+
+**Paso 1.** Con muertes uniformes, $L_x=l_x-\tfrac12\,d_x$. Como $l_{x+s}=l_x-s\,d_x$,
+
+$$
+\begin{aligned}
+L_x&=\int_0^1(l_x-s\,d_x)\,ds
+&& \text{por la definición de } L_x\\
+&=\Bigl[\,l_x\,s-\tfrac12\,s^2\,d_x\Bigr]_0^1
+&& \text{integrando un polinomio en } s\\
+&=l_x-\tfrac12\,d_x.
+&& \text{evaluando en } s=1 \text{ y } s=0
+\end{aligned}
+$$
+
+En promedio, quienes mueren en el año viven medio año.
+
+**Paso 2.** Con muertes uniformes, $m_x=q_x/\bigl(1-\tfrac12\,q_x\bigr)$. Al dividir,
+
+$$
+m_x=\frac{d_x}{l_x-\tfrac12\,d_x}
+=\frac{d_x/l_x}{1-\tfrac12\,d_x/l_x}
+=\frac{q_x}{1-\tfrac12\,q_x},
+$$
+
+donde en el segundo paso dividimos numerador y denominador por $l_x$ y en el tercero usamos $q_x=d_x/l_x$.
+
+**Paso 3.** Con fuerza constante, $l_{x+s}=l_x\,e^{-s\mu_x}$ y $\mu_x=-\ln p_x$. Por el resultado de la fuerza de mortalidad, con $\mu_{x+s}=\mu_x$, la probabilidad de sobrevivir una fracción $s$ es $\exp\left(-\int_0^s\mu_x\,du\right)=e^{-s\mu_x}$, así que $l_{x+s}=l_x\,e^{-s\mu_x}$. En particular, con $s=1$, $l_{x+1}=l_x\,e^{-\mu_x}$, es decir, $p_x=e^{-\mu_x}$ y $\mu_x=-\ln p_x$.
+
+**Paso 4.** Con fuerza constante, $L_x=d_x/\mu_x$ y $m_x=\mu_x$:
+
+$$
+\begin{aligned}
+L_x&=\int_0^1l_x\,e^{-s\mu_x}\,ds
+&& \text{por el paso 3}\\
+&=l_x\,\frac{1-e^{-\mu_x}}{\mu_x}
+&& \text{integrando la exponencial}\\
+&=\frac{l_x-l_{x+1}}{\mu_x}=\frac{d_x}{\mu_x},
+&& \text{porque } l_x\,e^{-\mu_x}=l_{x+1}
+\end{aligned}
+$$
+
+y entonces $m_x=d_x/L_x=\mu_x$.
+
+A los 62 años las tres medidas casi coinciden; a los 100 ya no:
+
+```{r}
+#| label: tres-medidas-mortalidad
+
+tres_medidas <- tabla_hombres |>
+  dplyr::filter(x %in% c(62, 80, 100)) |>
+  dplyr::mutate(
+    m_udd = qx / (1 - qx / 2),     # tasa central con muertes uniformes
+    mu_cf = -log(px)               # fuerza constante en el año
+  )
+```
+
+```{r}
+#| label: tabla-tres-medidas
+#| echo: false
+#| results: asis
+
+tres_medidas |>
+  dplyr::transmute(
+    Edad = as.character(x),
+    `q_x` = qx,
+    `m_x con muertes uniformes` = m_udd,
+    `mu_x con fuerza constante` = mu_cf,
+    `m_x de lifetable()` = mx
+  ) |>
+  tabla_resultado(
+    titulo = "Tres medidas de mortalidad en la RV08 de hombres",
+    digits = 6,
+    align = c("c", "r", "r", "r", "r")
+  )
+```
+
+La columna `mx` de `lifetable()` usa $L_x=l_{x+1}+a_x\,d_x$ con $a_x=0.5$, que es la fórmula de las muertes uniformes, y coincide con la tercera columna. Cuando $q_x$ es pequeña, $q_x\approx m_x\approx\mu_x$, porque $-\ln(1-q)\approx q$ y $q/(1-q/2)\approx q$. A los 100 años, con $q_{100}=0.2940$, la tasa central ya es un 17 % mayor que la probabilidad. Las tres miden mortalidad, pero no son la misma cantidad.
+
+
+## Probabilidades temporales y diferidas
+
+Con la tabla en la mano, Paola puede responder la primera pregunta del comité. Hay tres probabilidades básicas: la de que una vida de edad $x$ sobreviva $t$ años, la de que muera antes, y la de que sobreviva un tiempo y muera en un intervalo posterior. Las dos primeras ya las tenemos; la tercera es nueva.
+
+::: {.callout-note title="Definición. Probabilidad diferida de muerte" icon=false}
+La probabilidad de que una vida de edad $x$ sobreviva $t$ años y muera en los $u$ años siguientes es
+
+$$
+{}_{t\mid u}q_x:=\Pr(t<T_x\leq t+u).
+$$
+:::
+
+::: {.callout-important title="Resultado. Tres formas de la probabilidad diferida" icon=false}
+$$
+\boxed{
+{}_{t\mid u}q_x={}_tp_x-{}_{t+u}p_x={}_tp_x\;{}_uq_{x+t},
+}
+$$
+
+y, si $t$ y $u$ son enteros, ${}_{t\mid u}q_x=\dfrac{l_{x+t}-l_{x+t+u}}{l_x}$.
+:::
+
+**Paso 1.** Como $\{T_x>t+u\}\subseteq\{T_x>t\}$, el evento $\{t<T_x\leq t+u\}$ es la diferencia de los dos, y $\Pr(t<T_x\leq t+u)=\Pr(T_x>t)-\Pr(T_x>t+u)={}_tp_x-{}_{t+u}p_x$.
+
+**Paso 2.** Por la condición de consistencia, ${}_{t+u}p_x={}_tp_x\;{}_up_{x+t}$, y al sacar factor común, ${}_tp_x-{}_{t+u}p_x={}_tp_x\,(1-{}_up_{x+t})={}_tp_x\;{}_uq_{x+t}$.
+
+**Paso 3.** Con años enteros, ${}_tp_x=l_{x+t}/l_x$ y ${}_{t+u}p_x=l_{x+t+u}/l_x$, y basta restar.
+
+La segunda forma dice que primero hay que llegar a la edad $x+t$ y, ya ahí, morir en los $u$ años siguientes. La tercera la dice en términos de la cohorte: de las $l_x$ vidas que se esperan a la edad $x$, cuántas se espera que mueran en el intervalo.
+
+Veamos los números del pensionado de 62 años. ¿Qué probabilidad hay de que llegue a los 65, de que no llegue y de que muera precisamente entre los 65 y los 66?
+
+$$
+{}_3p_{62}=\frac{l_{65}}{l_{62}}=\frac{869\,557}{897\,019}=0.969385,
+\qquad
+{}_3q_{62}=1-0.969385=0.030615,
+$$
+
+$$
+{}_{3\mid}q_{62}=\frac{l_{65}-l_{66}}{l_{62}}=\frac{11\,080}{897\,019}=0.012352.
+$$
+
+La última también sale de la segunda forma, ${}_3p_{62}\,q_{65}=0.969385\times0.012742=0.012352$. Note que ${}_{3\mid}q_{62}$ es menor que $q_{65}$: para morir entre los 65 y los 66 hay que llegar antes a los 65.
+
+::: {.callout-note title="Funciones tidyactuarial: `t_px()` y `t_qx()`" icon=false}
+`t_px()` calcula ${}_tp_x$ y `t_qx()` calcula ${}_tq_x=1-{}_tp_x$ a partir de una tabla de vida anual, para horizontes enteros o fraccionarios.
+
+```r
+t_px(lt, x, t, frac, tidy = FALSE, check = TRUE, tol = 1e-10)
+t_qx(lt, x, t, frac, tidy = FALSE, check = TRUE, tol = 1e-10)
+```
+
+Las funciones `t_px()` y `t_qx()` funcionan mediante los siguientes argumentos:
+
+1. `lt` (obligatorio): tabla de vida creada con `lifetable()`.
+2. `x` (obligatorio): edad o edades enteras de partida.
+3. `t` (obligatorio): horizonte o horizontes, en años; puede ser fraccionario.
+4. `frac` (condicional): supuesto para la parte fraccionaria del horizonte: `"UDD"`, `"CF"` (o su alias `"CML"`) o `"Balducci"`. Si se omite, se usa el que guardó `lifetable()`.
+5. `tidy` (opcional): con `TRUE` devuelve una `tibble` con las columnas `x`, `t`, `frac` y la probabilidad.
+6. `check` y `tol` (opcionales): comprobaciones y su tolerancia.
+
+**Salida.** Un vector numérico con las probabilidades, o una `tibble` si `tidy = TRUE`.
+
+Para horizontes enteros, la función calcula ${}_np_x=l_{x+n}/l_x$; para los fraccionarios, aplica el supuesto de `frac`, que veremos en la sección siguiente. Si $x+t$ pasa de la última edad de la tabla, devuelve 0: para el paquete, esa edad es el horizonte. La probabilidad diferida no tiene función propia: se arma con las de sobrevida, como en el resultado anterior.
+:::
+
+```{r}
+#| label: probabilidades-62
+
+p3_62 <- t_px(lt = tabla_hombres, x = 62, t = 3)      # 3p62
+q3_62 <- t_qx(lt = tabla_hombres, x = 62, t = 3)      # 3q62
+
+q3_diferida_62 <- t_px(tabla_hombres, x = 62, t = 3) -     # 3p62
+  t_px(tabla_hombres, x = 62, t = 4)                       # menos 4p62
+```
+
+```{r}
+#| label: tabla-auditoria-probabilidades-62
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c("3p62", "3q62", "3|q62"),
+  analitico = c(869557, 897019 - 869557, 11080) / 897019,
+  paquete = c(p3_62, q3_62, q3_diferida_62),
+  digits = 6,
+  titulo = "Auditoría de las probabilidades del pensionado de 62 años"
+)
+```
+
+Ahora sí, la pregunta del comité. Como `t_px()` acepta un vector de horizontes, una sola llamada por tabla da todas las probabilidades de sobrevida:
+
+```{r}
+#| label: sobrevida-pensionados
+
+horizontes <- tibble::tibble(t = c(5, 10, 20, 30)) |>     # años desde hoy
+  dplyr::mutate(
+    hombre_62 = t_px(tabla_hombres, x = 62, t = t),       # tp62, hombres
+    mujer_57 = t_px(tabla_mujeres, x = 57, t = t)         # tp57, mujeres
+  )
+```
+
+```{r}
+#| label: tabla-sobrevida-pensionados
+#| echo: false
+#| results: asis
+
+horizontes |>
+  dplyr::transmute(
+    `Años` = as.character(t),
+    `Pensionado de 62 años` = hombre_62,
+    `Pensionada de 57 años` = mujer_57
+  ) |>
+  tabla_resultado(
+    titulo = "Probabilidad de que la renta siga pagándose dentro de t años",
+    digits = 4,
+    align = c("c", "r", "r")
+  )
+```
+
+```{r}
+#| label: ventaja-femenina
+#| include: false
+
+menos_mujeres <- razon_rv08 |>
+  dplyr::filter(x >= 57, x <= 80) |>
+  dplyr::mutate(menor = 1 - 1 / razon) |>   # 1 - q mujeres / q hombres
+  dplyr::pull(menor)
+```
+
+Dentro de veinte años, cuando él tenga 82, la probabilidad de que la aseguradora le siga pagando es $0.5665$, apenas mayor que la de una moneda al aire. Para ella, que tendrá 77, es $0.8256$. Y la probabilidad de que la renta de él termine entre el año 10 y el 20 es ${}_{10\mid10}q_{62}={}_{10}p_{62}-{}_{20}p_{62}=0.8558-0.5665=0.2893$; para ella, $0.1242$. La diferencia entre las dos rentas va más allá de los cinco años de edad que separan a los pensionados: entre los 57 y los 80 años, la $q_x$ femenina de la RV08 es entre un `r formatear_numero(100 * min(menos_mujeres), 0)` % y un `r formatear_numero(100 * max(menos_mujeres), 0)` % menor que la masculina, como vimos con la razón entre sexos.
+
+La gráfica completa de ${}_tp_x$ es la función de sobrevida de cada pensionado:
+
+```{r}
+#| label: grafico-sobrevida-pensionados
+#| fig-cap: >-
+#|   Función de sobrevida del pensionado de 62 años y de la pensionada
+#|   de 57, con la RV08.
+
+tibble::tibble(t = seq(0, 53, by = 0.25)) |>        # una rejilla de tiempos
+  dplyr::mutate(
+    `Pensionado de 62 años` = t_px(tabla_hombres, x = 62, t = t),
+    `Pensionada de 57 años` = t_px(tabla_mujeres, x = 57, t = t)
+  ) |>
+  tidyr::pivot_longer(-t, names_to = "vida", values_to = "tpx") |>
+  ggplot2::ggplot(ggplot2::aes(x = t, y = tpx, colour = vida)) +
+  ggplot2::geom_line(linewidth = 1.1) +
+  ggplot2::geom_vline(
+    xintercept = 20, linetype = "dashed",           # el horizonte del comité
+    colour = purrr::pluck(colores_libro, "gris")
+  ) +
+  escala_color_libro(
+    values = purrr::keep_at(colores_libro, c("azul", "rojo")),
+    breaks = c("Pensionado de 62 años", "Pensionada de 57 años")
+  ) +
+  ggplot2::labs(
+    x = "Años desde hoy, t",
+    y = "Probabilidad de sobrevida",
+    colour = NULL,
+    title = "¿Cuánto tiempo pagará la aseguradora cada renta?"
+  ) +
+  ggplot2::theme_minimal() +
+  ggplot2::theme(legend.position = "bottom")
+```
+
+
+## Edades fraccionarias
+
+Las mesadas de una renta vitalicia son mensuales, así que Paola necesitará probabilidades como ${}_{2.5}p_{62}$ o ${}_{1/12}p_{62}$. Una tabla anual no las da. Si $t=n+s$, con $n=\lfloor t\rfloor$ y $0\leq s<1$, la condición de consistencia separa el problema en dos factores,
+
+$$
+{}_tp_x={}_np_x\;{}_sp_{x+n},
+$$
+
+y el primero sale de la tabla. El segundo es la probabilidad de sobrevivir una fracción de año desde una edad entera $y=x+n$, y la tabla no dice nada sobre él: hay que hacer un supuesto sobre cómo se reparte la mortalidad dentro de cada año de edad.
+
+::: {.callout-note title="Definición. Tres supuestos para edades fraccionarias" icon=false}
+Para una edad entera $y$ y $0\leq s\leq1$:
+
+1. **Distribución uniforme de las muertes** (*uniform distribution of deaths*, UDD): $l_{y+s}:=(1-s)\,l_y+s\,l_{y+1}$, es decir, $l$ es lineal dentro del año.
+2. **Fuerza de mortalidad constante** (*constant force*, CF, también llamado *constant mortality law*, CML): $\mu_{y+s}:=\mu_y$ para $0\leq s<1$.
+3. **Supuesto de Balducci:** ${}_{1-s}q_{y+s}:=(1-s)\,q_y$, es decir, la probabilidad de morir entre $y+s$ y $y+1$ es proporcional a lo que falta del año.
+:::
+
+::: {.callout-important title="Resultado. Sobrevida y fuerza de mortalidad dentro del año" icon=false}
+Para una edad entera $y$ con $0<q_y<1$ y $0\leq s<1$,
+
+| Supuesto | ${}_sp_y$ | ${}_sq_y$ | $\mu_{y+s}$ |
+|---|---|---|---|
+| UDD | $1-s\,q_y$ | $s\,q_y$ | $\dfrac{q_y}{1-s\,q_y}$ |
+| CF | $p_y^{\,s}$ | $1-p_y^{\,s}$ | $-\ln p_y$ |
+| Balducci | $\dfrac{p_y}{1-(1-s)\,q_y}$ | $\dfrac{s\,q_y}{1-(1-s)\,q_y}$ | $\dfrac{q_y}{1-(1-s)\,q_y}$ |
+:::
+
+Deduzcamos cada fila por separado.
+
+**Paso 1.** Bajo UDD, ${}_sp_y=1-s\,q_y$, ${}_sq_y=s\,q_y$ y $\mu_{y+s}=\dfrac{q_y}{1-s\,q_y}$. El supuesto está escrito sobre $l$, así que empezamos por ahí.
+
+$$
+\begin{aligned}
+l_{y+s}&=(1-s)\,l_y+s\,l_{y+1}
+&& \text{por el supuesto UDD}\\
+&=(1-s)\,l_y+s\,l_y\,(1-q_y)
+&& \text{porque } l_{y+1}=l_y\,p_y=l_y(1-q_y)\\
+&=l_y\,(1-s\,q_y).
+&& \text{sacando } l_y \text{ y simplificando}
+\end{aligned}
+$$
+
+Al dividir por $l_y$, ${}_sp_y=l_{y+s}/l_y=1-s\,q_y$, y ${}_sq_y=1-{}_sp_y=s\,q_y$. Para la fuerza de mortalidad usamos $\mu_{y+s}=-\frac{d}{ds}\ln{}_sp_y$:
+
+$$
+\mu_{y+s}=-\frac{d}{ds}\ln(1-s\,q_y)=-\frac{-q_y}{1-s\,q_y}=\frac{q_y}{1-s\,q_y},
+$$
+
+por la regla de la cadena; el denominador es positivo porque $s\,q_y<1$.
+
+**Paso 2.** Bajo CF, ${}_sp_y=p_y^{\,s}$, ${}_sq_y=1-p_y^{\,s}$ y $\mu_{y+s}=-\ln p_y$. El supuesto está escrito sobre $\mu$, así que usamos la fórmula exponencial de la sobrevida.
+
+$$
+\begin{aligned}
+{}_sp_y&=\exp\left(-\int_0^s\mu_{y+u}\,du\right)=e^{-s\,\mu_y}
+&& \text{porque } \mu_{y+u}=\mu_y \text{ es constante}\\
+p_y&=e^{-\mu_y}
+&& \text{con } s=1 \text{, por continuidad}\\
+{}_sp_y&=\bigl(e^{-\mu_y}\bigr)^s=p_y^{\,s}.
+&& \text{reemplazando } e^{-\mu_y}=p_y
+\end{aligned}
+$$
+
+De la segunda línea, $\mu_y=-\ln p_y$, y de la tercera, ${}_sq_y=1-p_y^{\,s}$.
+
+**Paso 3.** Bajo Balducci, ${}_sp_y=\dfrac{p_y}{1-(1-s)\,q_y}$, ${}_sq_y=\dfrac{s\,q_y}{1-(1-s)\,q_y}$ y $\mu_{y+s}=\dfrac{q_y}{1-(1-s)\,q_y}$. El supuesto está escrito sobre la probabilidad de morir en lo que falta del año, así que usamos la condición de consistencia para partir el año en $[y,y+s]$ y $[y+s,y+1]$.
+
+$$
+\begin{aligned}
+p_y&={}_sp_y\;{}_{1-s}p_{y+s}
+&& \text{por la condición de consistencia}\\
+&={}_sp_y\,\bigl[1-(1-s)\,q_y\bigr]
+&& \text{porque } {}_{1-s}p_{y+s}=1-{}_{1-s}q_{y+s} \text{ y por el supuesto}\\
+{}_sp_y&=\frac{p_y}{1-(1-s)\,q_y}.
+&& \text{despejando, con } (1-s)\,q_y<1
+\end{aligned}
+$$
+
+Entonces ${}_sq_y=1-{}_sp_y=\dfrac{1-(1-s)\,q_y-p_y}{1-(1-s)\,q_y}=\dfrac{s\,q_y}{1-(1-s)\,q_y}$, porque $1-p_y=q_y$. Y como el numerador $p_y$ no depende de $s$,
+
+$$
+\mu_{y+s}=-\frac{d}{ds}\ln{}_sp_y=\frac{d}{ds}\ln\bigl[1-(1-s)\,q_y\bigr]=\frac{q_y}{1-(1-s)\,q_y}.
+$$
+
+Fíjese en lo que dice la última columna. Bajo UDD, la fuerza de mortalidad crece dentro del año, lo que es razonable para una persona que envejece. Bajo CF, es constante, y salta de un año al siguiente. Bajo Balducci, decrece dentro del año, lo que no tiene mucho sentido biológico; por eso es el menos usado de los tres, aunque tiene propiedades algebraicas cómodas. Los tres coinciden en las edades enteras, porque los tres reproducen $p_y$, y difieren en la manera en que reparten la mortalidad dentro del año.
+
+::: {.callout-important title="Resultado. Orden de los tres supuestos" icon=false}
+Para $0<s<1$ y $0<q_y<1$,
+
+$$
+\boxed{
+\frac{p_y}{1-(1-s)\,q_y}
+\;<\;
+p_y^{\,s}
+\;<\;
+1-s\,q_y.
+}
+$$
+
+Es decir, para la misma tabla, Balducci da la menor probabilidad de sobrevida fraccional y UDD la mayor.
+:::
+
+La herramienta es la desigualdad de Bernoulli: para $0<r<1$ y $-1<z\neq0$, se cumple $(1+z)^r<1+rz$.
+
+**Paso 1.** Con $z=-q_y$ y $r=s$: $p_y^{\,s}=(1-q_y)^s<1-s\,q_y$. Esa es la desigualdad de la derecha.
+
+**Paso 2.** Con $z=-q_y$ y $r=1-s$: $p_y^{\,1-s}<1-(1-s)\,q_y$. Al invertir, que cambia el sentido, y multiplicar por $p_y>0$, queda $\dfrac{p_y}{1-(1-s)\,q_y}<\dfrac{p_y}{p_y^{\,1-s}}=p_y^{\,s}$. Esa es la de la izquierda.
+
+Veamos qué tanto importa la diferencia. Para el pensionado de 62 años, ${}_{2.5}p_{62}={}_2p_{62}\;{}_{0.5}p_{64}$, con
+
+$$
+{}_2p_{62}=\frac{l_{64}}{l_{62}}=\frac{879\,635}{897\,019}=0.980620,
+\qquad
+q_{64}=\frac{10\,078}{879\,635}=0.011457.
+$$
+
+Así,
+
+$$
+\begin{aligned}
+\text{UDD:}\quad&{}_{2.5}p_{62}=0.980620\,(1-0.5\times0.011457)=0.975003,\\
+\text{CF:}\quad&{}_{2.5}p_{62}=0.980620\,(0.988543)^{0.5}=0.974987,\\
+\text{Balducci:}\quad&{}_{2.5}p_{62}=0.980620\,\frac{0.988543}{1-0.5\times0.011457}=0.974970.
+\end{aligned}
+$$
+
+El orden es el del resultado, y las diferencias aparecen en la quinta cifra decimal. A los 62 años, con $q_y$ de una centésima, el supuesto casi no importa; a edades altas, donde $q_y$ es de décimas, sí.
+
+```{r}
+#| label: sobrevida-fraccional
+
+fraccional <- tibble::tibble(supuesto = c("UDD", "CF", "Balducci")) |>
+  dplyr::mutate(
+    p_paquete = purrr::map_dbl(
+      supuesto,
+      # \(f) define una función de f: para cada supuesto de la columna,
+      # map_dbl() la evalúa y calcula 2.5p62 con ese supuesto fraccional
+      \(f) t_px(tabla_hombres, x = 62, t = 2.5, frac = f)
+    )
+  )
+
+p2_62 <- 879635 / 897019                # 2p62 = l64 / l62
+q_64 <- 10078 / 879635                  # q64 = d64 / l64
+
+p_manual <- p2_62 * c(
+  1 - 0.5 * q_64,                       # UDD
+  (1 - q_64)^0.5,                       # CF
+  (1 - q_64) / (1 - 0.5 * q_64)         # Balducci
+)
+```
+
+```{r}
+#| label: tabla-auditoria-fraccional
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = paste("2.5p62 con", fraccional$supuesto),
+  analitico = p_manual,
+  paquete = fraccional$p_paquete,
+  digits = 6,
+  titulo = "Auditoría de la sobrevida fraccional"
+)
+```
+
+### Último año de la tabla
+
+Hay un caso en que los supuestos dejan de ser parecidos: el último año. Una tabla cerrada tiene $q_\omega=1$, es decir, nadie llega con vida a $\omega+1$. ¿Cuándo, dentro de ese año, mueren los $l_\omega$ sobrevivientes? Con $q_\omega=1$ y $p_\omega=0$, las fórmulas del resultado dan
+
+$$
+\text{UDD:}\ \ {}_sp_\omega=1-s,
+\qquad
+\text{CF:}\ \ {}_sp_\omega=0^s=0,
+\qquad
+\text{Balducci:}\ \ {}_sp_\omega=\frac{0}{s}=0,
+$$
+
+para $0<s\leq1$. Bajo UDD, los sobrevivientes mueren uniformemente durante el año $[\omega,\omega+1)$ y viven, en promedio, medio año más; bajo CF y Balducci, mueren en el instante mismo en que cumplen $\omega$. La RV08 publicada sigue la primera convención: a los 110 años registra una vida media completa de $0.5$ años.
+
+Note muy bien que `tidyactuarial` no adivina esa convención. Para el paquete, la última edad de la tabla es el horizonte: `t_px()` devuelve 0 cuando $x+t$ pasa de esa edad, y `e_x(type = "complete")` integra ${}_tp_x$ solo hasta ella. Con la RV08 tal como se publica, que termina en 110, el año $[110,111)$ quedaría fuera del horizonte, y los sobrevivientes a los 110 años no sumarían ningún tiempo de vida, como si murieran al cumplirlos. Esa es la convención de CF y de Balducci, no la de UDD. Por eso construimos las tablas con la edad 111 y $l_{111}=0$: así el último año queda dentro del horizonte y el supuesto UDD actúa también en él.
+
+Comprobémoslo con ${}_{48.5}p_{62}$, la probabilidad de que el pensionado llegue a los 110 años y medio. Bajo UDD,
+
+$$
+{}_{48.5}p_{62}={}_{48}p_{62}\;{}_{0.5}p_{110}=\frac{l_{110}}{l_{62}}\,(1-0.5\,q_{110})=\frac{81}{897\,019}\times0.5=0.0000451.
+$$
+
+```{r}
+#| label: ultimo-anio-tabla
+
+tabla_hombres_publicada <- lifetable(
+  x = rv08_hombres$x,                  # la tabla como se publica: 15 a 110
+  lx = rv08_hombres$lx,
+  frac = "UDD"
+)
+
+l_110 <- rv08_hombres |> dplyr::filter(x == 110) |> dplyr::pull(lx)
+l_62 <- rv08_hombres |> dplyr::filter(x == 62) |> dplyr::pull(lx)
+
+p_48_5_publicada <- t_px(tabla_hombres_publicada, x = 62, t = 48.5)
+p_48_5_cerrada <- t_px(tabla_hombres, x = 62, t = 48.5)   # con l_111 = 0
+```
+
+```{r}
+#| label: tabla-auditoria-ultimo-anio
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = "48.5p62 bajo UDD, con la tabla cerrada en 111",
+  analitico = 0.5 * l_110 / l_62,
+  paquete = p_48_5_cerrada,
+  digits = 8,
+  titulo = "Auditoría de la sobrevida en el último año de la tabla"
+)
+```
+
+Con la tabla publicada, `t_px()` devuelve `r format(p_48_5_publicada)`. La diferencia es diminuta para una sola probabilidad, pero, como veremos en la sección siguiente, es la que separa la expectativa futura de vida que calcula el paquete de la que publica la tabla.
+
+::: {.callout-warning title="El supuesto es parte del modelo" icon=false}
+No hay una sobrevida fraccional «correcta» cuando la tabla solo está definida en edades enteras: UDD, CF y Balducci son tres maneras de interpolar. La elección debe ser coherente con el producto que se valora y con la práctica de la entidad, y debe declararse junto con la tabla, incluido lo que se supone en el último año.
+:::
+
+
+## Expectativa futura de vida y sus momentos
+
+La segunda pregunta del comité era cuántos años se espera que dure cada renta. La respuesta es el valor esperado de la vida futura, o expectativa futura de vida, y viene en dos versiones, según se cuenten años completos o tiempo continuo.
+
+::: {.callout-note title="Definición. Expectativas futuras de vida" icon=false}
+Para una vida de edad $x$ y un horizonte entero $n\geq1$,
+
+$$
+\begin{gathered}
+e_x:=E[K_x],
+\qquad
+\mathring{e}_x:=E[T_x],\\
+e_{x:\angl{n}}:=E[\min(K_x,n)],
+\qquad
+\mathring{e}_{x:\angl{n}}:=E[\min(T_x,n)].
+\end{gathered}
+$$
+
+$e_x$ es la **expectativa futura de vida discreta** y $\mathring{e}_x$ la **expectativa futura de vida completa**; las dos últimas son sus versiones **temporales**, que solo cuentan la vida vivida en los próximos $n$ años.
+:::
+
+::: {.callout-important title="Resultado. Expectativas como sumas e integrales de la sobrevida" icon=false}
+$$
+\boxed{
+e_x=\sum_{k=1}^{\infty}{}_kp_x,
+\qquad
+\mathring{e}_x=\int_0^\infty{}_tp_x\,dt,
+\qquad
+e_{x:\angl{n}}=\sum_{k=1}^{n}{}_kp_x,
+\qquad
+\mathring{e}_{x:\angl{n}}=\int_0^n{}_tp_x\,dt.
+}
+$$
+
+Además, $e_x=p_x\,(1+e_{x+1})$.
+:::
+
+La idea de la demostración es escribir cada variable aleatoria como una suma, o una integral, de indicadoras, y después tomar valor esperado término a término.
+
+**Paso 1.** Todo entero $m\geq0$ es una suma de indicadoras. Para un entero $m\geq0$, la suma $\sum_{k=1}^{\infty}\mathbf{1}_{\{m\geq k\}}$ tiene exactamente $m$ términos iguales a 1, los de $k=1,\ldots,m$, y los demás valen 0. Así, $m=\sum_{k\geq1}\mathbf{1}_{\{m\geq k\}}$, y en particular
+
+$$
+K_x=\sum_{k=1}^{\infty}\mathbf{1}_{\{K_x\geq k\}}:
+$$
+
+un indicador por cada año completo vivido.
+
+**Paso 2.** $e_x=\sum_{k\geq1}\Pr(K_x\geq k)$. Todos los sumandos son no negativos, así que el valor esperado de la serie es la serie de los valores esperados (teorema de convergencia monótona), y $E\bigl[\mathbf{1}_{\{K_x\geq k\}}\bigr]=\Pr(K_x\geq k)$:
+
+$$
+e_x=\sum_{k=1}^{\infty}\Pr(K_x\geq k).
+$$
+
+**Paso 3.** $e_x=\sum_{k\geq1}\cdot{}_kp_x$. Para $k$ entero, $\lfloor T_x\rfloor\geq k$ si y solo si $T_x\geq k$. Como $T_x$ es continua, $\Pr(T_x\geq k)=\Pr(T_x>k)={}_kp_x$, y queda $e_x=\sum_{k\geq1}\cdot{}_kp_x$.
+
+**Paso 4.** $\mathring{e}_x=\int_0^\infty{}_tp_x\,dt$. Para un número real $y\geq0$, $\int_0^\infty\mathbf{1}_{\{y>t\}}\,dt=\int_0^y dt=y$. Así, $T_x=\int_0^\infty\mathbf{1}_{\{T_x>t\}}\,dt$. Como el integrando es no negativo, el teorema de Tonelli permite intercambiar el valor esperado con la integral:
+
+$$
+\mathring{e}_x=E\left[\int_0^\infty\mathbf{1}_{\{T_x>t\}}\,dt\right]=\int_0^\infty\Pr(T_x>t)\,dt=\int_0^\infty{}_tp_x\,dt.
+$$
+
+**Paso 5.** $e_{x:\angl{n}}=\sum_{k=1}^{n}{}_kp_x$ y $\mathring{e}_{x:\angl{n}}=\int_0^n{}_tp_x\,dt$. Con el mismo argumento, $\min(K_x,n)=\sum_{k=1}^{n}\mathbf{1}_{\{K_x\geq k\}}$ y $\min(T_x,n)=\int_0^n\mathbf{1}_{\{T_x>t\}}\,dt$, y basta tomar valor esperado.
+
+**Paso 6.** $e_x=p_x\,(1+e_{x+1})$. Por la condición de consistencia, ${}_kp_x=p_x\;{}_{k-1}p_{x+1}$ para $k\geq1$. Entonces
+
+$$
+\begin{aligned}
+e_x&=\sum_{k=1}^{\infty}p_x\;{}_{k-1}p_{x+1}
+&& \text{por la condición de consistencia}\\
+&=p_x\sum_{j=0}^{\infty}{}_jp_{x+1}
+&& \text{con } j=k-1\\
+&=p_x\left(1+\sum_{j=1}^{\infty}{}_jp_{x+1}\right)
+&& \text{separando } j=0 \text{, con } {}_0p_{x+1}=1\\
+&=p_x\,(1+e_{x+1}).
+&& \text{por el paso 3, en la edad } x+1
+\end{aligned}
+$$
+
+En una tabla con edad límite $\omega$, las sumas terminan en $k=\omega-x$ y la integral en $t=\omega+1-x$, porque ${}_tp_x=0$ de ahí en adelante. La recursión se entiende sin cuentas: para vivir años completos desde $x$ hay que sobrevivir el primer año, y entonces se cuenta ese año más lo que se espera vivir desde $x+1$. Es la versión biométrica de la recursión $a_{\angl{n}}=v\,(1+a_{\angl{n-1}})$ de las anualidades.
+
+### Segundos momentos
+
+Una expectativa no dice qué tan dispersa es la vida futura, y para una aseguradora la dispersión es tan importante como el promedio.
+
+::: {.callout-important title="Resultado. Segundos momentos de la vida futura" icon=false}
+$$
+\boxed{
+E[K_x^2]=\sum_{k=1}^{\infty}(2k-1)\,{}_kp_x,
+\qquad
+E[T_x^2]=2\int_0^\infty t\;{}_tp_x\,dt,
+}
+$$
+
+y $\mathrm{Var}(K_x)=E[K_x^2]-e_x^2$, $\mathrm{Var}(T_x)=E[T_x^2]-\mathring{e}_x^{\,2}$.
+:::
+
+**Paso 1.** La suma de los primeros $m$ impares es $m^2$. Para cada entero $k\geq1$, $k^2-(k-1)^2=2k-1$. Al sumar desde $k=1$ hasta $m$, la suma de la izquierda es telescópica:
+
+$$
+\sum_{k=1}^{m}(2k-1)=\sum_{k=1}^{m}\bigl[k^2-(k-1)^2\bigr]=m^2-0^2=m^2.
+$$
+
+**Paso 2.** $K_x^2$ es una suma de indicadoras. Con $m=K_x$, y con el truco del paso 1 de la sección anterior,
+
+$$
+K_x^2=\sum_{k=1}^{K_x}(2k-1)=\sum_{k=1}^{\infty}(2k-1)\,\mathbf{1}_{\{K_x\geq k\}}.
+$$
+
+**Paso 3.** $E[K_x^2]=\sum_{k\geq1}(2k-1)\,{}_kp_x$. Los sumandos son no negativos, así que, como antes, $E[K_x^2]=\sum_{k\geq1}(2k-1)\Pr(K_x\geq k)=\sum_{k\geq1}(2k-1)\,{}_kp_x$.
+
+**Paso 4.** $E[T_x^2]=2\int_0^\infty t\;{}_tp_x\,dt$. Para $y\geq0$, $y^2=\int_0^y2t\,dt=\int_0^\infty2t\,\mathbf{1}_{\{y>t\}}\,dt$. Con $y=T_x$ y el teorema de Tonelli, $E[T_x^2]=\int_0^\infty2t\Pr(T_x>t)\,dt=2\int_0^\infty t\;{}_tp_x\,dt$.
+
+### UDD en todas las edades
+
+Bajo UDD hay una relación exacta entre las dos versiones de la vida futura. La pieza que las separa es la variable aleatoria
+
+$$
+R_x:=T_x-K_x,
+$$
+
+la fracción del año vivida en el año de la muerte, que toma valores en $[0,1)$.
+
+::: {.callout-important title="Resultado. La vida futura bajo UDD" icon=false}
+Si se cumple UDD en todos los años de edad, incluido el último, entonces $R_x$ tiene distribución uniforme en $(0,1)$ y es independiente de $K_x$. Por eso,
+
+$$
+\boxed{
+\mathring{e}_x=e_x+\frac12,
+\qquad
+\mathrm{Var}(T_x)=\mathrm{Var}(K_x)+\frac{1}{12}.
+}
+$$
+:::
+
+La demostración consiste en calcular la distribución conjunta de $(K_x,R_x)$ y ver que se factoriza.
+
+**Paso 1.** $\{K_x=k,\ R_x\leq s\}=\{k\leq T_x\leq k+s\}$. Sean $k\in\{0,1,2,\ldots\}$ y $0\leq s\leq1$. Que $K_x=k$ quiere decir $k\leq T_x<k+1$, y entonces $R_x=T_x-k$. Así,
+
+$$
+\{K_x=k,\ R_x\leq s\}=\{k\leq T_x\leq k+s\}.
+$$
+
+**Paso 2.** $\Pr(K_x=k,\ R_x\leq s)={}_kp_x\;{}_sq_{x+k}$. Por la continuidad de $T_x$ y la condición de consistencia,
+
+$$
+\begin{aligned}
+\Pr(k\leq T_x\leq k+s)&={}_kp_x-{}_{k+s}p_x
+&& \text{diferencia de sobrevidas}\\
+&={}_kp_x\,\bigl(1-{}_sp_{x+k}\bigr)
+&& \text{porque } {}_{k+s}p_x={}_kp_x\;{}_sp_{x+k}\\
+&={}_kp_x\;{}_sq_{x+k}.
+&& \text{por la definición de } {}_sq
+\end{aligned}
+$$
+
+**Paso 3.** Bajo UDD, $\Pr(K_x=k,\ R_x\leq s)=s\,\Pr(K_x=k)$. En la edad entera $x+k$, UDD da ${}_sq_{x+k}=s\,q_{x+k}$. Por el resultado de la distribución de $K_x$,
+
+$$
+\Pr(K_x=k,\ R_x\leq s)={}_kp_x\,q_{x+k}\cdot s=\Pr(K_x=k)\cdot s.
+$$
+
+**Paso 4.** $R_x$ es uniforme en $(0,1)$ e independiente de $K_x$. Al sumar sobre $k$, $\Pr(R_x\leq s)=s\sum_k\Pr(K_x=k)=s$: $R_x$ es uniforme en $(0,1)$. Y entonces el paso 3 dice que $\Pr(K_x=k,\ R_x\leq s)=\Pr(K_x=k)\,\Pr(R_x\leq s)$ para todo $k$ y todo $s$: la distribución conjunta es el producto de las marginales, es decir, $K_x$ y $R_x$ son independientes.
+
+**Paso 5.** $\mathring{e}_x=e_x+\tfrac12$ y $\mathrm{Var}(T_x)=\mathrm{Var}(K_x)+\tfrac1{12}$. Como $T_x=K_x+R_x$, con $E[R_x]=\tfrac12$ y $\mathrm{Var}(R_x)=\tfrac1{12}$ (los de una uniforme en $(0,1)$), la linealidad del valor esperado da $\mathring{e}_x=e_x+\tfrac12$, y la independencia da $\mathrm{Var}(T_x)=\mathrm{Var}(K_x)+\mathrm{Var}(R_x)=\mathrm{Var}(K_x)+\tfrac1{12}$.
+
+La condición «incluido el último» importa. Si los sobrevivientes a la edad $\omega$ murieran en el instante en que la cumplen, como en el último año bajo CF o Balducci, la fracción $R_x$ ya no sería uniforme para ellos, y la relación $\mathring{e}_x=e_x+\frac12$ dejaría de ser exacta. Es exactamente lo que pasa con `tidyactuarial` si la tabla no termina en una edad con $l_x=0$.
+
+### Expectativas de los dos pensionados
+
+Con la RV08 de hombres, para el pensionado de 62 años,
+
+$$
+e_{62}=\sum_{k=1}^{48}{}_kp_{62}=20.8271,
+\qquad
+\mathring{e}_{62}=20.8271+0.5=21.3271,
+$$
+
+y la tabla publicada registra $21.3$ años. Para la pensionada de 57, $e_{57}=29.2310$ y $\mathring{e}_{57}=29.7310$, frente a los $29.7$ de la tabla de mujeres. La renta de ella se espera que dure más de ocho años más que la de él. Calcular estas sumas a mano ya no es razonable: son 48 y 53 términos. Para eso está `e_x()`.
+
+::: {.callout-note title="Función tidyactuarial: `e_x()`" icon=false}
+`e_x()` calcula la expectativa futura de vida discreta o completa a una edad entera, para toda la vida o para un horizonte dado.
+
+```r
+e_x(
+  lt,
+  x,
+  t = NULL,
+  type = c("curtate", "complete"),
+  frac,
+  tidy = FALSE,
+  check = TRUE,
+  tol = 1e-10
+)
+```
+
+La función `e_x()` funciona mediante los siguientes argumentos:
+
+1. `lt` (obligatorio): tabla de vida creada con `lifetable()`.
+2. `x` (obligatorio): edad o edades enteras.
+3. `t` (opcional): horizonte de la expectativa temporal; con `NULL`, el valor por defecto, la expectativa es para toda la vida.
+4. `type` (opcional): `"curtate"` para la expectativa discreta $e_x$, que es el valor por defecto, o `"complete"` para la completa $\mathring{e}_x$.
+5. `frac` (condicional): supuesto fraccional para `type = "complete"`; si se omite, se usa el que guardó `lifetable()`.
+6. `tidy` (opcional): con `TRUE` devuelve una `tibble` con las columnas `x`, `t`, `type`, `frac` y la expectativa.
+7. `check` y `tol` (opcionales): comprobaciones y su tolerancia.
+
+**Salida.** Un vector numérico con las expectativas, o una `tibble` si `tidy = TRUE`.
+
+Con `type = "curtate"`, la función suma las probabilidades ${}_kp_x$; con `type = "complete"`, integra ${}_tp_x$ año por año con la fórmula cerrada de cada supuesto fraccional, hasta la última edad de la tabla. Por eso, para que el último año cuente bajo UDD, la tabla debe terminar en una edad con $l_x=0$.
+:::
+
+Calculemos con R las expectativas y, con las fórmulas de los segundos momentos, las varianzas. Para no repetir el código, guardamos las dos tablas en una columna-lista y recorremos las dos vidas con `purrr`:
+
+```{r}
+#| label: momentos-pensionados
+
+momentos_pensionados <- tibble::tibble(
+  vida = c("Hombre de 62", "Mujer de 57"),
+  tabla = list(tabla_hombres, tabla_mujeres),   # una tabla por vida
+  edad = c(62, 57)
+) |>
+  dplyr::mutate(
+    kpx = purrr::map2(                          # kpx para k = 1, ..., 60;
+      tabla, edad,                              # más allá de la tabla,
+      \(tb, x) t_px(tb, x = x, t = 1:60)        # t_px() devuelve 0
+    ),
+    e_discreta = purrr::map_dbl(kpx, sum),                 # suma de kpx
+    var_K = purrr::map_dbl(kpx, \(p) sum((2 * seq_along(p) - 1) * p)) -
+      e_discreta^2,                                        # E[K^2] - e^2
+    e_completa = e_discreta + 1 / 2,                       # UDD
+    var_T = var_K + 1 / 12,                                # UDD
+    de_T = sqrt(var_T),                                    # desviación
+    e_paquete = purrr::map2_dbl(tabla, edad, \(tb, x) e_x(tb, x = x)),
+    e_completa_paquete = purrr::map2_dbl(
+      tabla, edad,
+      \(tb, x) e_x(tb, x = x, type = "complete", frac = "UDD")
+    )
+  )
+
+pensionado <- momentos_pensionados |> dplyr::filter(edad == 62)   # él
+pensionada <- momentos_pensionados |> dplyr::filter(edad == 57)   # ella
+```
+
+```{r}
+#| label: tabla-momentos-pensionados
+#| echo: false
+#| results: asis
+
+momentos_pensionados |>
+  dplyr::transmute(
+    Vida = vida,
+    `e_x` = e_discreta,
+    `e_x completa` = e_completa,
+    `Var(K_x)` = var_K,
+    `Var(T_x)` = var_T,
+    `Desviación de T_x` = de_T
+  ) |>
+  tabla_resultado(
+    titulo = "Expectativas y momentos de la vida futura con la RV08",
+    digits = 4,
+    align = c("l", "r", "r", "r", "r", "r")
+  )
+```
+
+```{r}
+#| label: tabla-auditoria-expectativas
+#| echo: false
+#| results: asis
+
+dplyr::bind_rows(
+  momentos_pensionados |>
+    dplyr::transmute(
+      magnitud = paste0("e_", edad),
+      analitico = e_discreta,
+      tidyactuarial = e_paquete
+    ),
+  momentos_pensionados |>
+    dplyr::transmute(
+      magnitud = paste0("e_", edad, " completa"),
+      analitico = e_completa,
+      tidyactuarial = e_completa_paquete
+    )
+) |>
+  tabla_comparacion(
+    digits = 6,
+    titulo = "Auditoría de las expectativas con e_x()"
+  )
+```
+
+Las cuatro diferencias son cero gracias al cierre con $l_{111}=0$. Con las tablas tal como se publican, `e_x()` cortaría la integral a los 110 años, y cada expectativa completa saldría menor en la vida que los sobrevivientes a los 110 años viven en su último año, $\tfrac12\,l_{110}/l_x$:
+
+```{r}
+#| label: efecto-cierre
+
+tabla_mujeres_publicada <- lifetable(
+  x = rv08_mujeres$x,                   # la tabla como se publica
+  lx = rv08_mujeres$lx,
+  frac = "UDD"
+)
+
+l_57_mujeres <- rv08_mujeres |> dplyr::filter(x == 57) |> dplyr::pull(lx)
+l_110_mujeres <- rv08_mujeres |> dplyr::filter(x == 110) |> dplyr::pull(lx)
+
+perdida_62 <- pensionado$e_completa_paquete -
+  e_x(tabla_hombres_publicada, x = 62, type = "complete")
+perdida_57 <- pensionada$e_completa_paquete -
+  e_x(tabla_mujeres_publicada, x = 57, type = "complete")
+```
+
+```{r}
+#| label: tabla-auditoria-efecto-cierre
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c(
+    "e_62 completa: cerrada menos publicada",
+    "e_57 completa: cerrada menos publicada"
+  ),
+  analitico = c(0.5 * l_110 / l_62, 0.5 * l_110_mujeres / l_57_mujeres),
+  paquete = c(perdida_62, perdida_57),
+  digits = 6,
+  titulo = "Lo que pierde la expectativa completa sin el cierre"
+)
+```
+
+Son `r formatear_numero(perdida_62, 6)` y `r formatear_numero(perdida_57, 6)` años: menos de una hora de vida esperada. Cantidades así no cambian una decisión, pero una auditoría que no da cero exige saber por qué, y aquí la razón es una convención sobre el último año, no un error de cálculo.
+
+La desviación estándar de la vida futura del pensionado es de `r formatear_numero(pensionado$de_T, 2)` años, casi la mitad de su expectativa. Ese es el riesgo de longevidad de una renta vitalicia: la aseguradora sabe cuánto durará en promedio, pero cada renta en particular puede durar diez años menos o diez más. También la expectativa temporal sale de `e_x()`: en los próximos diez años, el pensionado vivirá en promedio $e_{62:\angl{10}}=\sum_{k=1}^{10}{}_kp_{62}=`r formatear_numero(e_x(tabla_hombres, x = 62, t = 10), 4)`$ años completos.
+
+### Simulación como verificación
+
+Hay otra manera de comprobar estos números, independiente de las fórmulas: simular muchas vidas con la tabla y promediar. Si las fórmulas están bien, el promedio y la varianza de las vidas simuladas deben acercarse a $\mathring{e}_{62}$ y a $\mathrm{Var}(T_{62})$ a medida que crece el número de simulaciones.
+
+::: {.callout-note title="Función tidyactuarial: `simulate_lifetime()`" icon=false}
+`simulate_lifetime()` simula el tiempo futuro de vida de una vida de edad $x$ a partir de una tabla de vida anual: primero el número de años completos $K_x$, con $\Pr(K_x=k)={}_kp_x\,q_{x+k}$, y después la fracción del año de la muerte, según el supuesto fraccional.
+
+```r
+simulate_lifetime(
+  lt,
+  x,
+  n_sim = 10000L,
+  x_col = "x",
+  qx_col = "qx",
+  method = c("inverse", "multinomial", "antithetic"),
+  frac = c("udd", "cml", "balducci", "none", "constant_force"),
+  seed = NULL,
+  include_distribution = FALSE,
+  truncation = c("conditional", "error"),
+  tol = 1e-10
+)
+```
+
+La función `simulate_lifetime()` funciona mediante los siguientes argumentos:
+
+1. `lt` (obligatorio): tabla de vida con una columna de edades y una de $q_x$.
+2. `x` (obligatorio): edad inicial, que debe estar en la tabla.
+3. `n_sim` (opcional): número de vidas simuladas.
+4. `x_col` y `qx_col` (opcionales): nombres de las columnas de edades y de $q_x$.
+5. `method` (opcional): método de simulación de $K_x$: transformada inversa, muestreo multinomial o variables antitéticas.[^metodos-simulacion]
+6. `frac` (opcional): supuesto para la fracción del año de la muerte, en minúsculas: `"udd"`, `"cml"` o `"constant_force"` (fuerza constante), `"balducci"` o `"none"`.
+7. `seed` (opcional): semilla, para que la simulación se pueda reproducir.
+8. `include_distribution` (opcional): con `TRUE`, agrega la distribución de $K_x$ usada.
+9. `truncation` (opcional): qué hacer si la tabla no se cierra con $q_\omega=1$.
+10. `tol` (opcional): tolerancia numérica.
+
+**Salida.** Una `tibble` con una fila por vida simulada y, entre otras, las columnas `Kx` (años completos), `Tx` (tiempo de vida) y `death_age` (edad a la muerte).
+:::
+
+[^metodos-simulacion]: Los tres métodos generan $K_x$ con la misma distribución y difieren en la manera de hacerlo. Con la **transformada inversa**, se genera $U$ uniforme en $(0,1)$ y se toma el menor $k$ con $\Pr(K_x\leq k)\geq U$. Con el **muestreo multinomial**, se reparten de una vez las $n$ vidas simuladas entre los valores posibles de $K_x$ con una distribución multinomial de parámetros $n$ y $\Pr(K_x=k)$. Con las **variables antitéticas**, las uniformes se generan en parejas $U$ y $1-U$: como una vida corta queda emparejada con una larga, el promedio de cada pareja varía menos que el de dos vidas independientes, y la media simulada converge con menos simulaciones.
+
+```{r}
+#| label: simulacion-pensionado
+
+vidas_62 <- simulate_lifetime(
+  lt = tabla_hombres,
+  x = 62,
+  n_sim = 1000,        # vidas simuladas
+  frac = "udd",        # muertes uniformes dentro del año
+  seed = 2026          # para reproducir el resultado
+)
+
+resumen_simulacion <- vidas_62 |>
+  dplyr::summarise(
+    media = mean(Tx),
+    desviacion = sd(Tx),
+    error_estandar = sd(Tx) / sqrt(dplyr::n())   # de la media simulada
+  )
+
+distancia_simulacion <- abs(
+  resumen_simulacion$media - pensionado$e_completa
+) / resumen_simulacion$error_estandar           # en errores estándar
+```
+
+```{r}
+#| label: tabla-simulacion-pensionado
+#| echo: false
+#| results: asis
+
+tibble::tibble(
+  Magnitud = c("Expectativa de T_62", "Desviación de T_62"),
+  `Fórmula` = c(
+    pensionado$e_completa, pensionado$de_T
+  ),
+  `Simulación` = c(
+    resumen_simulacion$media, resumen_simulacion$desviacion
+  )
+) |>
+  tabla_resultado(
+    titulo = "La simulación de 1 000 vidas frente a las fórmulas",
+    digits = 4,
+    align = c("l", "r", "r")
+  )
+```
+
+La media simulada difiere de $\mathring{e}_{62}$ en `r formatear_numero(abs(resumen_simulacion$media - pensionado$e_completa), 2)` años, y el error estándar de la media es de `r formatear_numero(resumen_simulacion$error_estandar, 2)` años, así que la diferencia equivale a `r formatear_numero(distancia_simulacion, 2)` errores estándar: del tamaño que se espera por azar. Con mil vidas basta para la comprobación; para reducir el error estándar a la mitad harían falta cuatro veces más, porque decrece como $1/\sqrt{n}$. Esta verificación no es exacta, como las auditorías, sino estadística; pero es independiente, porque no usa ninguna de las fórmulas que estamos verificando.
+
+
+## Leyes analíticas de mortalidad
+
+Una tabla describe la mortalidad con una lista de números, uno por edad. Una **ley de mortalidad** la describe con una fórmula: se propone una función para $\mu_x$ y de ella salen, por el resultado de la fuerza de mortalidad, la sobrevida, la densidad y los momentos. Las leyes no reemplazan a las tablas en la práctica, pero hacen visible cómo una hipótesis sobre la mortalidad determina todo lo demás, sirven para suavizar una tabla observada y algunas describen sorprendentemente bien los datos.
+
+Antes de estudiar cada ley conviene presentar la herramienta con la que las llevaremos a R, porque la usaremos con todas. Una ley da $\mu_x$ para cualquier edad real, mientras que una tabla anual necesita una probabilidad $q_x$ por edad entera. El puente es el resultado de la fuerza de mortalidad aplicado a un año:
+
+$$
+q_x=1-p_x=1-\exp\left(-\int_x^{x+1}\mu_s\,ds\right).
+$$
+
+`tidyactuarial` hace ese cálculo con la función `mortality_law_table()`: integra la ley año por año y arma con esas probabilidades una tabla de vida como las de `lifetable()`. La tabla que produce no es, entonces, una aproximación de la ley en las edades enteras: es la ley misma, evaluada año por año. La aproximación aparece solo dentro de cada año, cuando se usa un supuesto fraccional.
+
+::: {.callout-note title="Función tidyactuarial: `mortality_law_table()`" icon=false}
+`mortality_law_table()` construye una tabla de vida anual a partir de una ley paramétrica de mortalidad.
+
+```r
+mortality_law_table(
+  law = c(
+    "Exponential", "Gompertz", "Makeham", "Weibull",
+    "Logistic", "DeMoivre", "Beta", "HeligmanPollard"
+  ),
+  x_min,
+  x_max,
+  ...,
+  params = NULL,
+  frac = c("CF", "UDD", "Balducci", "CML"),
+  l0 = 1e5,
+  close = TRUE,
+  a_x = 0.5,
+  check = TRUE,
+  tol = 1e-10,
+  radix = NULL,
+  ax = NULL
+)
+```
+
+La función `mortality_law_table()` funciona mediante los siguientes argumentos:
+
+1. `law` (obligatorio): la ley. En este capítulo usamos `"DeMoivre"`, `"Exponential"`, `"Gompertz"`, `"Makeham"` y `"HeligmanPollard"`.
+2. `x_min` y `x_max` (obligatorios): primera y última edad de la tabla, con `x_min < x_max`.
+3. `...` (obligatorio): los parámetros de la ley, con su nombre: `omega` para De Moivre; `lambda` para la exponencial; `B` y `c` para Gompertz; `A`, `B` y `c` para Makeham; `shape` y `scale` para Weibull; `A`, `B`, `c` y `C` para la logística de Perks; `alpha`, `beta` y `omega` para la beta; y `A`, `B`, `C`, `D`, `E`, `F_hp`, `G` y `H` para Heligman y Pollard, cuyas edades deben ser al menos 1.
+4. `params` (opcional): los mismos parámetros en una lista; los de `...` tienen prioridad.
+5. `frac` (opcional): etiqueta del supuesto fraccional que se guarda con la tabla; por defecto, `"CF"`, y `"CML"` es su alias. No interviene en el cálculo de $q_x$.
+6. `l0` (opcional): radix, el valor de $l_x$ en `x_min`.
+7. `close` (opcional): con `TRUE` cierra la tabla con $q_{x_{\max}}=1$.
+8. `a_x` (opcional): fracción del año que viven quienes mueren en él, para calcular $L_x$ y $m_x$.
+9. `check` y `tol` (opcionales): validaciones y su tolerancia.
+10. `radix` y `ax` (obsoletos): nombres antiguos de `l0` y `a_x`.
+
+**Salida.** Una `tibble` con las columnas `x`, `law`, `frac`, `mu_x`, `qx`, `px`, `lx`, `dx`, `Lx`, `Tx`, `ex` y `mx`. Para las leyes definidas por $\mu_x$, $q_x=1-\exp\left(-\int_x^{x+1}\mu_s\,ds\right)$; las de De Moivre, beta y Heligman y Pollard definen $q_x$ directamente.
+
+Como la tabla se cierra en `x_max`, conviene escoger una edad final suficientemente alta para que el cierre no corte la ley donde todavía hay sobrevivientes apreciables.
+:::
+
+### De Moivre
+
+La ley de De Moivre supone que la edad al morir de un recién nacido es uniforme entre $0$ y una edad límite $\omega$: $S_0(x)=1-x/\omega$ para $0\leq x\leq\omega$.
+
+::: {.callout-important title="Resultado. La ley de De Moivre" icon=false}
+Para $0\leq x<\omega$ y $0\leq t\leq\omega-x$,
+
+$$
+\boxed{\begin{gathered}
+{}_tp_x=\frac{\omega-x-t}{\omega-x},
+\qquad
+\mu_{x+t}=\frac{1}{\omega-x-t},\\
+\mathring{e}_x=\frac{\omega-x}{2},
+\qquad
+\mathrm{Var}(T_x)=\frac{(\omega-x)^2}{12}.
+\end{gathered}}
+$$
+:::
+
+**Paso 1.** ${}_tp_x=(\omega-x-t)/(\omega-x)$. Por la condición de consistencia,
+
+$$
+{}_tp_x=\frac{S_0(x+t)}{S_0(x)}=\frac{1-(x+t)/\omega}{1-x/\omega}=\frac{\omega-x-t}{\omega-x},
+$$
+
+donde en el último paso multiplicamos numerador y denominador por $\omega$.
+
+**Paso 2.** $T_x$ es uniforme en $(0,\omega-x)$. Por el paso 1, $F_x(t)=1-{}_tp_x=\dfrac{t}{\omega-x}$ para $0\leq t\leq\omega-x$: es la función de distribución de una uniforme en $(0,\omega-x)$. La vida futura de una persona de edad $x$ es, otra vez, uniforme, ahora en el intervalo que le queda hasta $\omega$.
+
+**Paso 3.** $\mathring{e}_x=(\omega-x)/2$ y $\mathrm{Var}(T_x)=(\omega-x)^2/12$, que son la esperanza y la varianza de una uniforme en $(0,a)$ con $a=\omega-x$.
+
+**Paso 4.** $\mu_{x+t}=1/(\omega-x-t)$. Por el resultado de la fuerza de mortalidad,
+
+$$
+\mu_{x+t}=-\frac{d}{dt}\ln{}_tp_x=-\frac{d}{dt}\bigl[\ln(\omega-x-t)-\ln(\omega-x)\bigr]=\frac{1}{\omega-x-t},
+$$
+
+que crece sin límite al acercarse a $\omega$.
+
+Note que, bajo De Moivre, $l_x$ es lineal en todo el rango, así que el supuesto UDD se cumple exactamente en cada año: dentro de un año de edad, UDD es la ley de De Moivre aplicada localmente.
+
+Esa observación dice para qué sirve la ley y para qué no. Como modelo de una vida humana completa no es apropiada: su fuerza de mortalidad, $1/(\omega-x)$, cambia muy poco durante décadas y solo se dispara cerca de $\omega$, mientras que la mortalidad real crece casi exponencialmente desde la edad adulta, como vimos con la RV08. En cambio, es una buena aproximación en intervalos cortos, en los que una función de sobrevida suave se parece a una recta, y da fórmulas cerradas con las que se entienden muchos resultados antes de pasar a una tabla.
+
+::: {.callout-tip title="Ejemplo. De Moivre con edad límite 100" icon=false}
+Con $\omega=100$, para una vida de 60 años, $T_{60}$ es uniforme en $(0,40)$. Así,
+
+$$
+{}_{10}p_{60}=\frac{100-60-10}{100-60}=\frac{30}{40}=0.75,
+\qquad
+\mu_{60}=\frac{1}{40}=0.025,
+\qquad
+\mathring{e}_{60}=\frac{40}{2}=20,
+$$
+
+y la desviación estándar de $T_{60}$ es $40/\sqrt{12}=11.55$ años. Una vida de 60 años tiene, entonces, tres posibilidades entre cuatro de llegar a los 70, y se espera que viva 20 años más, con una dispersión de casi doce años.
+:::
+
+Con `mortality_law_table()` comprobamos dos de esas cifras:
+
+```{r}
+#| label: ley-de-moivre
+
+tabla_de_moivre <- mortality_law_table(
+  law = "DeMoivre",
+  x_min = 60,
+  x_max = 100,
+  omega = 100,        # edad límite
+  l0 = 100000         # radix a los 60 años
+)
+
+de_moivre_paquete <- c(
+  t_px(tabla_de_moivre, x = 60, t = 10),                           # 10p60
+  e_x(tabla_de_moivre, x = 60, type = "complete", frac = "UDD")    # e60
+)
+```
+
+```{r}
+#| label: tabla-auditoria-de-moivre
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c("10p60 con De Moivre", "e_60 completa con De Moivre"),
+  analitico = c(30 / 40, 40 / 2),
+  paquete = de_moivre_paquete,
+  digits = 6,
+  titulo = "Auditoría de la ley de De Moivre"
+)
+```
+
+### Fuerza constante
+
+Si $\mu_x=\lambda>0$ para toda edad, la fórmula exponencial de la sobrevida da ${}_tp_x=e^{-\lambda t}$: $T_x$ es exponencial, con media $1/\lambda$ y varianza $1/\lambda^2$. Tres comentarios sobre esta ley.
+
+El primero es la **pérdida de memoria**: para $t,u\geq0$,
+
+$$
+\Pr(T_x>t+u\mid T_x>t)=\frac{{}_{t+u}p_x}{{}_tp_x}=\frac{e^{-\lambda(t+u)}}{e^{-\lambda t}}=e^{-\lambda u}=\Pr(T_x>u).
+$$
+
+Haber vivido $t$ años más no cambia lo que queda por vivir: la vida futura «olvida» el tiempo ya vivido.
+
+El segundo es una consecuencia del primero: ${}_tp_x$ **no depende de la edad** $x$. Una persona de 80 años tendría la misma vida futura que una de 20.
+
+El tercero es que, por eso, la ley **no es apropiada para una vida humana**. Ya vimos que en la RV08 la fuerza de mortalidad se duplica cada siete u ocho años; una ley que la mantiene constante describe, si acaso, riesgos que no dependen de la edad, como los accidentes o la falla de un componente electrónico. Donde sí es útil es aplicada a un solo año de edad: ese es el supuesto CF de la sección de edades fraccionarias.
+
+::: {.callout-tip title="Ejemplo. Una población que no envejece" icon=false}
+Suponga una población hipotética con fuerza de mortalidad constante $\lambda=0.02$ desde los 20 años. Entonces
+
+$$
+{}_{10}p_{20}={}_{10}p_{80}=e^{-0.02\times10}=e^{-0.2}=0.818731:
+$$
+
+un joven de 20 años y un adulto mayor de 80 tienen la misma probabilidad de vivir diez años más. Con la RV08 de hombres, en cambio, ${}_{10}p_{20}=`r formatear_numero(t_px(tabla_hombres, x = 20, t = 10), 4)`$ y ${}_{10}p_{80}=`r formatear_numero(t_px(tabla_hombres, x = 80, t = 10), 4)`$. La expectativa futura de vida es $1/\lambda=50$ años a cualquier edad.
+
+Si la población se representa con una tabla que empieza a los 20 años y se cierra a los 120, el cierre corta la ley: bajo fuerza constante, quienes llegan a los 120 años mueren al cumplirlos, y la expectativa completa a los 20 años pasa a ser
+
+$$
+\mathring{e}_{20}=\int_0^{100}e^{-0.02\,t}\,dt=\frac{1-e^{-0.02\times100}}{0.02}=50\,\bigl(1-e^{-2}\bigr)=43.2332.
+$$
+
+El cierre le quita casi siete años a la expectativa, porque con esta ley el $e^{-2}=13.5\%$ de la población de 20 años sigue viva a los 120.
+:::
+
+La tabla de la ley exponencial y las tres cifras del ejemplo:
+
+```{r}
+#| label: ley-exponencial
+
+tabla_exponencial <- mortality_law_table(
+  law = "Exponential",
+  x_min = 20,
+  x_max = 120,         # cierre de la tabla
+  lambda = 0.02        # fuerza de mortalidad constante
+)
+
+exponencial_paquete <- c(
+  t_px(tabla_exponencial, x = 20, t = 10),                          # 10p20
+  t_px(tabla_exponencial, x = 80, t = 10),                          # 10p80
+  e_x(tabla_exponencial, x = 20, type = "complete", frac = "CF")    # e20
+)
+```
+
+```{r}
+#| label: tabla-auditoria-exponencial
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c(
+    "10p20 con fuerza constante",
+    "10p80 con fuerza constante",
+    "e_20 completa, tabla cerrada en 120"
+  ),
+  analitico = c(exp(-0.2), exp(-0.2), 50 * (1 - exp(-2))),
+  paquete = exponencial_paquete,
+  digits = 6,
+  titulo = "Auditoría de la ley de fuerza constante"
+)
+```
+
+En la expectativa usamos el supuesto CF, que con esta ley es exacto: la fuerza de mortalidad es constante dentro de cada año porque es constante siempre.
+
+### Gompertz y Makeham
+
+En 1825, Gompertz propuso que la fuerza de mortalidad adulta crece a una tasa constante con la edad: $\mu_x=B\,c^x$, con $B>0$ y $c>1$. Makeham le agregó en 1860 un término $A\geq0$ que no depende de la edad, pensado para las muertes por accidentes y otras causas que afectan por igual a todas las edades: $\mu_x=A+B\,c^x$.
+
+::: {.callout-important title="Resultado. Sobrevida bajo Gompertz y Makeham" icon=false}
+$$
+\boxed{\begin{gathered}
+\text{Gompertz:}\ \ {}_tp_x=\exp\left[-\frac{B\,c^x}{\ln c}\,(c^t-1)\right],\\
+\text{Makeham:}\ \ {}_tp_x=e^{-At}\exp\left[-\frac{B\,c^x}{\ln c}\,(c^t-1)\right].
+\end{gathered}}
+$$
+:::
+
+La demostración es una cuenta. Bajo Gompertz,
+
+$$
+\int_0^t\mu_{x+s}\,ds=B\,c^x\int_0^tc^s\,ds=B\,c^x\,\frac{c^t-1}{\ln c},
+$$
+
+porque $\frac{d}{ds}\,c^s=c^s\ln c$.
+
+Bajo Makeham, la integral tiene además el término $\int_0^tA\,ds=At$.
+
+Basta reemplazar en ${}_tp_x=\exp\left(-\int_0^t\mu_{x+s}\,ds\right)$ y separar la exponencial de una suma en un producto.
+
+La sobrevida de Makeham es la de Gompertz multiplicada por $e^{-At}$: el término constante de la fuerza de mortalidad se vuelve un factor de la sobrevida. En escala logarítmica, la fuerza de mortalidad de Gompertz es una recta, $\ln\mu_x=\ln B+x\ln c$, con pendiente $\ln c$. La ley de Makeham no es una curiosidad histórica: la tabla estándar que usa el examen FAM, la *Standard Ultimate Life Table*, se genera con ella, con $A=0.00022$, $B=2.7\times10^{-6}$ y $c=1.124$.[^sult]
+
+[^sult]: Society of Actuaries, *Exam FAM Tables*, «Standard Ultimate Life Table»; véase también Dickson, Hardy y Waters, *Actuarial Mathematics for Life Contingent Risks*, 3.ª ed., sección 4.3.
+
+### Otras leyes de mortalidad
+
+Gompertz y Makeham describen bien la mortalidad adulta, pero no toda la vida: no tienen la mortalidad alta del primer año, ni la joroba de los hombres jóvenes, ni el freno del crecimiento a edades muy altas. Para eso se propusieron otras leyes. Estas son las que trae `mortality_law_table()`.
+
+::: {.callout-note title="Definición. Otras leyes de mortalidad" icon=false}
+1. **Weibull**, con forma $k>0$ y escala $\lambda>0$: $\mu_x:=\dfrac{k}{\lambda}\left(\dfrac{x}{\lambda}\right)^{k-1}$.
+2. **Perks**, o logística, con $A\geq0$, $B>0$, $c>1$ y $C\geq0$: $\mu_x:=\dfrac{A+B\,c^x}{1+C\,c^x}$.
+3. **Beta**, con $\alpha,\beta>0$ y edad límite $\omega$: la edad al morir de un recién nacido es $T_0=\omega X$, con $X\sim\mathrm{Beta}(\alpha,\beta)$.
+4. **Heligman y Pollard**, para edades $x\geq1$, con ocho parámetros:
+$$
+\frac{q_x}{p_x}:=A^{(x+B)^C}+D\exp\Bigl[-E\,\bigl(\ln x-\ln F\bigr)^2\Bigr]+G\,H^x.
+$$
+:::
+
+Cada una tiene su razón de ser.
+
+La de **Weibull** hace crecer la fuerza de mortalidad como una potencia de la edad, no como una exponencial. Su sobrevida tiene fórmula cerrada: como $\int_0^t\mu_{x+s}\,ds=\bigl(\frac{x+t}{\lambda}\bigr)^k-\bigl(\frac{x}{\lambda}\bigr)^k$, se tiene ${}_tp_x=\exp\left[\bigl(\frac{x}{\lambda}\bigr)^k-\bigl(\frac{x+t}{\lambda}\bigr)^k\right]$. Con $k=1$ es la ley de fuerza constante.
+
+La de **Perks** corrige el defecto de Gompertz a edades muy altas. Si $C>0$, al dividir numerador y denominador por $c^x$,
+
+$$
+\mu_x=\frac{A\,c^{-x}+B}{c^{-x}+C}\longrightarrow\frac{B}{C}\qquad\text{cuando }x\to\infty,
+$$
+
+así que la fuerza de mortalidad crece casi como en Makeham mientras $C\,c^x$ es pequeño, y después se frena hacia una meseta. Es el comportamiento que mencionamos al estudiar el «casi» exponencial. Con $C=0$ se recupera Makeham.
+
+La **beta** generaliza a De Moivre: con $\alpha=\beta=1$, $X$ es uniforme en $(0,1)$ y $T_0$ es uniforme en $(0,\omega)$, que es la ley de De Moivre. Con otros valores, la densidad de la edad al morir puede tener una moda y colas de distinta forma.
+
+La de **Heligman y Pollard** describe la vida entera con tres sumandos, uno para cada etapa, escritos sobre la razón $q_x/p_x$ (la razón de momios, *odds*, de morir en el año). El primero, $A^{(x+B)^C}$, decrece rápidamente con la edad y describe la mortalidad infantil: $A$ es aproximadamente $q_1$, y $C$ mide qué tan rápido baja. El segundo es la joroba de los accidentes y la violencia en los adultos jóvenes: alcanza su máximo, de altura $D$, en la edad $F$, y $E$ controla qué tan concentrada es (un $E$ grande hace la joroba angosta). El tercero, $G\,H^x$, es un término de Gompertz para la senescencia. Es la ley natural para la población colombiana, cuya joroba masculina vimos al estudiar la sobremortalidad.
+
+::: {.callout-tip title="Ejemplo. La joroba masculina con Heligman y Pollard" icon=false}
+Ajustamos la ley de Heligman y Pollard a la tabla de 2023 de los hombres colombianos, de 1 a 99 años. Buscamos los parámetros que minimizan la suma de los cuadrados de los errores relativos,
+
+$$
+\sum_{x=1}^{99}\left(\frac{\hat q_x}{q_x}-1\right)^2,
+$$
+
+donde $\hat q_x$ es la probabilidad de la ley y $q_x$ la de la tabla. El parámetro $B$ es difícil de estimar junto con $A$ y $C$, porque los tres describen la misma bajada de la mortalidad infantil, así que lo fijamos en $B=0.01$ para que el ajuste sea estable.
+:::
+
+```{r}
+#| label: ajuste-heligman-pollard
+
+hombres_colombia <- mortality_regions |>
+  dplyr::filter(location == "Colombia", sex == "male", x >= 1, x <= 99) |>
+  dplyr::select(x, qx)
+
+odds_hp <- function(p, x) {                         # q / p de la ley;
+  p$A^((x + p$B)^p$C) +                             # p es una lista con
+    p$D * exp(-p$E * (log(x) - log(p$F))^2) +       # los ocho parámetros
+    p$G * p$H^x
+}
+
+error_hp <- function(log_p, datos) {
+  p <- as.list(c(exp(log_p), B = 0.01))             # B fijo
+  odds <- odds_hp(p, datos$x)
+  sum((odds / (1 + odds) / datos$qx - 1)^2)         # q = odds / (1 + odds)
+}
+
+inicio_hp <- c(A = 5e-4, C = 0.1, D = 2e-3, E = 5, F = 22, G = 2e-5, H = 1.1)
+
+ajuste_hp <- nlminb(
+  start = log(inicio_hp),       # en logaritmos: los parámetros son > 0
+  objective = error_hp,
+  datos = hombres_colombia,
+  control = list(eval.max = 5000, iter.max = 5000, rel.tol = 1e-12)
+)
+
+hp <- as.list(c(exp(ajuste_hp$par), B = 0.01))     # parámetros ajustados
+
+hombres_colombia <- hombres_colombia |>
+  dplyr::mutate(
+    infancia = hp$A^((x + hp$B)^hp$C),                      # niñez
+    joroba = hp$D * exp(-hp$E * (log(x) - log(hp$F))^2),    # jóvenes
+    senescencia = hp$G * hp$H^x,                            # vejez
+    q_ajustada = odds_hp(hp, x) / (1 + odds_hp(hp, x))
+  )
+
+tabla_hp <- mortality_law_table(
+  law = "HeligmanPollard",
+  x_min = 1,
+  x_max = 110,
+  A = hp$A, B = hp$B, C = hp$C, D = hp$D, E = hp$E,
+  F_hp = hp$F,                                      # F se llama F_hp
+  G = hp$G, H = hp$H
+)
+
+error_medio_hp <- sqrt(mean((hombres_colombia$q_ajustada /
+                               hombres_colombia$qx - 1)^2))
+```
+
+El ajuste da una joroba centrada en $F=`r formatear_numero(hp$F, 1)`$ años, con altura $D=`r formatear_numero(hp$D, 5)`$, y un término de senescencia que crece un `r formatear_numero(100 * (hp$H - 1), 1)` % por año. El error relativo medio, la raíz de la media de los cuadrados de los errores relativos, es de `r formatear_numero(100 * error_medio_hp, 1)` %: ocho parámetros describen 99 edades con un error del orden de una décima de cada probabilidad. La gráfica muestra la tabla, la ley y sus tres componentes:
+
+```{r}
+#| label: grafico-heligman-pollard
+#| fig-cap: >-
+#|   Hombres colombianos en 2023: probabilidad anual de muerte de la tabla,
+#|   ley de Heligman y Pollard ajustada y sus tres componentes, en escala
+#|   logarítmica.
+
+hombres_colombia |>
+  dplyr::transmute(
+    x,
+    `Tabla 2023` = qx,
+    `Ley ajustada` = q_ajustada,
+    Infancia = infancia,
+    Joroba = joroba,
+    Senescencia = senescencia
+  ) |>
+  tidyr::pivot_longer(-x, names_to = "curva", values_to = "valor") |>
+  dplyr::filter(valor > 1e-5) |>              # el resto no se ve
+  ggplot2::ggplot(ggplot2::aes(x = x, y = valor, colour = curva)) +
+  ggplot2::geom_line(linewidth = 1) +
+  escala_color_libro(
+    breaks = c("Tabla 2023", "Ley ajustada", "Infancia", "Joroba",
+               "Senescencia")
+  ) +
+  ggplot2::scale_y_log10(labels = scales::label_number()) +
+  ggplot2::labs(
+    x = "Edad",
+    y = "Probabilidad o componente (escala log.)",
+    colour = NULL,
+    title = "Tres etapas de la mortalidad en una sola fórmula"
+  ) +
+  ggplot2::theme_minimal() +
+  ggplot2::theme(legend.position = "bottom")
+```
+
+La tabla que arma `mortality_law_table()` reproduce la fórmula de la ley en cada edad entera:
+
+```{r}
+#| label: tabla-auditoria-heligman-pollard
+#| echo: false
+#| results: asis
+
+edades_hp <- c(1, 21, 60, 90)
+
+tabla_comparacion(
+  magnitud = paste0("q_", edades_hp, " con Heligman y Pollard"),
+  analitico = hombres_colombia |>
+    dplyr::filter(x %in% edades_hp) |>
+    dplyr::pull(q_ajustada),
+  paquete = tabla_hp |>
+    dplyr::filter(x %in% edades_hp) |>
+    dplyr::pull(qx),
+  digits = 6,
+  titulo = "Auditoría de la ley de Heligman y Pollard"
+)
+```
+
+### ¿Sigue la RV08 una ley de Gompertz?
+
+La gráfica de la RV08 sugería que $\ln q_x$ es casi una recta en las edades adultas. Si la mortalidad fuera de Gompertz, $\ln\mu_x$ sería exactamente una recta, con pendiente $\ln c$. Comprobémoslo con los datos. Con fuerza constante dentro de cada año, $\mu_x=-\ln p_x$, y una regresión lineal de $\ln\mu_x$ sobre $x$ entre los 40 y los 95 años estima $\ln B$ y $\ln c$:
+
+```{r}
+#| label: ajuste-gompertz
+
+ajuste_gompertz <- tabla_hombres |>
+  dplyr::filter(x >= 40, x <= 95) |>
+  dplyr::mutate(mu = -log(px)) |>          # fuerza constante en el año
+  lm(log(mu) ~ x, data = _)                # ln mu = ln B + x ln c
+
+coeficientes_gompertz <- coef(ajuste_gompertz)
+B_ajustado <- exp(purrr::pluck(coeficientes_gompertz, "(Intercept)"))
+c_ajustado <- exp(purrr::pluck(coeficientes_gompertz, "x"))
+r2_ajuste <- summary(ajuste_gompertz)$r.squared
+```
+
+El ajuste da $B=`r formatear_numero(B_ajustado * 1e5, 4)`\times10^{-5}$ y $c=`r formatear_numero(c_ajustado, 4)`$, con un coeficiente de determinación de `r formatear_numero(r2_ajuste, 4)`. En palabras: entre los 40 y los 95 años, la fuerza de mortalidad de los rentistas hombres crece cerca de un `r formatear_numero(100 * (c_ajustado - 1), 1)` % por cada año de edad, casi exactamente como dice la ley de Gompertz.
+
+```{r}
+#| label: grafico-gompertz-rv08
+#| fig-cap: >-
+#|   Fuerza de mortalidad de la RV08 de hombres y la ley de Gompertz ajustada
+#|   entre los 40 y los 95 años, en escala logarítmica.
+
+tabla_hombres |>
+  dplyr::filter(x >= 30, x < 110) |>
+  dplyr::mutate(
+    `RV08` = -log(px),
+    `Gompertz ajustada` = B_ajustado * c_ajustado^x
+  ) |>
+  tidyr::pivot_longer(
+    c(`RV08`, `Gompertz ajustada`),
+    names_to = "fuente",
+    values_to = "mu"
+  ) |>
+  ggplot2::ggplot(ggplot2::aes(x = x, y = mu, colour = fuente)) +
+  ggplot2::geom_line(linewidth = 1.1) +
+  ggplot2::annotate(
+    "rect", xmin = 40, xmax = 95, ymin = 0, ymax = Inf,   # tramo ajustado
+    alpha = 0.08, fill = purrr::pluck(colores_libro, "oro")
+  ) +
+  escala_color_libro(
+    values = purrr::keep_at(colores_libro, c("azul", "oro")),
+    breaks = c("RV08", "Gompertz ajustada")
+  ) +
+  ggplot2::scale_y_log10(labels = scales::label_number()) +
+  ggplot2::labs(
+    x = "Edad",
+    y = "Fuerza de mortalidad (escala log.)",
+    colour = NULL,
+    title = "Entre los 40 y los 95 años, la RV08 es casi una recta"
+  ) +
+  ggplot2::theme_minimal() +
+  ggplot2::theme(legend.position = "bottom")
+```
+
+¿Qué tanto cambian los resultados de Paola si usara la ley en lugar de la tabla? Construimos la tabla de Gompertz con los parámetros ajustados y comparamos, de paso, la fórmula cerrada del resultado con la tabla que arma la función:
+
+```{r}
+#| label: tabla-gompertz-ajustada
+
+tabla_gompertz <- mortality_law_table(
+  law = "Gompertz",
+  x_min = 62,
+  x_max = 130,         # cierre lejano: la ley casi no deja vivos a los 130
+  B = B_ajustado,
+  c = c_ajustado,
+  l0 = 100000
+)
+
+p20_gompertz_formula <- exp(
+  -B_ajustado * c_ajustado^62 / log(c_ajustado) * (c_ajustado^20 - 1)
+)
+p20_gompertz_tabla <- t_px(tabla_gompertz, x = 62, t = 20)
+
+comparacion_ley <- tibble::tibble(
+  Modelo = c("RV08", "Gompertz ajustada"),
+  `20p62` = c(
+    t_px(tabla_hombres, x = 62, t = 20),
+    p20_gompertz_tabla
+  ),
+  `e_62 completa` = c(
+    e_x(tabla_hombres, x = 62, type = "complete", frac = "UDD"),
+    e_x(tabla_gompertz, x = 62, type = "complete", frac = "UDD")
+  )
+)
+```
+
+```{r}
+#| label: tabla-auditoria-gompertz
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = "20p62 con Gompertz: fórmula cerrada frente a la tabla",
+  analitico = p20_gompertz_formula,
+  paquete = p20_gompertz_tabla,
+  digits = 6,
+  titulo = "Auditoría de la ley de Gompertz"
+)
+```
+
+```{r}
+#| label: tabla-comparacion-ley
+#| echo: false
+#| results: asis
+
+comparacion_ley |>
+  tabla_resultado(
+    titulo = "La RV08 frente a la ley de Gompertz ajustada",
+    digits = 4,
+    align = c("l", "r", "r")
+  )
+```
+
+La ley reproduce bien la forma, pero no los números finos. Entre los 55 y los 68 años, su fuerza de mortalidad es hasta un 11 % mayor que la de la tabla, y entre los 75 y los 90 años, un 2 % o un 3 % menor. Como el pensionado empieza justo en la zona en que la ley sobrestima la mortalidad, la sobrevida a veinte años y la expectativa salen algo menores que con la tabla. Para valorar una renta vitalicia en Colombia, la tabla es la norma; la ley sirve para entender, para suavizar y para simular con un modelo sencillo.
+
+### Ajuste detallado de una ley: la mortalidad de Japón
+
+El comité le hace a Paola una pregunta que va más allá de la RV08: ¿qué tan lejos están los pensionados colombianos de la mortalidad más baja del mundo? Japón es la referencia habitual, y `mortality_regions` trae su tabla de 2023. Paola decide describir la mortalidad de los hombres japoneses de 40 a 99 años con la ley de Makeham, generar con ella una tabla y comparar, paso a paso, lo que da la ley con lo que dan las fórmulas. El ajuste por regresión que hicimos con la RV08 es rápido, pero tiene dos defectos: trata igual todas las edades, aunque a unas edades hay muchos más años de exposición que a otras, y no admite el término $A$ de Makeham, porque $\ln(A+B\,c^x)$ no es lineal en los parámetros. Esta vez lo haremos con más cuidado.
+
+**Paso 1. El dato de cada edad.** Para cada edad $x$, la tabla de las Naciones Unidas da los años vividos $L_x$ y las muertes $d_x$ de una cohorte de $100\,000$ nacimientos, y su cociente, la tasa central $m_x=d_x/L_x$. Si $\mu$ es suave dentro del año, $m_x$ es aproximadamente la fuerza de mortalidad en la mitad del año, $\mu_{x+1/2}$: bajo fuerza constante es exactamente $\mu_x$, como vimos en la tasa central, y en general la regla del punto medio da $\int_x^{x+1}\mu_s\,ds\approx\mu_{x+1/2}$.
+
+**Paso 2. Valores iniciales.** Si se ignora $A$, la ley es $\ln m_x\approx\ln B+\bigl(x+\tfrac12\bigr)\ln c$, y una regresión lineal da valores iniciales de $B$ y $c$, como con la RV08.
+
+**Paso 3. La verosimilitud.** El modelo estadístico usual para tasas de mortalidad supone que el número de muertes a la edad $x$ es una variable aleatoria de Poisson con media igual a la exposición por la fuerza de mortalidad,[^forfar-1988] $\mathcal{D}_x\sim\mathrm{Poisson}\bigl(L_x\,\mu_{x+1/2}\bigr)$, independiente entre edades. Si se observan $d_x$ muertes, la log-verosimilitud de los parámetros $\theta=(A,B,c)$ es
+
+$$
+\begin{aligned}
+\ell(\theta)
+&=\sum_x\ln\left[\frac{\bigl(L_x\mu_{x+1/2}\bigr)^{d_x}e^{-L_x\mu_{x+1/2}}}{d_x!}\right]
+&& \text{verosimilitud de Poisson}\\
+&=\sum_x\Bigl[d_x\ln\mu_{x+1/2}-L_x\,\mu_{x+1/2}\Bigr]+\text{constante},
+&& \text{la constante no tiene } \theta
+\end{aligned}
+$$
+
+con $\mu_{x+1/2}=A+B\,c^{x+1/2}$. Al derivar respecto de $A$ e igualar a cero se obtiene $\sum_x d_x/\mu_{x+1/2}=\sum_xL_x$; las ecuaciones de $B$ y $c$ son parecidas, y ninguna tiene solución cerrada. Las resolvemos numéricamente con `optim()`, sobre los logaritmos de los parámetros para que sigan siendo positivos.
+
+[^forfar-1988]: D. O. Forfar, J. J. McCutcheon y A. D. Wilkie, «On Graduation by Mathematical Formula», *Journal of the Institute of Actuaries*, vol. 115, n.º 1, 1988, pp. 1-149.
+
+```{r}
+#| label: ajuste-makeham-japon
+
+japon <- mortality_regions |>
+  dplyr::filter(location == "Japan", sex == "male", x >= 40, x <= 99) |>
+  dplyr::select(x, mx, dx, Lx)
+
+inicial <- lm(log(mx) ~ I(x + 0.5), data = japon)       # paso 2: Gompertz
+
+menos_log_verosimilitud <- function(log_theta, datos) {
+  theta <- as.list(exp(log_theta))                       # parámetros > 0
+  A <- purrr::pluck(theta, "A", .default = 0)            # 0 en Gompertz
+  mu <- A + theta$B * theta$c^(datos$x + 0.5)            # A + B c^(x+1/2)
+  -sum(datos$dx * log(mu) - datos$Lx * mu)               # - log L
+}
+
+log_gompertz <- purrr::set_names(coef(inicial), c("B", "c"))   # ln B, ln c
+
+ajuste_gompertz_jp <- optim(
+  par = log_gompertz,
+  fn = menos_log_verosimilitud, datos = japon,
+  method = "BFGS", control = list(reltol = 1e-14, maxit = 5000)
+)
+
+ajuste_makeham_jp <- optim(
+  par = c(A = log(1e-4), log_gompertz),                  # ln A, ln B, ln c
+  fn = menos_log_verosimilitud, datos = japon,
+  method = "BFGS", control = list(reltol = 1e-14, maxit = 5000)
+)
+
+gompertz_jp <- as.list(exp(ajuste_gompertz_jp$par))     # B y c
+makeham_jp <- as.list(exp(ajuste_makeham_jp$par))       # A, B y c
+A_jp <- makeham_jp$A
+B_jp <- makeham_jp$B
+c_jp <- makeham_jp$c
+
+japon <- japon |>
+  dplyr::mutate(
+    mu_makeham = A_jp + B_jp * c_jp^(x + 0.5),
+    mu_gompertz = gompertz_jp$B * gompertz_jp$c^(x + 0.5),
+    error_makeham = mx / mu_makeham - 1,               # error relativo
+    error_gompertz = mx / mu_gompertz - 1
+  )
+
+errores_jp <- japon |>
+  dplyr::summarise(
+    makeham = sqrt(mean(error_makeham^2)),
+    gompertz = sqrt(mean(error_gompertz^2))
+  )
+```
+
+**Paso 4. Gompertz o Makeham.** Las dos optimizaciones convergen (código `r ajuste_gompertz_jp$convergence` y `r ajuste_makeham_jp$convergence` de `optim()`). Makeham da $A=`r formatear_numero(A_jp * 1e4, 4)`\times10^{-4}$, $B=`r formatear_numero(B_jp * 1e6, 4)`\times10^{-6}$ y $c=`r formatear_numero(c_jp, 4)`$, y su log-verosimilitud supera a la de Gompertz en `r formatear_numero(ajuste_gompertz_jp$value - ajuste_makeham_jp$value, 1)` puntos. El error relativo medio de la fuerza de mortalidad baja de `r formatear_numero(100 * errores_jp$gompertz, 1)` % con Gompertz a `r formatear_numero(100 * errores_jp$makeham, 1)` % con Makeham: el término constante corrige sobre todo las edades de 40 a 55, donde la mortalidad todavía no está dominada por el envejecimiento.
+
+```{r}
+#| label: grafico-makeham-japon
+#| fig-cap: >-
+#|   Hombres japoneses en 2023: tasa central de mortalidad y leyes de
+#|   Gompertz y Makeham ajustadas por máxima verosimilitud, en escala
+#|   logarítmica.
+
+japon |>
+  dplyr::transmute(
+    x,
+    `Tabla 2023` = mx,
+    Makeham = mu_makeham,
+    Gompertz = mu_gompertz
+  ) |>
+  tidyr::pivot_longer(-x, names_to = "curva", values_to = "mu") |>
+  ggplot2::ggplot(ggplot2::aes(x = x + 0.5, y = mu, colour = curva)) +
+  ggplot2::geom_line(linewidth = 1) +
+  escala_color_libro(
+    values = purrr::keep_at(colores_libro, c("gris", "azul", "oro")),
+    breaks = c("Tabla 2023", "Makeham", "Gompertz")
+  ) +
+  ggplot2::scale_y_log10(labels = scales::label_number()) +
+  ggplot2::labs(
+    x = "Edad",
+    y = "Fuerza de mortalidad (escala log.)",
+    colour = NULL,
+    title = "Makeham corrige a Gompertz en las edades adultas jóvenes"
+  ) +
+  ggplot2::theme_minimal() +
+  ggplot2::theme(legend.position = "bottom")
+```
+
+**Paso 5. La tabla de la ley frente al proceso analítico.** Con los parámetros de Makeham, `mortality_law_table()` genera una tabla de 40 a 130 años. Bajo la ley, la sobrevida tiene la fórmula cerrada del resultado de Gompertz y Makeham, y la expectativa completa es la integral de esa sobrevida, que calculamos numéricamente con `integrate()`:
+
+$$
+{}_{20}p_{62}=e^{-20A}\exp\left[-\frac{B\,c^{62}}{\ln c}\,(c^{20}-1)\right],
+\qquad
+\mathring{e}_{62}=\int_0^\infty{}_tp_{62}\,dt.
+$$
+
+```{r}
+#| label: tabla-makeham-japon
+
+tabla_japon <- mortality_law_table(
+  law = "Makeham",
+  x_min = 40,
+  x_max = 130,
+  A = A_jp, B = B_jp, c = c_jp
+)
+
+sobrevida_makeham <- function(t, x) {                  # fórmula cerrada
+  exp(-A_jp * t - B_jp * c_jp^x / log(c_jp) * (c_jp^t - 1))
+}
+
+e62_integral <- integrate(
+  sobrevida_makeham, lower = 0, upper = Inf, x = 62, rel.tol = 1e-12
+)$value
+
+expectativas_japon <- tibble::tibble(
+  `Cálculo` = c(
+    "Integral de la ley (exacta)",
+    "e_x() con fuerza constante en cada año",
+    "e_x() con muertes uniformes en cada año",
+    "Tabla publicada de Japón",
+    "RV08 de hombres"
+  ),
+  `e_62 completa` = c(
+    e62_integral,
+    e_x(tabla_japon, x = 62, type = "complete", frac = "CF"),
+    e_x(tabla_japon, x = 62, type = "complete", frac = "UDD"),
+    mortality_regions |>
+      dplyr::filter(location == "Japan", sex == "male", x == 62) |>
+      dplyr::pull(ex),
+    pensionado$e_completa
+  )
+)
+```
+
+```{r}
+#| label: tabla-auditoria-makeham-japon
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c("20p62 con Makeham", "40p62 con Makeham"),
+  analitico = sobrevida_makeham(c(20, 40), x = 62),
+  paquete = t_px(tabla_japon, x = 62, t = c(20, 40)),
+  digits = 6,
+  titulo = "Auditoría de la tabla de Makeham ajustada a Japón"
+)
+```
+
+```{r}
+#| label: tabla-expectativas-japon
+#| echo: false
+#| results: asis
+
+expectativas_japon |>
+  tabla_resultado(
+    titulo = "Expectativa completa a los 62 años: ley, tabla y RV08",
+    digits = 4,
+    align = c("l", "r")
+  )
+```
+
+En las edades enteras, la tabla reproduce la ley exactamente: la auditoría da cero. La expectativa completa, en cambio, depende de lo que se suponga dentro de cada año. La integral exacta de la ley da `r formatear_numero(e62_integral, 4)` años; con fuerza constante en cada año, `e_x()` da un poco menos, porque reemplaza la fuerza de mortalidad creciente de la ley por una constante que, dentro del año, mata antes; con muertes uniformes, la diferencia es menor. Ninguna de las dos es un error: son dos aproximaciones de la misma ley, y la auditoría correcta para ellas no es la de una igualdad sino la del tamaño del error.
+
+**Paso 6. Lo que significa para Paola.** Un hombre japonés de 62 años tiene una expectativa completa de unos `r formatear_numero(e62_integral, 1)` años según la ley, frente a los `r formatear_numero(pensionado$e_completa, 1)` del pensionado colombiano con la RV08: `r formatear_numero(e62_integral - pensionado$e_completa, 1)` años más, es decir, más de doce mesadas adicionales en una renta mensual. Claro está, la comparación mezcla dos cosas: la mortalidad de dos países y la de dos poblaciones distintas, pues la RV08 describe rentistas y la tabla japonesa a toda la población.
+
+Una advertencia sobre el paso 3. Las cifras de las Naciones Unidas son las de una cohorte hipotética de $100\,000$ nacimientos, no conteos de muertes observadas, así que aquí la verosimilitud de Poisson funciona como un criterio de ajuste que pondera cada edad por su exposición, no como una base para intervalos de confianza. Con los datos de un estudio de mortalidad, con muertes y exposiciones reales, la misma verosimilitud da además los errores estándar de los parámetros.
+
+
+## Tablas *select* y *ultimate*
+
+La RV08 asigna la misma mortalidad a todos los rentistas de una misma edad. En los seguros de vida eso no es del todo cierto. Antes de emitir una póliza, la aseguradora hace una selección (*underwriting*): pide una declaración de salud, a veces exámenes médicos, y rechaza o recarga a quienes tienen un riesgo alto. Por eso, una persona que acaba de asegurarse a los 50 años tiene, durante los primeros años, una mortalidad menor que la de otra de la misma edad que se aseguró hace veinte. Con el tiempo, el efecto de la selección se desvanece y las dos mortalidades se igualan.
+
+::: {.callout-note title="Definición. Mortalidad select y periodo select" icon=false}
+Para una vida seleccionada a la edad $x$, que ahora tiene $x+t$ años, se escribe
+
+$$
+\begin{aligned}
+q_{[x]+t}:=\Pr\Bigl(&\text{morir antes de la edad }x+t+1\\
+&\mid\text{seleccionada a la edad }x\text{ y viva a la edad }x+t\Bigr).
+\end{aligned}
+$$
+
+El **periodo select** es el menor entero $d\geq1$ tal que la selección deja de importar: $q_{[x]+t}=q_{x+t}$ para todo $t\geq d$. Una **tabla select y ultimate** da $q_{[x]+t}$ para $t<d$ y la mortalidad **ultimate** $q_{x+t}$, que solo depende de la edad alcanzada, para $t\geq d$.
+:::
+
+Hay que distinguir la tabla ultimate de una tabla **agregada** (*aggregate*). Las dos tienen el mismo aspecto, una $q_x$ por edad, pero la primera describe la mortalidad una vez agotado el efecto de la selección, mientras que la segunda mezcla, en cada edad, vidas con distintas duraciones desde la selección. La tabla colombiana de asegurados de la experiencia 1998-2003, que usaremos enseguida, da una sola $q_x$ por edad, sin distinguir la duración desde la selección: es una tabla agregada.
+
+### Cómo se estima el periodo select
+
+La definición dice cuándo termina el efecto de la selección, pero no cómo se sabe. La respuesta es empírica: el periodo select no se deduce de ningún principio, sino que se lee en los datos de mortalidad por duración de cada experiencia, y por eso cambia de una tabla a otra. La idea es comparar vidas de la misma edad alcanzada seleccionadas en momentos distintos. Si a la edad alcanzada $x+t+1$ la vida seleccionada hace $t$ años todavía muere menos que la seleccionada hace $t+1$,
+
+$$
+q_{[x+1]+t}<q_{[x]+t+1},
+$$
+
+la selección más reciente sigue protegiendo, y el efecto select dura al menos $t+1$ años. El periodo select termina en la primera duración en que esa desigualdad deja de cumplirse.
+
+Así lo hizo, por ejemplo, la Society of Actuaries para la tabla valorativa de 2008 de los Estados Unidos (*2008 Valuation Basic Table*). Con la experiencia de las aseguradoras, por edad de emisión y duración, el equipo buscó para cada edad de emisión la última duración en que la mortalidad seguía por debajo de la de la edad de emisión anterior a la duración siguiente. Los periodos observados estaban, en general, entre 20 y 25 años, y la tabla adoptó 25 años o hasta la edad alcanzada de 90, lo que ocurra primero, con un mínimo de dos años.[^vbt-2008] Otras experiencias dan periodos mucho más cortos: la tabla británica de asegurados AM92, por ejemplo, tiene un periodo select de dos años.[^am92] La duración depende del tipo de producto, de lo estricta que sea la selección y de la cantidad de datos por duración; con pocos datos, un periodo largo no se puede estimar con precisión.
+
+[^vbt-2008]: Society of Actuaries, *2008 VBT Report*, sección «Select Period», <https://www.soa.org/globalassets/assets/files/research/exp-study/research-2008-vbt-report.pdf>.
+
+[^am92]: Continuous Mortality Investigation, *CMI Report 17*, Institute and Faculty of Actuaries, 1999, que presenta las tablas de la serie «92», basadas en la experiencia de asegurados del Reino Unido de 1991 a 1994.
+
+Para calcular con una tabla select se arma una columna de sobrevivientes para cada edad de selección.
+
+::: {.callout-important title="Resultado. Sobrevivientes de una tabla select" icon=false}
+Con periodo select $d$, defina $l_{[x]+t}:=l_{x+t}$ para $t\geq d$ y, hacia atrás,
+
+$$
+\boxed{
+l_{[x]+t}:=\frac{l_{[x]+t+1}}{p_{[x]+t}},
+\qquad t=d-1,\ldots,1,0.
+}
+$$
+
+Entonces, para $s$ y $t$ enteros no negativos, ${}_tp_{[x]+s}=\dfrac{l_{[x]+s+t}}{l_{[x]+s}}$.
+:::
+
+**Paso 1.** Por construcción, $l_{[x]+t+1}/l_{[x]+t}=p_{[x]+t}$ para $t<d$; y para $t\geq d$, $l_{[x]+t+1}/l_{[x]+t}=l_{x+t+1}/l_{x+t}=p_{x+t}=p_{[x]+t}$, por la definición del periodo select.
+
+**Paso 2.** Por la condición de consistencia, aplicada año por año a la vida seleccionada, ${}_tp_{[x]+s}=\prod_{j=0}^{t-1}p_{[x]+s+j}$.
+
+**Paso 3.** Por el paso 1, cada factor es un cociente de dos valores consecutivos de la columna, y el producto es telescópico: queda $l_{[x]+s+t}/l_{[x]+s}$.
+
+### Ejemplo con la tabla de asegurados
+
+Para ilustrar, tomemos la tabla colombiana de asegurados hombres de la experiencia 1998-2003, adoptada por la Resolución 1112 de 2007, como si fuera la parte ultimate, y supongamos un periodo select de dos años con
+
+$$
+q_{[x]}=0.5\,q_x,
+\qquad
+q_{[x]+1}=0.75\,q_{x+1}.
+$$
+
+Los factores 0.5 y 0.75 son ilustrativos: dicen que, en el primer año después de la selección, la mortalidad es la mitad de la ultimate, y en el segundo, tres cuartas partes. Con ellos se ve el criterio empírico del periodo select. A la edad alcanzada de 52 años,
+
+$$
+q_{[52]}=0.5\,q_{52}
+\;<\;
+q_{[51]+1}=0.75\,q_{52}
+\;<\;
+q_{[50]+2}=q_{52}
+\;=\;
+q_{[49]+3}=q_{52}:
+$$
+
+la desigualdad se cumple en las duraciones 0 y 1 y deja de cumplirse en la duración 2, así que el periodo select es de dos años, como se supuso. Para $x=50$, con $q_{50}=0.004405$, $q_{51}=0.004560$ y $l_{52}=88\,184$:
+
+$$
+\begin{aligned}
+l_{[50]+1}&=\frac{l_{52}}{1-0.75\,q_{51}}=\frac{88\,184}{0.996580}=88\,486.65,\\
+l_{[50]}&=\frac{l_{[50]+1}}{1-0.5\,q_{50}}=\frac{88\,486.65}{0.997797}=88\,682.00.
+\end{aligned}
+$$
+
+En R, la tabla select completa es una `tibble` con una fila por edad de selección. Como `lifetable()` no construye tablas select, la armamos con `dplyr`: la columna ultimate se desplaza con `lead()` y las columnas select se calculan hacia atrás.
+
+```{r}
+#| label: tabla-select
+
+asegurados <- mortality_colombia_tables |>
+  dplyr::filter(table_id == "Asegurados_1998_2003", sex == "male")
+
+tabla_ultimate <- lifetable(x = asegurados$x, lx = asegurados$lx)
+
+tabla_select <- tabla_ultimate |>
+  dplyr::transmute(
+    x,
+    q_sel_0 = 0.5 * qx,                        # q_[x]
+    q_sel_1 = 0.75 * dplyr::lead(qx),          # q_[x]+1
+    l_ult_2 = dplyr::lead(lx, 2),              # l_{x+2}
+    l_sel_1 = l_ult_2 / (1 - q_sel_1),         # l_[x]+1
+    l_sel_0 = l_sel_1 / (1 - q_sel_0)          # l_[x]
+  )
+```
+
+```{r}
+#| label: tabla-select-presentacion
+#| echo: false
+#| results: asis
+
+tabla_select |>
+  dplyr::filter(x >= 48, x <= 53) |>
+  dplyr::transmute(
+    `x` = as.character(x),
+    `q_[x]` = formatear_numero(q_sel_0, 6),
+    `q_[x]+1` = formatear_numero(q_sel_1, 6),
+    `l_[x]` = l_sel_0,
+    `l_[x]+1` = l_sel_1,
+    `l_x+2` = l_ult_2
+  ) |>
+  tabla_resultado(
+    titulo = "Tabla select ilustrativa con periodo select de dos años",
+    digits = 2,
+    align = c("c", "r", "r", "r", "r", "r")
+  )
+```
+
+Con esta tabla, Paola compara a dos asegurados. El primero se acaba de asegurar a los 50 años; el segundo tiene 50 años y se aseguró hace mucho, así que sigue la mortalidad ultimate. La probabilidad de que cada uno llegue a los 53 es
+
+$$
+{}_3p_{[50]}=\frac{l_{53}}{l_{[50]}}=\frac{87\,762}{88\,682.00}=0.989626,
+\qquad
+{}_3p_{50}=\frac{l_{53}}{l_{50}}=\frac{87\,762}{88\,980}=0.986312.
+$$
+
+Hay otro contraste, más sutil. Dos personas de 52 años, una seleccionada a los 50 y otra a los 51, no tienen la misma mortalidad: para la primera ya terminó el periodo select, $q_{[50]+2}=q_{52}=0.004785$; para la segunda no, $q_{[51]+1}=0.75\,q_{52}=0.003589$. En una tabla select, la edad no basta: hay que saber también cuándo se hizo la selección.
+
+Para la vida seleccionada a los 50, la sucesión $q_{[50]}$, $q_{[50]+1}$, $q_{52}$, $q_{53}$, … es una sola columna de probabilidades anuales, así que se puede tratar como una tabla ultimate más y usar `lifetable()`, `t_px()` y `e_x()`. Con eso auditamos la construcción hacia atrás:
+
+```{r}
+#| label: trayectoria-select-50
+
+fila_50 <- tabla_select |> dplyr::filter(x == 50)
+
+q_ultimate_52 <- tabla_ultimate |>
+  dplyr::filter(x >= 52) |>                    # ultimate desde los 52
+  dplyr::pull(qx)
+
+trayectoria_50 <- lifetable(
+  x = 50:100,
+  qx = c(fila_50$q_sel_0, fila_50$q_sel_1, q_ultimate_52),
+  radix = fila_50$l_sel_0                      # l_[50]
+)
+
+l_53 <- tabla_ultimate |> dplyr::filter(x == 53) |> dplyr::pull(lx)
+suma_l_52 <- tabla_ultimate |>
+  dplyr::filter(x >= 52) |>
+  dplyr::pull(lx) |>
+  sum()                                        # l_52 + l_53 + ...
+```
+
+```{r}
+#| label: tabla-auditoria-select
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c("3p[50]", "e[50] discreta"),
+  analitico = c(
+    l_53 / fila_50$l_sel_0,
+    (fila_50$l_sel_1 + suma_l_52) / fila_50$l_sel_0
+  ),
+  paquete = c(
+    t_px(trayectoria_50, x = 50, t = 3),
+    e_x(trayectoria_50, x = 50)
+  ),
+  digits = 6,
+  titulo = "Auditoría de la tabla select con una trayectoria"
+)
+```
+
+La expectativa discreta del recién seleccionado es $e_{[50]}=`r formatear_numero(e_x(trayectoria_50, x = 50), 4)`$ años, frente a $e_{50}=`r formatear_numero(e_x(tabla_ultimate, x = 50), 4)`$ de quien sigue la mortalidad ultimate. La diferencia, menos de una décima de año, es pequeña porque el periodo select es corto; pero en primas y reservas de los primeros años de una póliza, donde la mortalidad select pesa más, deja de serlo.
+
+
+## Cargas de mortalidad
+
+La selección también puede ir en sentido contrario. Paola recibe la solicitud de un seguro de vida de un hombre de 50 años con diabetes tipo 2. La tabla de asegurados describe la mortalidad de las vidas que pasan la selección en condiciones normales, y este solicitante tiene un riesgo mayor. La aseguradora puede rechazarlo, pero lo usual es aceptarlo con una **carga de mortalidad**: un aumento de su mortalidad respecto de la tabla, que se traduce en una prima mayor, una extraprima. Hay dos maneras clásicas de cargar la mortalidad, una aditiva y otra multiplicativa.
+
+### Modelo aditivo
+
+::: {.callout-note title="Definición. Carga aditiva de mortalidad" icon=false}
+Una vida de edad $x$ tiene una **carga aditiva** $\kappa\geq0$ si su fuerza de mortalidad es
+
+$$
+\mu^{(\kappa)}_{x+t}:=\mu_{x+t}+\kappa,\qquad t\geq0,
+$$
+
+donde $\mu_{x+t}$ es la de la tabla estándar. Su sobrevida se escribe ${}_tp^{(\kappa)}_x$, y su tiempo futuro de vida, $T^{(\kappa)}_x$.
+:::
+
+::: {.callout-important title="Resultado. Sobrevida con una carga aditiva" icon=false}
+Con una carga aditiva constante $\kappa$,
+
+$$
+\boxed{
+{}_tp^{(\kappa)}_x=e^{-\kappa t}\;{}_tp_x,
+\qquad
+q^{(\kappa)}_y=1-e^{-\kappa}\,p_y,
+}
+$$
+
+y $T^{(\kappa)}_x$ tiene la distribución de $\min(T_x,E)$, donde $E$ es una variable exponencial de media $1/\kappa$, independiente de $T_x$.
+:::
+
+**Paso 1.** ${}_tp^{(\kappa)}_x=e^{-\kappa t}\;{}_tp_x$. Por la fórmula exponencial de la sobrevida,
+
+$$
+\begin{aligned}
+{}_tp^{(\kappa)}_x&=\exp\left(-\int_0^t\bigl(\mu_{x+s}+\kappa\bigr)\,ds\right)
+&& \text{por la definición de la carga}\\
+&=\exp\left(-\int_0^t\mu_{x+s}\,ds\right)\,e^{-\kappa t}
+&& \text{separando la integral y la exponencial}\\
+&=e^{-\kappa t}\;{}_tp_x.
+&& \text{por la fórmula exponencial, sin carga}
+\end{aligned}
+$$
+
+**Paso 2.** $q^{(\kappa)}_y=1-e^{-\kappa}\,p_y$. Con $t=1$ en una edad entera $y$, $p^{(\kappa)}_y=e^{-\kappa}\,p_y$.
+
+**Paso 3.** $T^{(\kappa)}_x$ tiene la distribución de $\min(T_x,E)$: la carga actúa como una causa de muerte adicional. Si $E$ es exponencial de media $1/\kappa$ e independiente de $T_x$, entonces
+
+$$
+\Pr\bigl(\min(T_x,E)>t\bigr)=\Pr(T_x>t,\ E>t)=\Pr(T_x>t)\,\Pr(E>t)={}_tp_x\,e^{-\kappa t},
+$$
+
+que es la sobrevida del paso 1.
+
+El paso 3 da la interpretación del modelo: la vida cargada se comporta como una vida estándar expuesta además a una causa de muerte independiente, con intensidad constante $\kappa$, que no depende de la edad. Por eso la carga aditiva es la natural para riesgos que no cambian con la edad, como un oficio peligroso o la aviación privada; en la práctica de suscripción corresponde a una extraprima fija por cada mil de suma asegurada.[^extraprima] Observe también que la carga se suma a la fuerza de mortalidad, no a la probabilidad: $q^{(\kappa)}_y=q_y+(1-q_y)\,(1-e^{-\kappa})$, que para $\kappa$ pequeña es aproximadamente $q_y+\kappa\,(1-q_y)$, no $q_y+\kappa$.
+
+[^extraprima]: Así lo resumía ya la discusión de la Society of Actuaries sobre extraprimas para riesgos agravados: una extraprima constante por cada mil es la adecuada cuando el riesgo adicional no varía con la duración, como en la aviación o en ciertos oficios. *Transactions of the Society of Actuaries*, vol. 14, parte 2, 1962, <https://www.soa.org/49349f/globalassets/assets/library/research/transactions-of-society-of-actuaries/1962/january/tsa62v14pt2d6.pdf>.
+
+### Modelo multiplicativo
+
+::: {.callout-note title="Definición. Carga multiplicativa de mortalidad" icon=false}
+Una vida de edad $x$ tiene una **carga multiplicativa** $\rho\geq1$ si su fuerza de mortalidad es
+
+$$
+\mu^{\langle\rho\rangle}_{x+t}:=\rho\,\mu_{x+t},\qquad t\geq0.
+$$
+:::
+
+::: {.callout-important title="Resultado. Sobrevida con una carga multiplicativa" icon=false}
+$$
+\boxed{
+{}_tp^{\langle\rho\rangle}_x=\bigl({}_tp_x\bigr)^{\rho},
+\qquad
+q^{\langle\rho\rangle}_y=1-p_y^{\,\rho}.
+}
+$$
+:::
+
+La demostración es la del caso aditivo con un producto en lugar de una suma:
+
+$$
+{}_tp^{\langle\rho\rangle}_x=\exp\left(-\rho\int_0^t\mu_{x+s}\,ds\right)=\left[\exp\left(-\int_0^t\mu_{x+s}\,ds\right)\right]^{\rho}=\bigl({}_tp_x\bigr)^{\rho},
+$$
+
+y con $t=1$ sale la probabilidad anual. Aquí el exceso de mortalidad, $(\rho-1)\,\mu_{x+t}$, crece con la edad al mismo ritmo que la mortalidad estándar. El parámetro $\rho$ es la **razón de riesgos** (*hazard ratio*) entre la vida cargada y la estándar, que es justamente lo que reportan los estudios médicos de sobrevida. Por eso la carga multiplicativa es la natural para enfermedades crónicas.
+
+### Aplicación: un asegurado con diabetes
+
+¿Cuánto cargar al solicitante de 50 años? Paola busca evidencia. Un metaanálisis de 97 estudios prospectivos, con más de 820 000 personas, encontró que la razón de riesgos de muerte por cualquier causa de las personas con diabetes frente a las que no la tienen es de 1.80, con un intervalo de confianza del 95 % de 1.71 a 1.90, y que una persona de 50 años con diabetes murió, en promedio, seis años antes que una sin diabetes.[^erfc-2011] Las dos cifras sugieren dos calibraciones:
+
+1. **Aditiva:** escoger $\kappa$ de modo que la expectativa completa a los 50 años baje seis años: $\mathring{e}^{(\kappa)}_{50}=\mathring{e}_{50}-6$.
+2. **Multiplicativa:** tomar $\rho=1.8$, la razón de riesgos del estudio.
+
+[^erfc-2011]: The Emerging Risk Factors Collaboration (S. R. K. Seshasai *et al.*), «Diabetes Mellitus, Fasting Glucose, and Risk of Cause-Specific Death», *The New England Journal of Medicine*, vol. 364, n.º 9, 2011, pp. 829-841.
+
+La primera calibración no tiene solución cerrada: $\mathring{e}^{(\kappa)}_{50}=\int_0^\infty e^{-\kappa t}\;{}_tp_{50}\,dt$ es una función continua y estrictamente decreciente de $\kappa$, que vale $\mathring{e}_{50}$ en $\kappa=0$ y tiende a 0 cuando $\kappa\to\infty$, así que, por el teorema del valor intermedio, hay un único $\kappa$ que la iguala a $\mathring{e}_{50}-6$. Lo buscamos con `solve_value()`. En esta sección usamos fuerza constante dentro de cada año: con ese supuesto, la carga aditiva da exactamente otra tabla con fuerza constante por años, y las fórmulas del resultado valen también en las edades fraccionarias.
+
+```{r}
+#| label: cargas-diabetes
+
+tabla_estandar <- lifetable(
+  x = c(asegurados$x, 101),                 # asegurados hombres, 20 a 100,
+  lx = c(asegurados$lx, 0),                 # cerrada con l_101 = 0
+  frac = "CF"
+)
+
+cargar_aditiva <- function(kappa) {         # q = 1 - exp(-kappa) p
+  lifetable(
+    x = tabla_estandar$x,
+    qx = 1 - exp(-kappa) * tabla_estandar$px,
+    radix = 100000,
+    frac = "CF"
+  )
+}
+
+cargar_multiplicativa <- function(rho) {    # q = 1 - p^rho
+  lifetable(
+    x = tabla_estandar$x,
+    qx = 1 - tabla_estandar$px^rho,
+    radix = 100000,
+    frac = "CF"
+  )
+}
+
+expectativa_50 <- function(kappa) {
+  e_x(cargar_aditiva(kappa), x = 50, type = "complete")
+}
+
+e50_estandar <- expectativa_50(0)
+
+kappa_diabetes <- solve_value(
+  fn = expectativa_50,          # expectativa completa con la carga
+  solve_for = "kappa",          # incógnita
+  target = e50_estandar - 6,    # seis años menos
+  interval = c(0, 0.2)
+)
+
+tabla_aditiva <- cargar_aditiva(kappa_diabetes)
+tabla_multiplicativa <- cargar_multiplicativa(1.8)
+```
+
+La carga aditiva que quita seis años de vida esperada a los 50 años es $\kappa=`r formatear_numero(kappa_diabetes, 5)`$: unas `r formatear_numero(1000 * kappa_diabetes, 1)` muertes adicionales por cada mil años vividos, a cualquier edad. Comparemos las dos calibraciones:
+
+```{r}
+#| label: comparacion-cargas
+
+comparacion_cargas <- tibble::tibble(
+  modelo = c("Estándar", "Aditiva", "Multiplicativa, 1.8"),
+  tabla = list(tabla_estandar, tabla_aditiva, tabla_multiplicativa)
+) |>
+  dplyr::mutate(
+    p20 = purrr::map_dbl(tabla, \(tb) t_px(tb, x = 50, t = 20)),
+    e50 = purrr::map_dbl(
+      tabla, \(tb) e_x(tb, x = 50, type = "complete")
+    ),
+    mu50 = purrr::map_dbl(                       # mu del año, con CF
+      tabla, \(tb) -log(dplyr::filter(tb, x == 50)$px)
+    ),
+    mu70 = purrr::map_dbl(
+      tabla, \(tb) -log(dplyr::filter(tb, x == 70)$px)
+    ),
+    razon50 = mu50 / dplyr::first(mu50),        # frente a la estándar,
+    razon70 = mu70 / dplyr::first(mu70),        # que es la primera fila
+    anios_perdidos = dplyr::first(e50) - e50
+  )
+
+aditiva <- comparacion_cargas |> dplyr::filter(modelo == "Aditiva")
+multiplicativa <- comparacion_cargas |>
+  dplyr::filter(modelo == "Multiplicativa, 1.8")
+```
+
+```{r}
+#| label: tabla-comparacion-cargas
+#| echo: false
+#| results: asis
+
+comparacion_cargas |>
+  dplyr::transmute(
+    Modelo = modelo,
+    `20p50` = p20,
+    `e_50 completa` = e50,
+    `mu a los 50` = mu50,
+    `mu a los 70` = mu70
+  ) |>
+  tabla_resultado(
+    titulo = "Un hombre de 50 años con diabetes: dos cargas de mortalidad",
+    digits = 4,
+    align = c("l", "r", "r", "r", "r")
+  )
+```
+
+```{r}
+#| label: tabla-auditoria-cargas
+#| echo: false
+#| results: asis
+
+
+tabla_comparacion(
+  magnitud = c(
+    "20p50 con la carga aditiva",
+    "12.5p50 con la carga aditiva",
+    "20p50 con la carga multiplicativa"
+  ),
+  analitico = c(
+    exp(-kappa_diabetes * c(20, 12.5)) *
+      t_px(tabla_estandar, x = 50, t = c(20, 12.5)),
+    t_px(tabla_estandar, x = 50, t = 20)^1.8
+  ),
+  paquete = c(
+    t_px(tabla_aditiva, x = 50, t = c(20, 12.5)),
+    t_px(tabla_multiplicativa, x = 50, t = 20)
+  ),
+  digits = 6,
+  titulo = "Auditoría de las tablas cargadas"
+)
+```
+
+Las dos cargas cuentan historias distintas. La aditiva, calibrada para quitar seis años, multiplica la fuerza de mortalidad a los 50 años por `r formatear_numero(aditiva$razon50, 1)`, pero a los 70 solo por `r formatear_numero(aditiva$razon70, 1)`: el exceso es el mismo en todas las edades, y pesa mucho más donde la mortalidad estándar es baja. La multiplicativa multiplica por 1.8 a toda edad, y con la tabla de asegurados quita `r formatear_numero(multiplicativa$anios_perdidos, 2)` años de vida esperada, no seis. Las dos cifras del estudio no son incompatibles: se midieron en otras poblaciones, con su propia mortalidad de base, y al trasladarlas a la tabla colombiana dejan de coincidir. Para una enfermedad crónica, cuyo riesgo los estudios médicos reportan como razón de riesgos, la carga multiplicativa es la más defendible; la aditiva queda para riesgos que no dependen de la edad. En ambos casos, la carga es una decisión de suscripción que debe documentarse junto con la evidencia que la respalda.
+
+```{r}
+#| label: grafico-cargas
+#| fig-cap: >-
+#|   Fuerza de mortalidad de la tabla de asegurados hombres y de las dos
+#|   cargas para un asegurado con diabetes, en escala logarítmica.
+
+comparacion_cargas |>
+  dplyr::mutate(
+    curva = purrr::map(
+      tabla,
+      \(tb) tb |>
+        dplyr::filter(x >= 50, x <= 95) |>
+        dplyr::transmute(x, mu = -log(px))      # fuerza constante en el año
+    )
+  ) |>
+  dplyr::select(modelo, curva) |>
+  tidyr::unnest(curva) |>
+  ggplot2::ggplot(ggplot2::aes(x = x, y = mu, colour = modelo)) +
+  ggplot2::geom_line(linewidth = 1.1) +
+  escala_color_libro(
+    values = purrr::keep_at(colores_libro, c("gris", "azul", "rojo")),
+    breaks = c("Estándar", "Aditiva", "Multiplicativa, 1.8")
+  ) +
+  ggplot2::scale_y_log10(labels = scales::label_number()) +
+  ggplot2::labs(
+    x = "Edad",
+    y = "Fuerza de mortalidad (escala log.)",
+    colour = NULL,
+    title = "La carga aditiva pesa en las edades jóvenes"
+  ) +
+  ggplot2::theme_minimal() +
+  ggplot2::theme(legend.position = "bottom")
+```
+
+
+## Caso integrador: respuesta de Paola al comité
+
+Paola ya tiene casi todo para responder. Le falta una pieza: la expectativa dice cuánto dura en promedio una renta, pero el comité quiere saber también qué tan larga puede llegar a ser. Para eso sirven los cuantiles de la vida futura.
+
+::: {.callout-note title="Definición. Mediana y cuantiles de la vida futura" icon=false}
+Para $0<\alpha<1$, el **cuantil** $\alpha$ de $T_x$ es
+
+$$
+t_\alpha:=\min\bigl\{t\geq0:\ {}_tp_x\leq1-\alpha\bigr\},
+$$
+
+el primer tiempo en que la probabilidad de seguir vivo baja a $1-\alpha$ o menos. La **mediana** es $t_{0.5}$.
+:::
+
+El mínimo existe porque ${}_tp_x$ es no creciente y continua por la derecha, y tiende a 0. Si además ${}_tp_x$ es continua y estrictamente decreciente, como bajo UDD con $q_y>0$ en cada edad, $t_\alpha$ es la única solución de ${}_tp_x=1-\alpha$, y $\Pr(T_x\leq t_\alpha)=\alpha$: con probabilidad $\alpha$, la vida futura no supera $t_\alpha$. Así pues, cada cuantil es la solución de una ecuación en una variable, y la resolvemos como en el capítulo 2, con `solve_value()` aplicada a `t_px()`.
+
+```{r}
+#| label: cuantiles-pensionados
+
+cuantil_vida <- function(tabla, edad, alfa) {
+  solve_value(
+    fn = t_px,                         # función de sobrevida
+    solve_for = "t",                   # incógnita: el horizonte
+    target = 1 - alfa,                 # tp_x = 1 - alfa
+    args = list(lt = tabla, x = edad, frac = "UDD"),
+    interval = c(0, max(tabla$x) - edad)
+  )
+}
+
+cuantiles <- tibble::tibble(alfa = c(0.25, 0.50, 0.75, 0.90)) |>
+  dplyr::mutate(
+    hombre_62 = purrr::map_dbl(alfa, \(a) cuantil_vida(tabla_hombres, 62, a)),
+    mujer_57 = purrr::map_dbl(alfa, \(a) cuantil_vida(tabla_mujeres, 57, a))
+  )
+
+mediana_62 <- cuantiles |>
+  dplyr::filter(alfa == 0.5) |>
+  dplyr::pull(hombre_62)
+cuantil_90 <- cuantiles |> dplyr::filter(alfa == 0.9)
+
+mas_que_e_62 <- t_px(tabla_hombres, x = 62, t = pensionado$e_completa)
+mas_que_e_57 <- t_px(tabla_mujeres, x = 57, t = pensionada$e_completa)
+```
+
+```{r}
+#| label: tabla-cuantiles-pensionados
+#| echo: false
+#| results: asis
+
+cuantiles |>
+  dplyr::transmute(
+    Cuantil = paste0(100 * alfa, " %"),
+    `Pensionado de 62 años` = hombre_62,
+    `Pensionada de 57 años` = mujer_57
+  ) |>
+  tabla_resultado(
+    titulo = "Cuantiles de la vida futura con la RV08, en años",
+    digits = 2,
+    align = c("c", "r", "r")
+  )
+```
+
+La mediana de la vida futura del pensionado es de `r formatear_numero(mediana_62, 2)` años, mayor que su expectativa, `r formatear_numero(pensionado$e_completa, 2)`. ¿Cómo puede ser? Bien, la distribución de $T_{62}$ es asimétrica: unas pocas muertes tempranas arrastran el promedio hacia abajo, mientras que nadie puede vivir más allá de los 111 años. Una consecuencia práctica es que la probabilidad de que el pensionado viva más que su propia expectativa de vida es ${}_{21.33}p_{62}=`r formatear_numero(mas_que_e_62, 4)`$, más de la mitad; para la pensionada, `r formatear_numero(mas_que_e_57, 4)`. El histograma de las mil vidas simuladas en la sección de expectativas lo muestra; su código, que solo agrega a `ggplot2::geom_histogram()` dos líneas verticales y sus etiquetas, está plegado:
+
+```{r}
+#| label: grafico-distribucion-t62
+#| code-fold: true
+#| code-summary: "Código de la gráfica"
+#| fig-cap: >-
+#|   Distribución de 1 000 vidas futuras simuladas para el pensionado de 62
+#|   años, con su expectativa y su mediana.
+
+ggplot2::ggplot(vidas_62, ggplot2::aes(x = Tx)) +
+  ggplot2::geom_histogram(
+    ggplot2::aes(y = ggplot2::after_stat(density)),
+    binwidth = 2,
+    boundary = 0,                       # barras de 0 a 2, de 2 a 4, ...
+    fill = purrr::pluck(colores_libro, "azul"),
+    colour = "white",
+    alpha = 0.85
+  ) +
+  ggplot2::geom_vline(
+    xintercept = pensionado$e_completa,
+    colour = purrr::pluck(colores_libro, "rojo"), linewidth = 1
+  ) +
+  ggplot2::geom_vline(
+    xintercept = mediana_62,
+    colour = purrr::pluck(colores_libro, "oro"), linewidth = 1,
+    linetype = "dashed"
+  ) +
+  ggplot2::annotate(
+    "text", x = pensionado$e_completa - 0.6, y = Inf,
+    vjust = 1.5, hjust = 1, label = "Expectativa",
+    colour = purrr::pluck(colores_libro, "rojo")
+  ) +
+  ggplot2::annotate(
+    "text", x = mediana_62 + 0.6, y = Inf, vjust = 1.5, hjust = 0,
+    label = "Mediana", colour = purrr::pluck(colores_libro, "oro")
+  ) +
+  ggplot2::labs(
+    x = "Vida futura simulada, en años",
+    y = "Densidad",
+    title = "La vida futura de un pensionado de 62 años es asimétrica"
+  ) +
+  ggplot2::theme_minimal()
+```
+
+Con todo esto, Paola escribe su respuesta.
+
+::: {.callout-important title="La respuesta de Paola al comité" icon=false}
+Con la tabla RV08, que es la que exige la Superintendencia Financiera de Colombia para las rentas vitalicias:
+
+1. **Dentro de veinte años**, la probabilidad de que la aseguradora siga pagando es de `r formatear_numero(horizontes$hombre_62[horizontes$t == 20], 4)` para el pensionado de 62 años y de `r formatear_numero(horizontes$mujer_57[horizontes$t == 20], 4)` para la pensionada de 57.
+2. **En promedio**, se espera que la renta de él dure `r formatear_numero(pensionado$e_completa, 2)` años y la de ella `r formatear_numero(pensionada$e_completa, 2)`, con desviaciones estándar de `r formatear_numero(pensionado$de_T, 2)` y `r formatear_numero(pensionada$de_T, 2)` años.
+3. **En los escenarios largos**, con una probabilidad del 10 % la renta de él durará más de `r formatear_numero(cuantil_90$hombre_62, 1)` años y la de ella más de `r formatear_numero(cuantil_90$mujer_57, 1)`. Más de la mitad de los pensionados vivirá más que su expectativa de vida.
+4. **Frente a la mortalidad más baja del mundo**, un hombre japonés de 62 años vive en promedio `r formatear_numero(e62_integral - pensionado$e_completa, 1)` años más que el pensionado con la RV08.
+5. **Sobre el supuesto:** las edades fraccionarias se tratan con UDD, también en el último año de la tabla. A estas edades, el supuesto cambia las probabilidades en la quinta cifra decimal.
+
+Estas cifras no son todavía el costo de las rentas, claro está: falta descontar cada mesada y sumar. Ese es el paso siguiente, y la respuesta depende de las dos piezas, la tasa y la tabla.
+:::
+
+
+## Errores frecuentes
+
+::: {.callout-warning title="Errores frecuentes" icon=false}
+Antes de usar una tabla de vida, comprobemos:
+
+1. **${}_tp_x$ no es $p_x^t$.** La mortalidad cambia con la edad: ${}_np_x=p_x\,p_{x+1}\cdots p_{x+n-1}=l_{x+n}/l_x$.
+2. **$d_x$ no es $q_x$.** $d_x$ es un número esperado de muertes que depende del radix; $q_x$ es una probabilidad.
+3. **$l_x$ no es un dato observado.** Es el valor esperado de una variable binomial, $\mathcal{L}_x$; el número de sobrevivientes de una cartera real varía alrededor de él.
+4. **$q_x$, $m_x$ y $\mu_x$ son tres cantidades distintas.** La primera es una probabilidad anual; la segunda, muertes por año de exposición; la tercera, una intensidad instantánea. Solo se parecen cuando la mortalidad es baja.
+5. **La fuerza de mortalidad no es una probabilidad.** Es una tasa por unidad de tiempo y puede ser mayor que 1.
+6. **${}_tq_x$, ${}_{t\mid u}q_x$ y $q_{x+t}$.** La primera es morir en los próximos $t$ años; la segunda, sobrevivir $t$ años y morir en los $u$ siguientes; la tercera, morir en un año ya habiendo llegado a $x+t$. Para morir en un intervalo futuro hay que llegar vivo a él: ${}_{t\mid}q_x={}_tp_x\,q_{x+t}$.
+7. **$e_x$ y $\mathring{e}_x$.** La primera cuenta años completos; la segunda, tiempo continuo. La relación $\mathring{e}_x=e_x+\frac12$ es exacta solo bajo UDD en todos los años, incluido el último.
+8. **La expectativa futura de vida no es una predicción.** Más de la mitad de los pensionados de 62 años vivirá más que su expectativa, y la desviación estándar es de casi diez años.
+9. **La expectativa no se descuenta año por año.** Quien sobrevive gana vida esperada: $\mathring{e}_{x+t}$ es mayor que $\mathring{e}_x-t$.
+10. **Un supuesto fraccional sin declarar.** UDD, CF y Balducci dan resultados distintos, sobre todo a edades altas, y el supuesto es parte del modelo.
+11. **El último año de la tabla.** Con $q_\omega=1$, bajo UDD los sobrevivientes viven medio año en promedio; bajo CF y Balducci mueren al cumplir $\omega$. En `tidyactuarial`, la última edad de la tabla es el horizonte: para que el último año cuente bajo UDD, la tabla debe terminar en una edad con $l_x=0$.
+12. **La mortalidad femenina no es menor a toda edad.** La sobremortalidad masculina es una regularidad fuerte, pero se invierte en algunas edades de algunas tablas, y en las edades fértiles hay riesgos propios de las mujeres.
+13. **La edad no basta en una tabla select.** Dos personas de la misma edad seleccionadas en fechas distintas pueden tener mortalidades distintas.
+14. **Ultimate no es agregada.** Las dos dan una $q_x$ por edad, pero la ultimate excluye el efecto de la selección y la agregada lo mezcla.
+15. **El periodo select no se deduce: se estima.** Sale de comparar la mortalidad por duración en cada experiencia, y cambia de una tabla a otra.
+16. **La tabla que corresponde.** La RV08 es para rentistas; para un seguro de vida se usa una tabla de asegurados, y en cada caso por sexo. La tabla oficial es, además, una referencia: cada aseguradora la ajusta con su propia experiencia y, cuando el riesgo lo exige, carga la mortalidad de los asegurados agravados.
+17. **La carga se suma a la fuerza de mortalidad, no a la probabilidad.** Con una carga aditiva $\kappa$, $q^{(\kappa)}_y=1-e^{-\kappa}p_y$, no $q_y+\kappa$.
+18. **Cargas aditivas y multiplicativas no son intercambiables.** La aditiva agrega el mismo exceso a toda edad; la multiplicativa, un exceso que crece con la mortalidad estándar. Calibradas con la misma cifra, dan precios distintos.
+19. **Una ley no es la tabla.** Gompertz describe muy bien la forma de la RV08, pero no reproduce sus probabilidades con la precisión que exige una valoración; y una ley ajustada en un tramo de edades no vale, sin más, fuera de él.
+20. **Simulación y fórmula.** La media de unas vidas simuladas difiere de la expectativa por el error de Monte Carlo; la comparación se hace con el error estándar.
+21. **Mayúsculas y minúsculas en `frac`.** `t_px()` y `e_x()` usan `"UDD"`, `"CF"` y `"Balducci"`; `simulate_lifetime()` usa `"udd"`, `"cml"` y `"balducci"`.
+22. **Redondear a mitad de camino.** Las probabilidades de una tabla son pequeñas y se multiplican muchas veces; se conservan con toda su precisión y se redondean al final.
+:::
+
+<!--
+PROBLEMAS TIPO FAM: PENDIENTES DEL AUTOR
+
+Aquí van los problemas originales del autor, con el mismo formato de los
+capítulos 6 y 7:
+
+## Problemas tipo FAM
+
+### Problema 1. Título
+#### Análisis
+#### Resolución
+#### Interpretación del resultado
+#### Verificación con `tidyactuarial`
+#### Error frecuente
+#### Variación (opcional)
+
+Criterios del autor para estos problemas:
+- no deben ser sustitución directa en una fórmula;
+- deben exigir interpretar notación actuarial;
+- deben combinar dos o tres ideas del capítulo: sobrevida diferida,
+  edades fraccionarias, fuerza de mortalidad, momentos de T_x y K_x,
+  tablas select y ultimate o cargas de mortalidad;
+- deben exigir identificar el modelo o el supuesto correcto;
+- solución matemática completa y después verificación con tidyactuarial;
+- problemas propios: no copiar ni adaptar literalmente problemas de SOA,
+  Finan u otros manuales.
+
+El antiguo «Problema de aplicación» de De Moivre pasó a ser el ejercicio 8.
+-->
+
+
+## Ejercicios del capítulo
+
+Los ejercicios siguen la progresión del capítulo:
+
+$$
+\begin{gathered}
+\text{sobrevida}
+\longrightarrow
+\text{tabla de vida}
+\longrightarrow
+\text{edades fraccionarias}\\
+\longrightarrow
+\text{expectativas y momentos}
+\longrightarrow
+\text{leyes}
+\longrightarrow
+\text{tablas select}
+\longrightarrow
+\text{cargas}.
+\end{gathered}
+$$
+
+En todos conviene seguir el mismo orden: escribir en notación actuarial lo que se pide, identificar la tabla o la ley y el supuesto fraccional, resolver, y solo después usar `tidyactuarial` para calcular o auditar.
+
+### Ejercicios analíticos
+
+1. **Una tabla real.** En la RV08 de mujeres, $l_{80}=731\,048$, $l_{81}=707\,105$, $l_{82}=681\,314$ y $l_{83}=653\,637$.
+
+   a. Calcule $q_{80}$, ${}_3p_{80}$ y ${}_3q_{80}$.
+   b. Calcule ${}_{2\mid}q_{80}$ y ${}_{1\mid2}q_{80}$, y explique con palabras qué evento mide cada una.
+   c. Verifique ${}_{1\mid2}q_{80}={}_1p_{80}\;{}_2q_{81}$.
+
+   Valor de control: $q_{80}=0.032752$, ${}_3p_{80}=0.894110$, ${}_3q_{80}=0.105890$, ${}_{2\mid}q_{80}=0.037859$ y ${}_{1\mid2}q_{80}=0.073139$.
+
+2. **Una función de sobrevida.** Suponga que $S_0(x)=\sqrt{1-x/100}$ para $0\leq x\leq100$.
+
+   a. Verifique que $S_0$ cumple las tres propiedades de una función de sobrevida.
+   b. Obtenga ${}_tp_x$ con la condición de consistencia.
+   c. Calcule $\mu_x$ y muestre que es la mitad de la fuerza de mortalidad de De Moivre con $\omega=100$.
+   d. Calcule ${}_{16}p_{36}$, $\mu_{36}$ y $\mathring{e}_{36}$.
+
+   Valor de control: ${}_{16}p_{36}=0.866025$, $\mu_{36}=0.0078125$ y $\mathring{e}_{36}=\tfrac23(64)=42.6667$.
+
+3. **Gompertz.** Con $\mu_x=B\,c^x$, $B=0.00003$ y $c=1.1$:
+
+   a. Calcule ${}_{10}p_{60}$ con la fórmula cerrada.
+   b. Calcule $\mu_{70}$.
+   c. Demuestre que la fuerza de mortalidad se duplica cada $\ln2/\ln c$ años, sin importar la edad, y calcule ese tiempo.
+
+   Valor de control: ${}_{10}p_{60}=0.858350$, $\mu_{70}=0.023692$ y la fuerza se duplica cada $7.2725$ años.
+
+4. **Tres supuestos fraccionales.** Para una edad con $q_y=0.08$:
+
+   a. Calcule ${}_{0.25}p_y$ bajo UDD, CF y Balducci, y compruebe el orden del resultado del capítulo.
+   b. Calcule $\mu_{y+0.5}$ bajo los tres supuestos.
+   c. Explique por qué UDD y Balducci dan la misma fuerza de mortalidad en $s=0.5$, aunque una crece y la otra decrece dentro del año.
+
+   Valor de control: ${}_{0.25}p_y$ es $0.980000$ con UDD, $0.979370$ con CF y $0.978723$ con Balducci; $\mu_{y+0.5}$ es $0.083333$ con UDD y con Balducci y $0.083382$ con CF.
+
+5. **Qué significa UDD.** Demuestre que bajo UDD la densidad de $T_x$ es constante dentro de cada año de edad: $f_x(k+s)={}_kp_x\,q_{x+k}$ para $0<s<1$. Con eso, justifique el nombre del supuesto.
+
+6. **Momentos de una tabla corta.** Una tabla tiene $l_x=1000$, $l_{x+1}=700$, $l_{x+2}=400$ y $l_{x+3}=150$, y se cierra con $q_{x+3}=1$.
+
+   a. Escriba la distribución de $K_x$.
+   b. Calcule $e_x$, $E[K_x^2]$ y $\mathrm{Var}(K_x)$ con las fórmulas de las sumas de sobrevida, y compruébelos con la distribución.
+   c. Bajo UDD en todos los años, calcule $\mathring{e}_x$ y $\mathrm{Var}(T_x)$.
+
+   Valor de control: $e_x=1.25$, $E[K_x^2]=2.65$, $\mathrm{Var}(K_x)=1.0875$, $\mathring{e}_x=1.75$ y $\mathrm{Var}(T_x)=1.1708$.
+
+7. **La recursión de la expectativa.** En la RV08 de hombres, $p_{69}=0.980842$ y $e_{70}=14.8017$. Calcule $e_{69}$ con la recursión y compruebe el resultado con `e_x()`. Después, demuestre que $\mathring{e}_x=\int_0^1{}_sp_x\,ds+p_x\,\mathring{e}_{x+1}$.
+
+   Valor de control: $e_{69}=15.4990$.
+
+8. **De Moivre a los 40.** Bajo la ley de De Moivre con $\omega=100$, para una vida de 40 años:
+
+   a. Calcule ${}_{20}p_{40}$ y ${}_{20}q_{40}$.
+   b. Calcule $\mathring{e}_{40}$, la mediana y la desviación estándar de $T_{40}$.
+   c. Calcule la probabilidad de morir entre los 70 y los 80 años, ${}_{30\mid10}q_{40}$.
+
+   Valor de control: ${}_{20}p_{40}=2/3$, ${}_{20}q_{40}=1/3$, $\mathring{e}_{40}=30$, la mediana también es 30, la desviación estándar es $60/\sqrt{12}=17.32$ y ${}_{30\mid10}q_{40}=1/6$.
+
+9. **Pérdida de memoria.** Si $\mu_x=0.02$ para toda edad, calcule $\mathring{e}_x$, la desviación estándar de $T_x$ y $\Pr(T_x>\mathring{e}_x)$. ¿Por qué no dependen de $x$? ¿Por qué este modelo no sirve para una tabla de rentistas?
+
+   Valor de control: $\mathring{e}_x=50$, la desviación estándar es 50 y $\Pr(T_x>50)=e^{-1}=0.367879$.
+
+10. **Selección y muerte diferida.** Con la tabla select del capítulo (factores 0.5 y 0.75 sobre la tabla de asegurados):
+
+    a. Calcule ${}_2p_{[51]}$ y ${}_2p_{51}$.
+    b. Calcule ${}_{2\mid}q_{[51]}$ y ${}_{2\mid}q_{51}$.
+    c. La vida recién seleccionada tiene menor mortalidad y, sin embargo, ${}_{2\mid}q_{[51]}>{}_{2\mid}q_{51}$. Explique por qué no hay contradicción.
+
+    Valor de control: ${}_2p_{[51]}=0.994139$, ${}_2p_{51}=0.990676$, ${}_{2\mid}q_{[51]}=0.005041$ y ${}_{2\mid}q_{51}=0.005023$.
+
+11. **Verdadero o falso.** Justifique matemáticamente cada afirmación:
+
+    a. ${}_{t+u}p_x={}_tp_x\;{}_up_{x+t}$ para cualquier modelo de sobrevida.
+    b. $\mu_x$ siempre es menor que 1.
+    c. Bajo UDD, $\mathring{e}_x=e_x+\frac12$ aunque en el último año de la tabla se use fuerza constante.
+    d. Bajo Balducci, la fuerza de mortalidad decrece dentro de cada año de edad.
+    e. Si $\mathring{e}_x$ es igual en dos tablas, entonces ${}_{10}p_x$ también es igual.
+    f. Bajo la ley de Makeham, ${}_tp_x$ es la sobrevida de Gompertz multiplicada por $e^{-At}$.
+    g. En una tabla select y ultimate con periodo select $d$, $q_{[x]+t}=q_{x+t}$ para $t\geq d$.
+    h. La mediana de la vida futura siempre es igual a la expectativa.
+    i. Con una carga aditiva $\kappa$, $q^{(\kappa)}_y=q_y+\kappa$.
+
+    Valor de control: son verdaderas a, d, f y g.
+
+12. **Una cartera binomial.** La aseguradora tiene 500 pensionados de 62 años, con vidas independientes y la mortalidad de la RV08 de hombres, $q_{62}=8\,250/897\,019$. Sea $\mathcal{D}$ el número de muertes del próximo año.
+
+    a. Justifique que $\mathcal{D}\sim\mathrm{Bin}(500,q_{62})$, con el resultado de la cohorte binomial.
+    b. Calcule su media y su desviación estándar.
+    c. Calcule $\Pr(\mathcal{D}=0)$ y $\Pr(\mathcal{D}\geq10)$.
+
+    Valor de control: media $4.5986$, desviación estándar $2.1345$, $\Pr(\mathcal{D}=0)=0.009854$ y $\Pr(\mathcal{D}\geq10)=0.018975$.
+
+13. **Una carga aditiva sobre De Moivre.** Una vida de 60 años sigue la ley de De Moivre con $\omega=100$ y tiene además una carga aditiva $\kappa=0.01$.
+
+    a. Demuestre que $T^{(\kappa)}_{60}$ tiene la distribución de $\min(T_{60},E)$, con $E$ exponencial de media $100$ e independiente de $T_{60}$.
+    b. Calcule ${}_{10}p^{(\kappa)}_{60}$.
+    c. Demuestre que $\mathring{e}^{(\kappa)}_{60}=\dfrac1\kappa-\dfrac{1-e^{-40\kappa}}{40\,\kappa^2}$ y calcúlela. Compárela con $\mathring{e}_{60}=20$.
+
+    Valor de control: ${}_{10}p^{(\kappa)}_{60}=0.678628$ y $\mathring{e}^{(\kappa)}_{60}=17.5800$.
+
+14. **Recargar es envejecer.** Bajo la ley de Gompertz, $\mu_x=B\,c^x$, una vida tiene una carga multiplicativa $\rho>1$.
+
+    a. Demuestre que su fuerza de mortalidad es la de una vida estándar $s$ años mayor, con $s=\ln\rho/\ln c$.
+    b. Concluya que ${}_tp^{\langle\rho\rangle}_x={}_tp_{x+s}$: bajo Gompertz, cargar la mortalidad equivale a usar una edad recargada.
+    c. Calcule $s$ con $c=1.1$ y $\rho=1.8$.
+
+    Valor de control: $s=6.1671$ años.
+
+15. **La meseta de Perks.** Con $\mu_x=\dfrac{A+B\,c^x}{1+C\,c^x}$, $A=0.0002$, $B=0.00003$, $c=1.1$ y $C=0.0005$:
+
+    a. Demuestre que $\mu_x\to B/C$ cuando $x\to\infty$ y calcule ese límite.
+    b. Calcule $\mu_{80}$, $\mu_{100}$ y $\mu_{120}$, y compare $\mu_{100}$ con la de Makeham con los mismos $A$, $B$ y $c$.
+    c. Explique por qué una meseta de la fuerza de mortalidad es compatible con que nadie viva para siempre.
+
+    Valor de control: $B/C=0.06$; $\mu_{80}=0.030457$, $\mu_{100}=0.052421$ y $\mu_{120}=0.058737$, frente a $0.413618$ con Makeham a los 100 años.
+
+### Ejercicios con R: `tidyactuarial` y el tidyverse
+
+Estos ejercicios se resuelven en R. Combinan las funciones de sobrevida de `tidyactuarial` con el tidyverse para recorrer muchas edades a la vez, simular, ajustar y graficar. Como en el resto del capítulo, plantee primero la matemática: el código debe confirmarla y extenderla, no reemplazarla.
+
+16. **Hombres y mujeres.** Con las dos tablas RV08, cerradas con $l_{111}=0$:
+
+    a. Con `tidyr::expand_grid()`, arme una `tibble` con las edades 57, 62, 65 y 70 y los dos sexos.
+    b. Calcule $\mathring{e}_x$ con `e_x()` para cada combinación, y la diferencia entre mujeres y hombres a cada edad.
+    c. Grafique $\mathring{e}_x$ contra la edad, de 50 a 90 años, con un color para cada sexo.
+
+    Valor de control: $\mathring{e}_x$ es de 25.50, 21.33, 18.95 y 15.30 años para hombres, y de 29.73, 25.28, 22.68 y 18.55 para mujeres.
+
+17. **La simulación converge.** Para la pensionada de 57 años:
+
+    a. Simule su vida futura con `simulate_lifetime()` y `seed = 2026` para 1 000, 10 000 y 100 000 vidas.
+    b. Compare la media, la desviación estándar y la mediana simuladas con $\mathring{e}_{57}$, $\sqrt{\mathrm{Var}(T_{57})}$ y la mediana calculada con `solve_value()`.
+    c. Para cada tamaño, calcule el error estándar de la media y verifique si la diferencia con $\mathring{e}_{57}$ es del tamaño que se espera por azar.
+
+    Valor de control: $\mathring{e}_{57}=29.73$, desviación estándar $10.22$ y mediana $31.21$; con 100 000 vidas, la media simulada es $29.76$.
+
+18. **Gompertz para mujeres.** Repita el ajuste de la ley de Gompertz para la RV08 de mujeres entre los 40 y los 95 años.
+
+    a. Estime $B$ y $c$ con `lm()` y compare $c$ con el de los hombres.
+    b. Construya la tabla de la ley con `mortality_law_table()` desde los 57 años y compare ${}_{20}p_{57}$ y $\mathring{e}_{57}$ con los de la tabla.
+
+    Valor de control: $B=1.3851\times10^{-5}$, $c=1.1026$, con un coeficiente de determinación de $0.9951$; con la ley, ${}_{20}p_{57}=0.7990$ y $\mathring{e}_{57}=29.27$, frente a $0.8256$ y $29.73$ con la tabla.
+
+19. **El supuesto a edades altas.** Para un hombre de 95 años con la RV08:
+
+    a. Calcule ${}_{0.5}p_{95}$ y $\mathring{e}_{95}$ bajo UDD, CF y Balducci, con `purrr::map_dbl()`.
+    b. Compare las diferencias con las que encontramos a los 62 años. ¿Por qué ahora son mayores?
+
+    Valor de control: $q_{95}=0.192543$; ${}_{0.5}p_{95}$ es 0.903728, 0.898586 y 0.893473, y $\mathring{e}_{95}$ es 3.61, 3.58 y 3.56 años bajo UDD, CF y Balducci.
+
+20. **El efecto de la selección por edades.** Con la tabla de asegurados como ultimate y un periodo select de dos años con factores 0.6 y 0.8:
+
+    a. Escriba una función que, para una edad de selección $x$, arme la trayectoria $q_{[x]}$, $q_{[x]+1}$, $q_{x+2}$, … y la convierta en tabla con `lifetable()`.
+    b. Con `purrr::map_dbl()`, calcule $e_{[x]}-e_x$ para $x=30,40,50,60$.
+    c. Grafique la diferencia y explique por qué no es monótona en la edad.
+
+    Valor de control: las diferencias son 0.1039, 0.0881, 0.0761 y 0.1226 años.
+
+21. **Makeham para las mujeres de Corea.** Con la tabla de 2023 de las mujeres de la República de Corea en `mortality_regions` (`location == "Republic of Korea"`), de 40 a 99 años:
+
+    a. Ajuste la ley de Makeham por máxima verosimilitud de Poisson, como en el ejemplo de Japón.
+    b. Compare el valor estimado de $A$ con el de los hombres japoneses. ¿Hace falta el término de Makeham para estas mujeres?
+    c. Genere la tabla de la ley con `mortality_law_table()`, audite ${}_{20}p_{65}$ contra la fórmula cerrada y compare la expectativa completa a los 65 años, calculada con `integrate()`, con la de la tabla publicada.
+
+    Valor de control: $A$ prácticamente nulo (del orden de $10^{-5}$ o menos), $B=1.66\times10^{-6}$ y $c=1.1292$; ${}_{20}p_{65}=0.6834$ y $\mathring{e}_{65}=23.59$ con la ley, frente a 23.55 en la tabla publicada.
+
+22. **Tres años menos.** Para la pensionada de 57 años, con la RV08 de mujeres cerrada con $l_{111}=0$ y fuerza constante en cada año:
+
+    a. Con `solve_value()`, encuentre la carga multiplicativa $\rho$ que reduce su expectativa completa en tres años.
+    b. Encuentre la carga aditiva $\kappa$ que logra lo mismo.
+    c. Compare ${}_{30}p_{57}$ con las dos cargas y explique la diferencia.
+
+    Valor de control: $\mathring{e}_{57}=29.7213$ con fuerza constante; $\rho=1.4336$ y $\kappa=0.006552$.
+
+::: {.callout-note title="Práctica adicional" icon=false}
+Los ejercicios anteriores cubren las estructuras centrales del capítulo: sobrevida y fuerza de mortalidad, la cohorte binomial y las tablas de vida, edades fraccionarias, expectativas y momentos, leyes de mortalidad y su ajuste, tablas select y cargas de mortalidad.
+
+Para una práctica más extensa se pueden consultar los capítulos 2 y 3 de Dickson, Hardy y Waters, *Actuarial Mathematics for Life Contingent Risks*, cuyos ejercicios son parte de la bibliografía obligatoria del examen FAM, y la colección de problemas de Marcel B. Finan sobre modelos de sobrevida.
+
+Para preparar el examen FAM sirve practicar especialmente la condición de consistencia, el paso entre $\mu_x$ y ${}_tp_x$, las probabilidades diferidas, los tres supuestos fraccionales, los segundos momentos de $K_x$ y $T_x$ y el cálculo con tablas select.
+:::
+
+
+## Síntesis del capítulo
+
+Todo el capítulo salió de tratar la vida futura de una persona de edad $x$ como una variable aleatoria, $T_x$, condicionada a que ya llegó a esa edad. De esa condición sale la propiedad que se usa en todas partes: para sobrevivir $t+u$ años hay que sobrevivir $t$ y, ya con $x+t$, otros $u$. La fuerza de mortalidad mide el riesgo instantáneo de morir, y determina la sobrevida de la misma manera en que la fuerza de interés determina el descuento: ${}_tp_x=\exp\left(-\int_0^t\mu_{x+s}\,ds\right)$.
+
+Una tabla de vida describe esa distribución en edades enteras con una cohorte aleatoria: el número de sobrevivientes es una variable binomial, y las columnas $l_x$ y $d_x$ son sus valores esperados, cuyos cocientes son probabilidades. En la RV08, la fuerza de mortalidad crece casi exponencialmente, entre un 8 % y un 11 % por año, y la de los hombres es mayor que la de las mujeres en casi todas las edades; en la población colombiana, esa sobremortalidad masculina llega a ser de cuatro a uno en los hombres jóvenes. Para las edades fraccionarias hace falta un supuesto, y los tres clásicos reparten de manera distinta la mortalidad dentro del año: UDD la hace crecer, CF la mantiene constante y Balducci la hace decrecer, en ese orden de mayor a menor sobrevida. El supuesto incluye el último año de la tabla, y con `tidyactuarial` eso exige cerrar la tabla con una edad en la que no queda nadie.
+
+Las expectativas futuras de vida son sumas e integrales de la sobrevida, y sus segundos momentos miden la dispersión, que en una renta vitalicia es el riesgo de longevidad. Bajo UDD, la fracción del último año vivido es uniforme e independiente de los años completos, y de ahí salen $\mathring{e}_x=e_x+\frac12$ y $\mathrm{Var}(T_x)=\mathrm{Var}(K_x)+\frac1{12}$.
+
+Las leyes de mortalidad describen la tabla con una fórmula: De Moivre para tramos cortos, la fuerza constante para riesgos que no dependen de la edad, Gompertz y Makeham para la edad adulta, Perks para el freno a edades muy altas y Heligman y Pollard para la vida entera, con la joroba de los hombres jóvenes. Ajustar una ley con cuidado exige un modelo estadístico, como la verosimilitud de Poisson con la que describimos la mortalidad de Japón. Por último, la mortalidad de un asegurado depende también de la selección: las tablas select describen el efecto temporal de la suscripción, con un periodo que se estima en los datos, y las cargas de mortalidad, aditivas o multiplicativas, adaptan la tabla a los riesgos agravados.
+
+### Identidades fundamentales
+
+| Magnitud | Expresión |
+|---|---|
+| Consistencia | ${}_tp_x=\dfrac{S_0(x+t)}{S_0(x)}$, $\ {}_{t+u}p_x={}_tp_x\;{}_up_{x+t}$ |
+| Fuerza de mortalidad | $\mu_{x+t}=-\dfrac{d}{dt}\ln{}_tp_x$, $\ {}_tp_x=\exp\left(-\int_0^t\mu_{x+s}\,ds\right)$ |
+| Densidad de $T_x$ | $f_x(t)={}_tp_x\,\mu_{x+t}$ |
+| Distribución de $K_x$ | $\Pr(K_x=k)={}_kp_x\,q_{x+k}={}_{k\mid}q_x$ |
+| Cohorte binomial | $\mathcal{L}_x\sim\mathrm{Bin}\bigl(l_{x_0},{}_{x-x_0}p_{x_0}\bigr)$, $\ l_x=E[\mathcal{L}_x]$, $\ \mathcal{D}_x\mid\mathcal{L}_x=n\sim\mathrm{Bin}(n,q_x)$ |
+| Tabla de vida | ${}_np_x=\prod_{j=0}^{n-1}p_{x+j}=\dfrac{l_{x+n}}{l_x}$ |
+| Probabilidad diferida | ${}_{t\mid u}q_x={}_tp_x-{}_{t+u}p_x={}_tp_x\;{}_uq_{x+t}$ |
+| Tasa central | $m_x=\dfrac{q_x}{1-\frac12q_x}$ con UDD; $\ m_x=\mu_x=-\ln p_x$ con CF |
+| Sobrevida fraccional | UDD: $1-s\,q_y$; $\ $ CF: $p_y^{\,s}$; $\ $ Balducci: $\dfrac{p_y}{1-(1-s)\,q_y}$ |
+| Orden de los supuestos | $\dfrac{p_y}{1-(1-s)\,q_y}<p_y^{\,s}<1-s\,q_y$ |
+| Expectativas | $e_x=\sum_{k\geq1}\cdot{}_kp_x$, $\ \mathring{e}_x=\int_0^\infty{}_tp_x\,dt$, $\ e_x=p_x\,(1+e_{x+1})$ |
+| Segundos momentos | $E[K_x^2]=\sum_{k\geq1}(2k-1)\,{}_kp_x$, $\ E[T_x^2]=2\int_0^\infty t\;{}_tp_x\,dt$ |
+| UDD en todas las edades | $\mathring{e}_x=e_x+\frac12$, $\ \mathrm{Var}(T_x)=\mathrm{Var}(K_x)+\frac1{12}$ |
+| De Moivre | ${}_tp_x=\dfrac{\omega-x-t}{\omega-x}$, $\ \mathring{e}_x=\dfrac{\omega-x}{2}$, $\ \mathrm{Var}(T_x)=\dfrac{(\omega-x)^2}{12}$ |
+| Gompertz y Makeham | ${}_tp_x=e^{-At}\exp\left[-\dfrac{B\,c^x}{\ln c}(c^t-1)\right]$, con $A=0$ para Gompertz |
+| Perks | $\mu_x=\dfrac{A+B\,c^x}{1+C\,c^x}\to\dfrac{B}{C}$ |
+| Tabla select | $l_{[x]+t}=\dfrac{l_{[x]+t+1}}{p_{[x]+t}}$ para $t<d$, $\ l_{[x]+t}=l_{x+t}$ para $t\geq d$ |
+| Carga aditiva | ${}_tp^{(\kappa)}_x=e^{-\kappa t}\;{}_tp_x$, $\ q^{(\kappa)}_y=1-e^{-\kappa}p_y$ |
+| Carga multiplicativa | ${}_tp^{\langle\rho\rangle}_x=\bigl({}_tp_x\bigr)^{\rho}$, $\ q^{\langle\rho\rangle}_y=1-p_y^{\,\rho}$ |
+
+## Transición al capítulo siguiente
+
+En este capítulo, la tabla fue un dato. Paola la tomó de la resolución de la Superintendencia y calculó con ella. Pero ¿de dónde sale una tabla como la RV08? De la experiencia de 2005 a 2008 de los rentistas colombianos: miles de personas observadas durante algunos años, que entraron a la observación a distintas edades, algunas murieron y muchas seguían vivas cuando terminó el estudio. Para esas personas no se conoce la edad de muerte, solo que fue posterior a la última observación.
+
+Con datos así, la proporción de muertos no estima ${}_tq_x$: hay que tener en cuenta quiénes estaban en riesgo en cada momento. En el capítulo siguiente estudiaremos cómo se estima la función de sobrevida a partir de datos con entradas tardías y censura, con el estimador de Kaplan y Meier,
+
+$$
+\widehat{S}(t)=\prod_{t_j\leq t}\left(1-\frac{d_j}{r_j}\right),
+$$
+
+donde $d_j$ es el número de muertes en el tiempo $t_j$ y $r_j$ el número de vidas en riesgo justo antes. Observe que es la misma estructura de la tabla de vida, ${}_np_x=\prod p_{x+j}$: un producto de probabilidades condicionales de sobrevivir cada intervalo, solo que ahora estimadas con los datos. Y la cohorte binomial de este capítulo es la que lo justifica: cada factor $1-d_j/r_j$ es la proporción de sobrevivientes entre $r_j$ vidas en riesgo, la versión observada de $p_x=1-d_x/l_x$.

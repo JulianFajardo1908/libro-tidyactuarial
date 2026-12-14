@@ -1,0 +1,3418 @@
+---
+title: "Seguros de vida"
+---
+
+```{r}
+#| label: setup-seguros-vida
+#| include: false
+#| message: false
+#| warning: false
+
+source("R/configuracion-libro.R")
+
+options(
+  libro_digits_numero = 4,
+  libro_digits_tabla = 4,
+  libro_digits_comparacion = 6,
+  libro_max_cols = 6
+)
+```
+
+```{r}
+#| label: control-funciones-seguros-vida
+#| include: false
+
+funciones_requeridas <- c(
+  "lifetable",
+  "km_lifetable",
+  "t_px",
+  "t_Ex",
+  "insurance_x",
+  "insurance_variable_k",
+  "commutation_table",
+  "mortality_law_table",
+  "simulate_insurance_x",
+  "severity_spec",
+  "value_at_risk",
+  "tail_value_at_risk"
+)
+
+funciones_faltantes <- setdiff(
+  funciones_requeridas,
+  getNamespaceExports("tidyactuarial")
+)
+
+if (length(funciones_faltantes) > 0) {
+  stop(
+    "Faltan funciones requeridas en tidyactuarial: ",
+    paste(funciones_faltantes, collapse = ", ")
+  )
+}
+```
+
+::: {.hidden}
+$$
+\def\angl#1{\enclose{actuarial}{#1}}
+$$
+:::
+
+
+## Propósito del capítulo
+
+El capítulo anterior terminó con una cuenta pendiente. El comité ya sabe con qué probabilidad muere un perro asegurado en cada año de póliza, pero lo que quiere saber es cuánto cobrar por el amparo que paga una suma fija si el perro muere. Paola tiene las dos piezas que necesita: la tasa de interés de la primera parte del libro y la tabla de vida de los capítulos 9 y 10. Le falta juntarlas.
+
+Mientras arma la cuenta, Paola nota que el amparo de los perros es un seguro de vida en miniatura: un capital fijo que se paga si el asegurado muere dentro de un plazo, en una fecha que nadie conoce de antemano. La misma pregunta, cuánto vale hoy un pago que depende de una muerte, es la que la compañía responde todos los días en su línea principal, los seguros de vida de personas, solo que allí los capitales son de cientos de millones y los plazos, de décadas. Y como contadora, Paola sabe que esa pregunta tiene también una cara contable: lo que se cobra hoy por un seguro es lo que deberá respaldar, años después, el pasivo que la compañía reconoce por él. Por eso el comité le pide que no se quede en los perros y que aplique el mismo razonamiento a una cotización que acaba de llegar.
+
+Un hombre de 40 años pide una cotización de un seguro de vida individual por COP 200 millones, y el asesor le presenta cuatro opciones:
+
+| Contrato | Paga COP 200 millones si… | Cuándo |
+|:---|:---|:---|
+| Seguro de vida temporal a 20 años | muere antes de los 60 años | al final del año de la muerte |
+| Seguro de vida total | muere, a cualquier edad | al final del año de la muerte |
+| Seguro de vida mixto a 20 años | muere antes de los 60, o llega vivo a los 60 | al final del año de la muerte, o a los 60 |
+| Dotal puro a 20 años | llega vivo a los 60 | a los 60 |
+
+En los cuatro, la suma es la misma, y sin embargo nadie diría que valen lo mismo. El seguro temporal paga solo si el cliente muere joven, y lo más probable es que no pague nada. El seguro de vida total paga con certeza, porque todos morimos, pero no se sabe cuándo. El seguro mixto paga con certeza y a más tardar en veinte años. El dotal puro paga en una fecha fija, si el cliente llega a ella. El comité quiere saber, para cada contrato, cuánto vale en promedio la obligación hoy, qué tanto puede alejarse de ese promedio, y cuánto cambia si el pago se hace al momento de la muerte o al final del mes en lugar de al final del año, si cambia la tasa o si cambia la tabla.
+
+La pregunta natural es con qué tabla. En el capítulo 9 usamos la RV08, que la Superintendencia exige para las rentas vitalicias. Para los seguros de vida, la tabla de referencia es otra, la de asegurados 1998-2003, y veremos que la diferencia no es un detalle: con la tabla de rentistas, el seguro temporal del cliente saldría un tercio más barato de lo que debe.
+
+En este capítulo veremos primero el caso pequeño, el amparo de los perros, y con él la idea central: el valor presente de un seguro es una variable aleatoria, y su valor actuarial es el valor esperado de esa variable. Después estudiaremos los seguros con tres calendarios de pago. Primero, el pago en el instante de la muerte, el modelo teórico en el que la matemática es más limpia; para cada contrato analizaremos la variable aleatoria del valor presente, su valor esperado y su varianza. Segundo, el pago al final del año de la muerte, el que se calcula directamente con una tabla anual, empezando por el seguro de vida total y siguiendo con los demás, junto con las recursiones que los ligan y las funciones de conmutación. Tercero, el pago al final del mes, o de cualquier fracción del año, en que ocurre la muerte. Veremos que, cuando la fracción se hace cada vez más pequeña, este último tiende al pago inmediato, y ahí aparecerán las aproximaciones con UDD y sin UDD que permiten valorar el pago inmediato con una tabla anual. Seguiremos con los percentiles, el VaR y el TVaR del valor presente, con los capitales que crecen o decrecen, como el saldo de un crédito, y con el efecto de la tasa y de la tabla. Para terminar, Paola valorará los mismos contratos para un hombre y una mujer con diabetes, con la carga de mortalidad del capítulo 9, y le responderá al comité.
+
+Como en los capítulos anteriores, primero va la matemática y después el código. `t_Ex()`, `insurance_x()` e `insurance_variable_k()` valoran los contratos, `commutation_table()` construye las columnas de conmutación, `simulate_insurance_x()` simula el valor presente, y `value_at_risk()` y `tail_value_at_risk()` miden la cola de su distribución.
+
+::: {.callout-important title="Probabilidad con fecha y valor" icon=false}
+En los capítulos 9 y 10, la pregunta era con qué probabilidad ocurre una muerte en cada año. En este capítulo, a cada una de esas muertes le corresponde un pago con fecha, y la pregunta es cuánto vale hoy ese pago incierto. La tabla dice *cuándo* puede pagarse; la tasa dice *cuánto vale* cada fecha.
+:::
+
+
+## Perspectiva histórica
+
+Valorar un pago que depende de la vida de una persona es un problema mucho más viejo que los seguros de vida. Hacia el año 220, el jurista romano Domicio Ulpiano dio una tabla para valorar las rentas y los usufructos vitalicios que dejaba un testamento: la ley Falcidia obligaba a reservar al heredero al menos la cuarta parte de la herencia, y para saber si un legado se pasaba de ese límite había que ponerle un valor a una renta que duraría lo que durara la vida de quien la recibía. La tabla asignaba a cada edad un número de años por el cual multiplicar la renta anual, y tuvo una vida larguísima: el gobierno de Toscana todavía la usaba en 1814.[^ulpiano] No había en ella interés compuesto ni probabilidades, pero el problema ya estaba planteado.
+
+El primer seguro de vida del que se conserva el texto completo es, curiosamente, un seguro temporal. El 18 de junio de 1583, en la Royal Exchange de Londres, Richard Martin, concejal de la ciudad, aseguró la vida de William Gybbons por doce meses, con una prima del 8 % del capital. Gybbons murió antes de cumplirse el año, y los aseguradores se negaron a pagar con un argumento ingenioso: según ellos, los doce meses eran de 28 días cada uno, y Gybbons los había vivido completos. Los jueces del Almirantazgo les ordenaron pagar, y el Consejo Privado de la reina Isabel confirmó la orden en 1587.[^gybbons] Desde el primer día, la fecha exacta de la muerte y la manera de medir el plazo fueron parte del contrato, y lo seguirán siendo en todo este capítulo.
+
+Para valorar un seguro de vida hacían falta, además, dos cosas que tardaron en juntarse: datos de mortalidad y una manera de calcular el valor de un pago futuro. En 1662, John Graunt estudió los registros de bautizos y entierros de Londres y mostró que, aunque la muerte de una persona es impredecible, los registros agregados tienen regularidades.[^graunt-1662] Treinta años después, Edmond Halley construyó una tabla de mortalidad con los registros de Breslau, hoy Wrocław, y la usó para calcular el precio de una renta vitalicia: cada pago futuro se pondera por la probabilidad de que la persona esté viva para recibirlo y se descuenta hasta hoy.[^halley-1693] Es el principio de todo este capítulo. Un seguro de vida lo aplica a un pago por muerte en lugar de un pago por sobrevida.
+
+En 1725, Abraham de Moivre propuso suponer que el número de sobrevivientes decrece linealmente con la edad hasta una edad límite.[^demoivre-1725] La hipótesis no describe bien la mortalidad humana, pero da fórmulas cerradas para las rentas y los seguros, y en este capítulo la usaremos para lo que sigue siendo útil: una prueba en la que conocemos la respuesta exacta.
+
+El paso decisivo lo dio un maestro de matemáticas. Hacia 1756, James Dodson quiso asegurar su vida en la Amicable Society y fue rechazado porque tenía 46 años: la Amicable no admitía a nadie mayor de 45. Era una sociedad de reparto, que cada año distribuía las contribuciones de sus miembros entre los beneficiarios de quienes habían muerto ese año, de modo que nadie sabía de antemano cuánto se pagaría, y su esquema no tenía en cuenta que la mortalidad crece con la edad.[^mitchell] Dodson escribió entonces sus *First Lectures on Insurances*, en las que mostró cómo calcular, con una tabla de mortalidad y una tasa de interés, primas niveladas para un seguro de toda la vida o de un plazo limitado, y cómo las primas de los primeros años, más altas que el costo de las muertes de esos años, se acumularían en un fondo para pagar las muertes de los años finales.[^dodson] Murió en 1757 sin ver su proyecto realizado, pero en 1762 sus seguidores fundaron con sus tablas la Equitable Society, la primera compañía que vendió contratos de largo plazo, por un número de años o por toda la vida, con primas calculadas según la edad y el tipo de seguro.[^ogborn] Desde 1782 la Equitable usó la tabla de Northampton, construida por Richard Price, quien había publicado en 1771 sus *Observations on Reversionary Payments*,[^price-1771] y su actuario entre 1775 y 1830 fue William Morgan, sobrino de Price, considerado el padre de la profesión actuarial.[^morgan] Las tablas de conmutación, con las que se hicieron estos cálculos a mano hasta la llegada de los computadores, salieron de ese mismo ambiente, y las veremos en su momento. Como curiosidad, el bisnieto de Dodson fue Augustus De Morgan, el matemático de las leyes de la lógica, quien les dio su nombre a las funciones de conmutación.
+
+En el siglo XIX, Benjamin Gompertz y William Makeham propusieron leyes de mortalidad en las que la fuerza de mortalidad crece exponencialmente con la edad.[^gompertz-1825] [^makeham-1860] Con una ley así, la sobrevida se obtiene integrando la fuerza, y se pueden valorar pagos en cualquier instante, no solo en edades enteras: es el origen de los seguros con pago al momento de la muerte. Una tabla anual, en cambio, solo dice cuántos mueren en cada año. Para valorar un pago en el momento exacto de la muerte con una tabla hay que suponer cómo se reparten las muertes dentro del año, y aquí vuelven a aparecer los supuestos UDD y de fuerza constante del capítulo 9.
+
+::: {.callout-note title="En Colombia: de las primeras compañías a la tabla de los asegurados" icon=false}
+El seguro llegó a Colombia en 1857, con la sucursal en Bogotá de una aseguradora chilena, y la primera compañía constituida como sociedad colombiana fue la Compañía Colombiana de Seguros, en 1874, dedicada sobre todo al transporte de carga por tierra y por el río Magdalena. En los años veinte del siglo pasado separó sus seguros de vida en una compañía nueva, la Compañía Colombiana de Seguros de Vida; la Ley 105 de 1927 fue la ley orgánica de las aseguradoras durante décadas, y en 1931 se publicó, con la Resolución 221 de ese año, la primera tabla de mortalidad para los seguros de vida del país, con la experiencia de 1909 a 1928.[^fasecolda-historia]
+
+La tabla vigente es otra. La Superintendencia Financiera adoptó, con la Resolución 1112 de 2007, las Tablas Colombianas de Mortalidad de los Asegurados por sexos, con la experiencia de 1998 a 2003.[^res-1112] Según sus considerandos, se construyeron a partir de un estudio de Fasecolda y de la experiencia de las compañías que vendían seguros de vida individual en Colombia, y reemplazaron a la tabla de 1984 a 1988, que había adoptado la Superintendencia Bancaria en 1990. La resolución ordenó a las aseguradoras recalcular, dentro de los tres meses siguientes, las tarifas y las reservas de los productos con amparos ligados a la mortalidad de los asegurados. La tabla, que va de los 20 a los 100 años, viene en `mortality_colombia_tables` con el identificador `Asegurados_1998_2003`.
+:::
+
+[^ulpiano]: B. W. Frier, «Roman Life Expectancy: Ulpian's Evidence», *Harvard Studies in Classical Philology*, vol. 86, 1982, pp. 213-251; J. E. Ciecka, «Ulpian's Table and the Value of Life Annuities and Usufructs», *Journal of Legal Economics*, vol. 19, n.º 1, 2012, pp. 7-15. La tabla se conserva en el *Digesto* de Justiniano, 35.2.68.
+
+[^gybbons]: «Life Insurance in the Time of Queen Elizabeth. An Order Given by the Judges of the Admiralty, and Confirmed by the Privy Council on 14 March 1587», *Journal of the Institute of Actuaries*, vol. 16, 1872, pp. 419-423, <https://doi.org/10.1017/S2046167400043809>.
+
+[^graunt-1662]: J. Graunt, *Natural and Political Observations Mentioned in a Following Index, and Made upon the Bills of Mortality*, Londres, 1662. Registro en la Royal Society: <https://catalogues.royalsociety.org/calmview/Record.aspx?id=NA5059&src=CalmView.Persons>.
+
+[^halley-1693]: E. Halley, «An Estimate of the Degrees of the Mortality of Mankind, Drawn from Curious Tables of the Births and Funerals at the City of Breslaw; with an Attempt to Ascertain the Price of Annuities upon Lives», *Philosophical Transactions*, vol. 17, 1693, pp. 596-610, <https://doi.org/10.1098/rstl.1693.0007>.
+
+[^demoivre-1725]: A. de Moivre, *Annuities upon Lives: Or, the Valuation of Annuities upon Any Number of Lives; as Also, of Reversions*, Londres, 1725. Ejemplar en Wellcome Collection: <https://wellcomecollection.org/works/cgeczbp6>.
+
+[^dodson]: Institute and Faculty of Actuaries, «James Dodson's First Lecture on Insurances (1756)», <https://www.actuaries.org.uk/research-and-resources/pages/james-dodsons-first-lecture-insurances-1756>; sobre el rechazo de la Amicable Society y el parentesco con De Morgan, «Dodson, James», *Dictionary of National Biography*, vol. 15, Smith, Elder & Co., Londres, 1888.
+
+[^mitchell]: R. B. Mitchell, *From Actuarius to Actuary: The Growth of a Dynamic Profession in Canada and the United States*, Society of Actuaries, 1974, cap. 1, «A Science Is Born», <https://www.soa.org/globalassets/assets/Files/Edu/edu-2012-c2-1.pdf>.
+
+[^ogborn]: M. E. Ogborn, *Equitable Assurances: The Story of Life Assurance in the Experience of the Equitable Life Assurance Society, 1762-1962*, Allen & Unwin, Londres, 1962.
+
+[^price-1771]: R. Price, *Observations on Reversionary Payments; on Schemes for Providing Annuities for Widows, and for Persons in Old Age; on the Method of Calculating the Values of Assurances on Lives; and on the National Debt*, T. Cadell, Londres, 1771. Registro: <https://search.worldcat.org/title/1049957282>.
+
+[^morgan]: J. J. O'Connor y E. F. Robertson, «William Morgan», *MacTutor History of Mathematics*, Universidad de St Andrews, <https://mathshistory.st-andrews.ac.uk/Biographies/Morgan_William/>.
+
+[^gompertz-1825]: B. Gompertz, «On the Nature of the Function Expressive of the Law of Human Mortality, and on a New Mode of Determining the Value of Life Contingencies», *Philosophical Transactions of the Royal Society of London*, vol. 115, 1825, pp. 513-583, <https://www.jstor.org/stable/107756>.
+
+[^makeham-1860]: W. M. Makeham, «On the Law of Mortality and the Construction of Annuity Tables», *Journal of the Institute of Actuaries*, vol. 8, n.º 6, 1860, pp. 301-310, <https://doi.org/10.1017/S204616580000126X>.
+
+[^fasecolda-historia]: A. M. Rodríguez Pulecio, «Los seguros a través de la historia», Fasecolda, pp. 52-57, <https://documentacion.fundacionmapfre.org/documentacion/en/media/group/1060490.do>; R. Junguito, A. M. Rodríguez y A. I. Mejía, «Nace la primera compañía de seguros de Colombia», *Revista Fasecolda*, n.º 33, <https://documentacion.fundacionmapfre.org/documentacion/en/media/group/1060553.do>.
+
+[^res-1112]: Superintendencia Financiera de Colombia, Resolución 1112 del 29 de junio de 2007, «Por la cual se adoptan las Tablas Colombianas de Mortalidad de los Asegurados por Sexos. Experiencia 1998-2003», <https://normograma.com/keralty/compilacion/docs/resolucion_superfinanciera_1112_2007.htm>.
+
+
+## Notación y convenciones
+
+Seguimos la notación del capítulo 9 y la de Dickson, Hardy y Waters, que es la del examen FAM de la Society of Actuaries.[^amlcr] Una persona de edad exacta $x$ compra el seguro en el instante $0$, que es también la fecha de valoración, y el tiempo se mide en años desde ese instante. La tasa efectiva anual $i$ es constante.
+
+| Símbolo | Significado | Símbolo | Significado |
+|---|---|---|---|
+| $T_x$ | Tiempo futuro de vida | $K_x=\lfloor T_x\rfloor$ | Años completos de vida futura |
+| $K^{(m)}_x$ | Inicio de la fracción $1/m$ de año en que ocurre la muerte, $\lfloor mT_x\rfloor/m$ | $B$ | Capital asegurado |
+| $v$, $\delta$ | $v=(1+i)^{-1}$, $\ \delta=\ln(1+i)$ | $i_2$ | Tasa para el segundo momento, $(1+i)^2-1$ |
+| $\bar Z$, $Z$, $Z^{(m)}$ | Valor presente con pago inmediato, al final del año y al final de la fracción $1/m$ de año de la muerte | $i^{(m)}$ | Tasa nominal convertible $m$ veces, $m\big((1+i)^{1/m}-1\big)$ |
+| $\bar A_x$, $A_x$, $A^{(m)}_x$ | Seguro de vida total unitario con los tres calendarios | $A^{1}_{x:\angl{n}}$ | Seguro temporal unitario a $n$ años |
+| ${}_nE_x$ | Dotal puro unitario, $v^n\,{}_np_x$ | $A_{x:\angl{n}}$ | Seguro mixto unitario a $n$ años |
+| ${}_{h\mid}A_x$ | Seguro de vida total diferido $h$ años | ${}_{h\mid}A^{1}_{x:\angl{n}}$ | Seguro temporal diferido |
+| ${}^{2}A$ | Segundo momento de $Z$ con $B=1$ | $(IA)$, $(DA)$ | Seguros con capital creciente y decreciente |
+| $\operatorname{VaR}_\alpha$, $\operatorname{TVaR}_\alpha$ | Valor en riesgo y valor en riesgo de cola al nivel $\alpha$ | $D_x$, $C_x$, $M_x$, $R_x$ | Funciones de conmutación |
+
+Algunas aclaraciones. Las $A$ son valores *unitarios*: el valor de un seguro con capital $B$ es $B$ veces la $A$ correspondiente. El superíndice $1$ sobre la $x$ en $A^1_{x:\angl{n}}$ indica que solo se paga por muerte; sin él, $A_{x:\angl{n}}$ es el seguro mixto, que paga también por sobrevida. El $2$ a la izquierda de ${}^{2}A_x$ indica el segundo momento, no el cuadrado: ${}^{2}A_x\neq(A_x)^2$. La barra indica pago en el instante de la muerte y el superíndice $(m)$, pago al final de la fracción $1/m$ de año en que ocurre. Si $K_x=j$, la persona muere durante el año de póliza $j+1$, entre los tiempos $j$ y $j+1$, y un seguro con pago al final del año paga en $j+1$. Los montos se expresan en millones de pesos colombianos.
+
+Sobre los nombres. El seguro que paga a cualquier edad se llama aquí **seguro de vida total**, o seguro de vida completa (*whole life insurance*); en otros textos aparece como seguro vitalicio, pero reservamos *vitalicio* para las rentas, que son el tema del capítulo siguiente. El que paga solo dentro de un plazo es el **seguro de vida temporal** (*term insurance*), y el que paga por muerte dentro del plazo o por sobrevida al final, el **seguro de vida mixto** (*endowment insurance*).
+
+::: {.callout-warning title="Valor actuarial no es prima" icon=false}
+El valor actuarial de un seguro, $B\,A$, es el valor esperado del valor presente del beneficio. Si el cliente paga una sola prima al comprar, ese valor es la prima única *pura*, también llamada prima pura de riesgo: no incluye gastos de la compañía, comisiones ni margen. La prima que se cobra en la práctica, y las primas anuales, son el tema de capítulos posteriores.
+:::
+
+[^amlcr]: D. C. M. Dickson, M. R. Hardy y H. R. Waters, *Actuarial Mathematics for Life Contingent Risks*, 3.ª ed., Cambridge University Press, 2020.
+
+
+## Primer seguro: amparo de los perros
+
+Empecemos por el caso pequeño. El comité define el amparo así: si el perro muere durante los primeros cinco años de póliza, la aseguradora paga COP 2 millones al final del año de póliza en que ocurrió la muerte; si el perro llega vivo a los cinco años, el amparo termina sin pago. La tasa técnica es del 5 % efectivo anual. Paola usa la tabla empírica del capítulo 10, construida con los 257 perros de la cartera.
+
+```{r}
+#| label: tabla-perros
+#| include: false
+
+perfil_cartera <- tibble::tribble(
+  ~tamano,   ~tiempo, ~murio, ~motivo,                ~n,
+  "pequeno",     0.8,      1, "fallecimiento",         3,
+  "pequeno",     1.2,      0, "retiro",                8,
+  "pequeno",     1.6,      1, "fallecimiento",         4,
+  "pequeno",     2.0,      0, "fin_estudio",          12,
+  "pequeno",     2.7,      1, "fallecimiento",         5,
+  "pequeno",     3.4,      0, "cambio_propietario",    7,
+  "pequeno",     4.1,      1, "fallecimiento",         6,
+  "pequeno",     5.0,      0, "fin_estudio",          16,
+  "pequeno",     6.2,      1, "fallecimiento",         5,
+  "pequeno",     7.4,      0, "fin_estudio",          11,
+  "mediano",     0.6,      1, "fallecimiento",         4,
+  "mediano",     1.0,      0, "retiro",               10,
+  "mediano",     1.9,      1, "fallecimiento",         7,
+  "mediano",     2.5,      0, "perdida_seguimiento",   8,
+  "mediano",     3.0,      1, "fallecimiento",         9,
+  "mediano",     3.8,      0, "fin_estudio",          14,
+  "mediano",     4.5,      1, "fallecimiento",         8,
+  "mediano",     5.6,      0, "fin_estudio",          17,
+  "mediano",     6.5,      1, "fallecimiento",         7,
+  "mediano",     7.8,      0, "fin_estudio",          10,
+  "grande",      0.5,      1, "fallecimiento",         5,
+  "grande",      0.9,      0, "retiro",                7,
+  "grande",      1.4,      1, "fallecimiento",         8,
+  "grande",      2.2,      1, "fallecimiento",        10,
+  "grande",      2.9,      0, "perdida_seguimiento",   8,
+  "grande",      3.5,      1, "fallecimiento",        11,
+  "grande",      4.2,      0, "fin_estudio",          12,
+  "grande",      5.1,      1, "fallecimiento",         9,
+  "grande",      6.0,      1, "fallecimiento",         7,
+  "grande",      7.2,      0, "fin_estudio",           9
+)
+
+perros <- perfil_cartera |>
+  tidyr::uncount(weights = n)
+
+tabla_perros <- km_lifetable(
+  time = perros$tiempo,
+  status = perros$murio,
+  breaks = 0:8,
+  radix = 100000
+)$lifetable |>
+  dplyr::select(x, lx)
+```
+
+```{r}
+#| label: tabla-perros-mostrar
+#| echo: false
+#| results: asis
+
+tabla_perros |>
+  dplyr::mutate(dx = lx - dplyr::lead(lx)) |>
+  dplyr::filter(x <= 5) |>
+  dplyr::transmute(
+    `Duración x` = as.character(x),
+    lx = formatear_numero(lx, 2),
+    dx = formatear_numero(dx, 2)
+  ) |>
+  tabla_resultado(
+    titulo = "Tabla empírica de los perros asegurados (capítulo 10)",
+    align = c("c", "r", "r")
+  )
+```
+
+### Resultados posibles
+
+Antes de calcular un promedio, conviene escribir todo lo que puede pasar. Sea $K$ el número de años completos que el perro vive en la póliza. Si $K=0$, el perro muere en el primer año y se pagan COP 2 millones en el tiempo $1$; si $K=1$, se pagan en el tiempo $2$; y así hasta $K=4$, con pago en el tiempo $5$. Si $K\geq5$, no se paga nada. La probabilidad de morir en el año $k+1$, vista desde la entrada a la póliza, es la del capítulo 9, ${}_{k\mid}q_0=d_k/l_0$, y el valor hoy de cada pago es $2v^{k+1}$, con $v=1/1.05$.
+
+```{r}
+#| label: distribucion-amparo
+
+capital_perro <- 2                         # COP millones
+tasa <- 0.05                               # tasa técnica efectiva
+v <- 1 / (1 + tasa)                        # factor de descuento
+
+l_0_perros <- tabla_perros |>
+  dplyr::filter(x == 0) |>
+  dplyr::pull(lx)                          # radix, l_0
+
+distribucion_amparo <- tabla_perros |>
+  dplyr::mutate(dx = lx - dplyr::lead(lx)) |>
+  dplyr::filter(x <= 5) |>
+  dplyr::transmute(
+    k = x,                                 # años completos vividos
+    muere = k < 5,                         # muere dentro del plazo
+    pago_en = dplyr::if_else(muere, k + 1, NA),       # fecha del pago
+    probabilidad = dplyr::if_else(muere, dx, lx) / l_0_perros,
+    valor_presente = dplyr::if_else(muere, capital_perro * v^pago_en, 0)
+  )
+
+sobrevive_5 <- dplyr::filter(distribucion_amparo, k == 5)  # no hay pago
+```
+
+La última fila es el perro que llega vivo a los cinco años: su probabilidad es $l_5/l_0$ y su valor presente es cero.
+
+```{r}
+#| label: tabla-distribucion-amparo
+#| echo: false
+#| results: asis
+
+distribucion_amparo |>
+  dplyr::transmute(
+    Desenlace = dplyr::if_else(
+      muere, paste("Muere en el año", k + 1), "Sobrevive 5 años"
+    ),
+    `Pago en` = dplyr::if_else(
+      muere, as.character(pago_en), "No hay pago"
+    ),
+    Probabilidad = probabilidad,
+    `Valor presente (COP millones)` = valor_presente
+  ) |>
+  tabla_resultado(
+    titulo = "Distribución del valor presente del amparo",
+    digits = 4,
+    align = c("l", "c", "r", "r")
+  )
+```
+
+Las seis probabilidades suman uno, y el valor presente $Z$ del amparo es una variable aleatoria con esos seis valores posibles. Lo más probable, con probabilidad $`r formatear_numero(sobrevive_5$probabilidad, 4)`$, es que no se pague nada.
+
+### Dos caminos que fallan y uno que funciona
+
+¿Cuánto vale hoy el amparo? Veamos primero dos respuestas que se le ocurren a cualquiera. La primera: la probabilidad de que el perro muera en los cinco años es $1-0.6075=0.3925$, así que el amparo vale $2(0.3925)=0.7849$ millones. Esta respuesta olvida que el dinero tiene valor en el tiempo: un pago en el año 5 no vale lo mismo que uno en el año 1. La segunda corrige eso de la manera más simple, descontando todo cinco años: $2(0.3925)v^5=0.6150$. Ahora se exagera el descuento, porque la mayoría de los pagos ocurre antes del año 5.
+
+Bien, lo correcto es descontar cada pago en su propia fecha y ponderarlo por su propia probabilidad, que es tomar el valor esperado de $Z$:
+
+$$
+\begin{aligned}
+\operatorname{E}[Z]
+&=\sum_{k=0}^{4}2v^{k+1}\,{}_{k\mid}q_0+0\cdot{}_5p_0
+&& \text{definición de valor esperado}\\
+&=2\sum_{k=0}^{4}v^{k+1}\frac{d_k}{l_0}
+&& \text{porque } {}_{k\mid}q_0=d_k/l_0\\
+&=2\left[\frac{0.046693}{1.05}+\frac{0.082331}{1.05^2}+\frac{0.115817}{1.05^3}\right.\\
+&\qquad\left.+\frac{0.058498}{1.05^4}+\frac{0.089135}{1.05^5}\right]
+&& \text{con la tabla empírica}\\
+&=`r formatear_numero(sum(distribucion_amparo$valor_presente * distribucion_amparo$probabilidad), 4)`
+&& \text{en COP millones}
+\end{aligned}
+$$
+
+El valor queda, como debía, entre las dos respuestas ingenuas. Claro está, son unos 674 mil pesos: si la compañía cobrara exactamente eso a cada propietario, al comprar la póliza, y la tabla y la tasa fueran las correctas, en promedio le alcanzaría para pagar los amparos de una cartera grande. No incluye gastos ni margen: es la prima única *pura*, que en el mercado colombiano se conoce también como **prima pura de riesgo** (PPR).
+
+```{r}
+#| label: valor-amparo
+
+valor_amparo <- distribucion_amparo |>
+  dplyr::summarise(valor = sum(valor_presente * probabilidad)) |>
+  dplyr::pull(valor)                       # E[Z], suma ponderada
+
+valor_amparo_paquete <- insurance_x(
+  tabla_perros,                  # tabla empírica del capítulo 10
+  x = 0,                         # duración al emitir
+  i = tasa,                      # tasa efectiva anual
+  n = 5,                         # cinco años de cobertura
+  type = "term",                 # paga solo por muerte
+  benefit = capital_perro        # COP 2 millones
+)
+```
+
+```{r}
+#| label: auditoria-amparo
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = "Valor del amparo (COP millones)",
+  analitico = valor_amparo,
+  paquete = valor_amparo_paquete,
+  digits = 6,
+  titulo = "El amparo de los perros: suma ponderada e insurance_x()"
+)
+```
+
+En este cálculo hay tres ideas que organizan todo el capítulo. El valor presente de un seguro es una variable aleatoria, porque depende de cuándo ocurra la muerte. Su valor actuarial es el valor esperado de esa variable. Y para calcularlo, a cada fecha de muerte posible le corresponde un pago con su fecha y su probabilidad, vista desde la emisión. `insurance_x()`, que presentaremos en detalle más adelante, hace exactamente esa suma.
+
+
+## Valor presente como variable aleatoria
+
+Pongamos en general lo que hicimos con los perros. Trabajamos con un modelo de un solo decremento: la muerte es la única causa que termina el contrato, de modo que no hay cancelaciones ni rescates, y el seguro sigue vigente mientras la persona viva y la cobertura no haya terminado. La tasa efectiva anual $i$ es constante y conocida, y $T_x$ tiene densidad $f_x(t)={}_tp_x\,\mu_{x+t}$, como en el capítulo 9.
+
+::: {.callout-note title="Definición. Valor presente y valor actuarial de un beneficio contingente" icon=false}
+Sea $C$ el evento que da lugar al pago, $b$ el monto del pago y $\tau$ el instante en que se hace, todos determinados por el tiempo de vida $T_x$. El **valor presente** del beneficio es la variable aleatoria
+$$
+Z:=b\,v^{\tau}\,\mathbf{1}_C,
+$$
+y su **valor actuarial presente** (VPA) es $\operatorname{E}[Z]$, cuando el valor esperado es finito.
+:::
+
+En el amparo de los perros, $C=\{K<5\}$, $b=2$ y $\tau=K+1$. La definición describe una póliza: el beneficiario recibe $b$ o recibe cero, nunca el valor actuarial. El valor actuarial es un promedio, y tiene sentido como precio porque la compañía tiene muchas pólizas iguales.
+
+Si el capital es una constante $B$ y $Z_1$ es el valor presente del mismo contrato con capital $1$, entonces $Z=B\,Z_1$, y por las propiedades del valor esperado y de la varianza
+
+$$
+\operatorname{E}[Z]=B\operatorname{E}[Z_1],
+\qquad
+\operatorname{Var}(Z)=B^2\operatorname{Var}(Z_1),
+\qquad
+\sigma_Z=B\,\sigma_{Z_1},
+$$
+
+donde la tercera igualdad sale de sacar raíz a la segunda, porque $B>0$. Por eso basta con estudiar los contratos de capital $1$. La media y la desviación estándar quedan en pesos, y la varianza en pesos al cuadrado: al multiplicar el capital por $5$, la media y la desviación estándar se multiplican por $5$, y la varianza por $25$.
+
+La varianza necesita el segundo momento, $\operatorname{E}[Z^2]$, y aquí aparece una propiedad que usaremos en todo el capítulo: el cuadrado de un valor presente es otro valor presente.
+
+::: {.callout-important title="Resultado. Momentos del valor presente como cambio de tasa" icon=false}
+Si $Z=v^{\tau}\,\mathbf{1}_C$ y $j\geq1$ es entero, entonces $Z^j=(v^j)^{\tau}\,\mathbf{1}_C$: el momento $j$ de $Z$ es el valor actuarial del mismo contrato calculado con el factor de descuento $v^j$, es decir, con la fuerza de interés $j\delta$ o con la tasa efectiva $(1+i)^j-1$. En particular,
+$$
+\boxed{\operatorname{E}\big[Z^2\big]=\operatorname{E}[Z]\big|_{\,\delta\to2\delta},\qquad
+\operatorname{Var}(Z)=\operatorname{E}[Z]\big|_{\,\delta\to2\delta}-\big(\operatorname{E}[Z]\big)^2}
+$$
+:::
+
+La demostración es corta. Como $\mathbf{1}_C$ solo vale $0$ o $1$, $\mathbf{1}_C^j=\mathbf{1}_C$, y por las leyes de los exponentes $(v^{\tau})^j=(v^j)^{\tau}$. Así,
+
+$$
+\begin{aligned}
+Z^j&=\big(v^{\tau}\big)^j\,\mathbf{1}_C^{\,j}
+&& \text{elevando el producto a la } j\\
+&=\big(v^{j}\big)^{\tau}\,\mathbf{1}_C
+&& \text{porque } \mathbf{1}_C^j=\mathbf{1}_C\\
+&=e^{-(j\delta)\tau}\,\mathbf{1}_C
+&& \text{porque } v^j=e^{-j\delta}
+\end{aligned}
+$$
+
+que es el valor presente del mismo pago con fuerza de interés $j\delta$. La tasa efectiva que corresponde a $2\delta$ es $i_2=e^{2\delta}-1=(1+i)^2-1$. Con $i=5\,\%$, $i_2=10.25\,\%$, no $10\,\%$. El cambio de tasa no toca las probabilidades ni el calendario: es solo una manera de calcular $\operatorname{E}[Z^2]$ con las mismas fórmulas que calculan $\operatorname{E}[Z]$. Para un capital $B$, el segundo momento es $B^2$ por el del contrato unitario, y el capital va afuera y al cuadrado.
+
+
+### Tablas de asegurados del cliente
+
+Volvamos al cliente de 40 años. Para tener con qué comparar, Paola valora también los mismos contratos para una mujer de 40 años. Las dos tablas salen de `mortality_colombia_tables`, que trae en un solo tibble todas las tablas colombianas del paquete: una fila por tabla, sexo y edad, con las columnas `table_id`, `sex`, `x` y `lx`, entre otras. Como a lo largo del capítulo usaremos varias de esas tablas, conviene escribir una vez los pasos para sacar una de ellas:
+
+```{r}
+#| label: base-asegurados
+
+tabla_colombia <- function(id, sexo) {
+  datos <- mortality_colombia_tables |>
+    dplyr::filter(table_id == id, sex == sexo) |>  # una tabla y un sexo
+    dplyr::arrange(x)                               # edades en orden
+  lifetable(x = datos$x, lx = datos$lx)             # completa dx, qx, px
+}
+
+asegurados_h <- tabla_colombia("Asegurados_1998_2003", "male")
+asegurados_m <- tabla_colombia("Asegurados_1998_2003", "female")
+
+lx_en <- function(tabla, edad) {                    # l_x en una edad
+  tabla |>
+    dplyr::filter(x == edad) |>
+    dplyr::pull(lx)
+}
+
+capital <- 200                             # COP millones
+edad <- 40                                 # edad al emitir
+plazo <- 20                                # años de cobertura
+```
+
+La función `tabla_colombia()` recibe el identificador de la tabla y el sexo. `dplyr::filter()` deja solo las filas de esa tabla y ese sexo; `dplyr::arrange(x)` las ordena por edad, porque `lifetable()` necesita las edades consecutivas y en orden; y `lifetable()`, que conocemos del capítulo 9, recibe las edades y los sobrevivientes y calcula las demás columnas, $d_x$, $q_x$, $p_x$ y $m_x$. La segunda función, `lx_en()`, saca el $l_x$ de una edad: filtra la fila de esa edad y extrae la columna `lx` con `dplyr::pull()`. La usaremos en las cuentas a mano.
+
+```{r}
+#| label: tabla-base-asegurados
+#| echo: false
+#| results: asis
+
+list(Hombres = asegurados_h, Mujeres = asegurados_m) |>
+  purrr::map(\(tabla) dplyr::select(tibble::as_tibble(tabla), x, lx)) |>
+  dplyr::bind_rows(.id = "sexo") |>
+  dplyr::filter(x %in% c(40:43, 60)) |>
+  tidyr::pivot_wider(names_from = sexo, values_from = lx) |>
+  dplyr::transmute(
+    Edad = as.character(x),
+    Hombres = formatear_numero(Hombres, 0),
+    Mujeres = formatear_numero(Mujeres, 0)
+  ) |>
+  tabla_resultado(
+    titulo = "Sobrevivientes de la tabla de asegurados 1998-2003",
+    align = c("c", "r", "r")
+  )
+```
+
+De cada $100\,000$ hombres de 20 años, $92\,706$ llegan a los 40 y $83\,724$ a los 60, de modo que la probabilidad de que el cliente llegue vivo a los 60 es ${}_{20}p_{40}=83\,724/92\,706=0.903113$.
+
+
+## Seguros pagaderos al momento de la muerte
+
+En la práctica, la aseguradora no espera al final del año de póliza para pagar: paga cuando los beneficiarios presentan la reclamación, días o semanas después de la muerte. El modelo más sencillo de ese calendario supone que el pago se hace en el instante mismo de la muerte. Sin embargo, conviene decirlo desde el comienzo: este modelo es teórico. Ninguna compañía paga en el instante exacto de la muerte, las tablas que se usan en la práctica son anuales, y los cálculos reales se hacen con pagos al final del año o del mes. Aun así, el modelo continuo es muy valioso, porque en él la idea de valor actuarial presente aparece en su forma más limpia: una integral en la que cada instante aporta el pago descontado por la probabilidad de morir en ese instante. Por eso empezamos por él, y para cada contrato analizamos la variable aleatoria del valor presente, su valor esperado y su varianza.
+
+### Seguro de vida total
+
+El seguro de vida total con pago inmediato paga $1$ en el instante de la muerte, cuando sea que ocurra. Su valor presente es
+
+$$
+\bar Z_x:=v^{T_x}=e^{-\delta T_x},
+$$
+
+una variable aleatoria que toma valores en $(0,1]$ cuando $i\geq0$: vale casi $1$ si la persona muere pronto y se acerca a $0$ si vive mucho. Como $T_x$ tiene densidad $f_x(t)={}_tp_x\,\mu_{x+t}$, el valor esperado de una función de $T_x$ es la integral de esa función contra la densidad, y
+
+$$
+\operatorname{E}\big[\bar Z_x\big]=\int_0^\infty v^t\,f_x(t)\,dt=\int_0^\infty v^t\,{}_tp_x\,\mu_{x+t}\,dt.
+$$
+
+La integral no describe una serie de pagos: el seguro paga un solo capital. Cada instante $t$ aporta el pago descontado, $v^t$, por la probabilidad de morir en ese instante, ${}_tp_x\,\mu_{x+t}\,dt$. Para el segundo momento, el resultado de la sección anterior dice que basta con duplicar la fuerza de interés.
+
+::: {.callout-important title="Resultado. Seguro de vida total con pago inmediato" icon=false}
+$$
+\boxed{\begin{gathered}
+\bar A_x=\int_0^\infty v^t\,{}_tp_x\,\mu_{x+t}\,dt,\qquad
+{}^{2}\bar A_x=\int_0^\infty v^{2t}\,{}_tp_x\,\mu_{x+t}\,dt,\\
+\operatorname{Var}\big(\bar Z_x\big)={}^{2}\bar A_x-\big(\bar A_x\big)^2
+\end{gathered}}
+$$
+:::
+
+Con una tasa positiva, $0<\bar Z_x<1$, de modo que el valor esperado y la varianza existen, y $0<\bar A_x<1$.
+
+### Seguro de vida temporal
+
+El seguro temporal a $n$ años paga $1$ en el instante de la muerte si esta ocurre antes de $n$:
+
+$$
+\bar Z:=v^{T_x}\,\mathbf{1}\{T_x<n\},
+\qquad
+\bar A^{1}_{x:\angl{n}}:=\operatorname{E}\big[\bar Z\big]=\int_0^n v^t\,{}_tp_x\,\mu_{x+t}\,dt.
+$$
+
+El indicador corta la integral en $n$: las muertes posteriores aportan cero. El segundo momento es la misma integral con $v^{2t}$, ${}^{2}\bar A^{1}_{x:\angl{n}}=\int_0^n v^{2t}\,{}_tp_x\,\mu_{x+t}\,dt$, y la varianza es ${}^{2}\bar A^{1}_{x:\angl{n}}-\big(\bar A^{1}_{x:\angl{n}}\big)^2$. Como el integrando es positivo, cortar la integral solo puede bajarla: $0\leq\bar A^{1}_{x:\angl{n}}\leq\bar A_x$.
+
+### Dotal puro
+
+El dotal puro a $n$ años paga $1$ en el tiempo $n$ si la persona está viva; si muere antes, no paga nada. Su fecha de pago no es aleatoria, así que su valor no depende del calendario de los pagos por muerte, y es el mismo en los tres calendarios del capítulo. Su valor presente es $Z=v^n\,\mathbf{1}\{T_x\geq n\}$, y como $v^n$ es una constante y el valor esperado de un indicador es la probabilidad de su evento,
+
+$$
+\operatorname{E}[Z]=v^n\Pr(T_x\geq n)=v^n\,{}_np_x.
+$$
+
+::: {.callout-important title="Resultado. Dotal puro" icon=false}
+El valor actuarial de un dotal puro unitario a $n$ años y su varianza son
+$$
+\boxed{{}_nE_x=v^n\,{}_np_x=v^n\,\frac{l_{x+n}}{l_x},\qquad
+\operatorname{Var}(Z)=v^{2n}\,{}_np_x\cdot{}_nq_x}
+$$
+:::
+
+Para la varianza, $Z=v^n\,I$ con $I=\mathbf{1}\{T_x\geq n\}$ un indicador de Bernoulli con probabilidad $p={}_np_x$. Como $I^2=I$, $\operatorname{Var}(I)=\operatorname{E}[I]-\operatorname{E}[I]^2=p(1-p)$, y $\operatorname{Var}(Z)=v^{2n}p(1-p)$. La varianza es máxima cuando la sobrevida vale $1/2$, y es cero cuando la sobrevida es segura o imposible.
+
+Un pago seguro de $1$ en $n$ años vale $v^n$; el dotal puro vale eso multiplicado por la probabilidad de llegar a cobrarlo. Note que el dotal puro no protege a la familia del asegurado: si muere antes de $n$, no se paga nada. Es un ahorro condicionado a sobrevivir, y lo incluimos porque es una pieza del seguro mixto y porque ${}_nE_x$ es el factor con el que se trae al presente cualquier valor futuro condicionado a la sobrevida.
+
+### Seguro de vida mixto
+
+El seguro mixto a $n$ años paga $1$ en el instante de la muerte si esta ocurre antes de $n$, o en $n$ si la persona llega viva. Los dos eventos se excluyen, así que la póliza hace un solo pago, y su valor presente es la suma de un temporal y un dotal puro:
+
+$$
+\bar Z=\underbrace{v^{T_x}\mathbf{1}\{T_x<n\}}_{\bar Z_T}+\underbrace{v^{n}\mathbf{1}\{T_x\geq n\}}_{Z_E}
+=v^{\min(T_x,\,n)}.
+$$
+
+Por la linealidad del valor esperado, $\bar A_{x:\angl{n}}=\bar A^{1}_{x:\angl{n}}+{}_nE_x$. Con la varianza hay que tener más cuidado. Los dos componentes nunca pagan juntos, $\bar Z_T\,Z_E=0$ en cada trayectoria, de modo que
+
+$$
+\begin{aligned}
+\operatorname{Cov}\big(\bar Z_T,Z_E\big)
+&=\operatorname{E}\big[\bar Z_T\,Z_E\big]-\operatorname{E}\big[\bar Z_T\big]\operatorname{E}[Z_E]
+&& \text{por la definición de covarianza}\\
+&=0-\bar A^{1}_{x:\angl{n}}\;{}_nE_x
+&& \text{porque } \bar Z_T\,Z_E=0
+\end{aligned}
+$$
+
+::: {.callout-important title="Resultado. Seguro de vida mixto" icon=false}
+$$
+\boxed{\bar A_{x:\angl{n}}=\bar A^{1}_{x:\angl{n}}+{}_nE_x,\qquad
+\operatorname{Var}\big(\bar Z\big)=\operatorname{Var}\big(\bar Z_T\big)+\operatorname{Var}(Z_E)-2\,\bar A^{1}_{x:\angl{n}}\;{}_nE_x}
+$$
+:::
+
+La covarianza es negativa: cuando uno de los componentes paga, el otro no. Por eso los segundos momentos se suman, porque $\bar Z^2=\bar Z_T^2+Z_E^2$, pero las varianzas no. Además, con tasa no negativa, $v^n\leq\bar Z\leq1$: el seguro mixto paga con certeza, y solo la fecha es incierta.
+
+### Seguros de vida diferidos
+
+Un seguro de vida total diferido $h$ años cubre solo las muertes que ocurran después de $h$: el cliente compra hoy una protección que empieza dentro de $h$ años si para entonces está vivo. Su valor presente es $\bar Z=v^{T_x}\,\mathbf{1}\{T_x\geq h\}$, y su valor actuarial se factoriza:
+
+$$
+\begin{aligned}
+{}_{h\mid}\bar A_x
+&=\int_h^\infty v^t\,{}_tp_x\,\mu_{x+t}\,dt
+&& \text{solo las muertes después de } h\\
+&=\int_0^\infty v^{h+s}\,{}_{h+s}p_x\,\mu_{x+h+s}\,ds
+&& \text{con el cambio de variable } t=h+s\\
+&=v^h\,{}_hp_x\int_0^\infty v^{s}\,{}_sp_{x+h}\,\mu_{x+h+s}\,ds
+&& \text{porque } {}_{h+s}p_x={}_hp_x\cdot{}_sp_{x+h}\\
+&={}_hE_x\;\bar A_{x+h}
+&& \text{por la definición de } \bar A_{x+h}
+\end{aligned}
+$$
+
+::: {.callout-important title="Resultado. Seguros diferidos con pago inmediato" icon=false}
+Para $h\geq0$,
+$$
+\boxed{{}_{h\mid}\bar A_x={}_hE_x\,\bar A_{x+h},\qquad
+\bar A_x=\bar A^{1}_{x:\angl{h}}+{}_{h\mid}\bar A_x,\qquad
+{}^{2}\big({}_{h\mid}\bar A_x\big)=v^{2h}\,{}_hp_x\;{}^{2}\bar A_{x+h}}
+$$
+:::
+
+La primera identidad es una valoración en dos etapas: si la persona llega viva a $h$, en ese momento tiene un seguro de vida total que vale $\bar A_{x+h}$, y ese valor futuro condicionado a la sobrevida se trae a hoy con ${}_hE_x$. La segunda parte las muertes en las que ocurren antes de $h$ y las que ocurren después. La tercera sale de repetir la factorización con $v^2$ en lugar de $v$. Observe que la sobrevida ${}_hp_x$ aparece una vez en el segundo momento y al cuadrado en el cuadrado de la media: el segundo momento eleva al cuadrado el *pago*, un indicador que sigue valiendo $0$ o $1$, mientras que el cuadrado de la media eleva al cuadrado una *probabilidad*. El seguro temporal diferido sigue el mismo camino: ${}_{h\mid}\bar A^{1}_{x:\angl{n}}={}_hE_x\,\bar A^{1}_{x+h:\angl{n}}$.
+
+### Dos leyes con respuesta exacta
+
+Las integrales anteriores necesitan la fuerza de mortalidad en cada instante, y una tabla anual no la da. Con una ley de mortalidad, en cambio, se calculan, y en dos leyes del capítulo 9 se calculan a mano. Las usaremos como prueba del código y como primera referencia para el cliente.
+
+**Fuerza constante.** Si $\mu_{x+t}=\mu$ para todo $t$, entonces ${}_tp_x=e^{-\mu t}$ y
+
+$$
+\begin{aligned}
+\bar A^{1}_{x:\angl{n}}
+&=\int_0^n e^{-\delta t}\,e^{-\mu t}\,\mu\,dt
+=\mu\int_0^n e^{-(\mu+\delta)t}\,dt
+&& \text{reemplazando la densidad}\\
+&=\frac{\mu}{\mu+\delta}\left(1-e^{-(\mu+\delta)n}\right)
+&& \text{integrando, con } \mu+\delta>0
+\end{aligned}
+$$
+
+Con $n\to\infty$ sale el seguro de vida total, y con los mismos pasos, cambiando $\delta$ por $2\delta$, salen los segundos momentos:
+
+$$
+\begin{gathered}
+\bar A_x=\frac{\mu}{\mu+\delta},\qquad
+{}_nE_x=e^{-(\mu+\delta)n},\qquad
+{}^{2}\bar A_x=\frac{\mu}{\mu+2\delta},\\
+\operatorname{Var}\big(\bar Z_x\big)=\frac{\mu}{\mu+2\delta}-\left(\frac{\mu}{\mu+\delta}\right)^2,
+\end{gathered}
+$$
+
+la tercera y la cuarta con $\mu+2\delta>0$. Con tasa cero, el temporal vale $1-e^{-\mu n}$, su probabilidad de pagar, y el seguro de vida total vale uno, porque la muerte es segura.
+
+::: {.callout-tip title="Ejemplo. Una primera referencia para el cliente" icon=false}
+Antes de entrar en la tabla, Paola quiere un orden de magnitud. Busca la fuerza constante que da al cliente la misma probabilidad de llegar a los 60 años que la tabla de asegurados: $e^{-20\mu}={}_{20}p_{40}=0.903113$, de donde $\mu=-\ln(0.903113)/20=0.005095$. Con $\delta=\ln1.05=0.048790$,
+$$
+\begin{aligned}
+200\,\bar A^{1}_{40:\angl{20}}
+&=200\,\frac{0.005095}{0.053886}\left(1-e^{-0.053886\cdot20}\right)=200\,(0.062374)=12.47,\\
+200\,\bar A_{40}
+&=200\,\frac{0.005095}{0.053886}=200\,(0.094559)=18.91.
+\end{aligned}
+$$
+El temporal a 20 años vale unos COP 12.47 millones, y el seguro de vida total, 18.91. El primer número es razonable; el segundo, no. La ley supone que el cliente nunca envejece: con $\mu=0.005095$ a toda edad, su expectativa futura de vida sería $1/\mu=196$ años, y el pago del seguro de vida total quedaría, en promedio, lejísimos en el tiempo. Para un plazo de veinte años, en el que la fuerza promedio sí describe al cliente, la referencia sirve; para toda la vida, no. Esto concluye el ejemplo.
+:::
+
+**Ley de De Moivre.** Si los sobrevivientes decrecen linealmente hasta una edad límite $\omega$, con $a=\omega-x$ años de vida futura posible, la densidad de $T_x$ es constante, $1/a$, en $[0,a]$, como vimos en el capítulo 9. Entonces, para $i\neq0$,
+
+$$
+\bar A_x=\frac1a\int_0^a e^{-\delta t}\,dt=\frac{1-e^{-\delta a}}{\delta\,a},
+\qquad
+{}^{2}\bar A_x=\frac{1-e^{-2\delta a}}{2\delta\,a},
+$$
+
+y, para $0<n\leq a$, $\bar A^{1}_{x:\angl{n}}=(1-e^{-\delta n})/(\delta a)$ y ${}_nE_x=v^n(a-n)/a$.
+
+::: {.callout-tip title="Ejemplo. Varianza del seguro de vida total bajo De Moivre" icon=false}
+Con $\omega=100$, $x=40$ y $i=5\,\%$, $a=60$ y $\delta a=2.927410$. Entonces
+$$
+\bar A_{40}=\frac{1-e^{-2.927410}}{2.927410}=0.323311,
+\qquad
+{}^{2}\bar A_{40}=\frac{1-e^{-5.854820}}{5.854820}=0.170310,
+$$
+y la varianza es $0.170310-0.323311^2=0.065780$, con una desviación estándar de $0.256476$ por unidad de capital: la desviación es casi el 80 % de la media, porque bajo De Moivre una muerte a los 41 y una a los 99 son igual de probables.
+:::
+
+Comprobemos las fórmulas con `integrate()`, que calcula las integrales numéricamente sin conocer las fórmulas cerradas:
+
+```{r}
+#| label: pruebas-continuas
+
+delta <- log(1 + tasa)                              # fuerza de interés
+p_20_40 <- lx_en(asegurados_h, 60) / lx_en(asegurados_h, 40)
+mu_referencia <- -log(p_20_40) / plazo              # fuerza constante
+
+densidad_constante <- function(t) exp(-mu_referencia * t) * mu_referencia
+a_dm <- 60                                          # omega - x
+
+integrales <- tibble::tibble(
+  prueba = c("Fuerza constante: temporal",
+             "Fuerza constante: vida total",
+             "De Moivre: vida total", "De Moivre: segundo momento"),
+  formula = c(
+    mu_referencia / (mu_referencia + delta) *
+      (1 - exp(-(mu_referencia + delta) * plazo)),
+    mu_referencia / (mu_referencia + delta),
+    (1 - exp(-delta * a_dm)) / (delta * a_dm),
+    (1 - exp(-2 * delta * a_dm)) / (2 * delta * a_dm)
+  ),
+  numerica = c(
+    integrate(\(t) exp(-delta * t) * densidad_constante(t),
+              0, plazo)$value,
+    integrate(\(t) exp(-delta * t) * densidad_constante(t),
+              0, 1000,                # después de 1000 años: e^(-54)
+              subdivisions = 1000, rel.tol = 1e-12)$value,
+    integrate(\(t) exp(-delta * t) / a_dm, 0, a_dm)$value,
+    integrate(\(t) exp(-2 * delta * t) / a_dm, 0, a_dm)$value
+  )
+)
+```
+
+```{r}
+#| label: tabla-pruebas-continuas
+#| echo: false
+#| results: asis
+
+integrales |>
+  dplyr::transmute(
+    Prueba = prueba,
+    `Fórmula cerrada` = formula,
+    `integrate()` = numerica,
+    `Diferencia absoluta` = abs(formula - numerica)
+  ) |>
+  tabla_resultado(
+    titulo = "Pago inmediato: fórmulas cerradas e integración numérica",
+    digits = 6,
+    align = c("l", "r", "r", "r")
+  )
+```
+
+Las fórmulas y la integración numérica coinciden en las seis cifras. La integral del seguro de vida total la cortamos en 1000 años: lo que queda después vale menos que $e^{-0.0539\cdot1000}\approx e^{-54}$, y así se evita que `integrate()` pierda precisión con un intervalo infinito. Con una tabla anual, como la de asegurados, la integral exige además suponer cómo se reparten las muertes dentro de cada año. Volveremos a ella después de estudiar los pagos al final del año y del mes, y veremos que el pago inmediato es el límite de estos últimos.
+
+
+## Seguros pagaderos al final del año de la muerte
+
+Con una tabla anual, el calendario natural es el del amparo de los perros: la compañía paga al final del año de póliza en que ocurre la muerte. El pago llega, en promedio, unos seis meses después que en el modelo continuo, y por eso este calendario subestima un poco el costo; a cambio, solo necesita la tabla anual, sin supuestos sobre lo que pasa dentro de cada año. Seguimos el mismo esquema de la sección anterior: para cada contrato, la variable aleatoria, su valor esperado y su varianza, empezando por el seguro de vida total.
+
+### Año de la muerte
+
+Con pago al final del año, todo depende de $K_x=\lfloor T_x\rfloor$, el número de años completos que vive la persona después de la emisión. Si $j\leq T_x<j+1$, entonces $K_x=j$: la persona llega viva al comienzo del año de póliza $j+1$ y muere durante ese año. Por ejemplo, una muerte a los $1.4$ años de la emisión ocurre en el segundo año de póliza, $K_x=1$, y un seguro con pago al final del año paga en el tiempo $2$.
+
+La probabilidad de ese evento, vista desde la emisión, es
+
+$$
+\begin{aligned}
+\Pr(K_x=j)
+&=\Pr(j\leq T_x<j+1)={}_jp_x-{}_{j+1}p_x
+&& \text{restando sobrevidas}\\
+&={}_jp_x-{}_jp_x\,p_{x+j}={}_jp_x\,q_{x+j}
+&& \text{porque } {}_{j+1}p_x={}_jp_x\,p_{x+j}\\
+&=\frac{l_{x+j}}{l_x}\cdot\frac{d_{x+j}}{l_{x+j}}=\frac{d_{x+j}}{l_x}
+&& \text{con una tabla de vida}
+\end{aligned}
+$$
+
+que es la probabilidad diferida ${}_{j\mid}q_x$ del capítulo 9. Fíjese en los dos factores de ${}_jp_x\,q_{x+j}$: el primero es llegar vivo al año $j+1$, el segundo es morir en ese año *dado* que se llegó. $q_{x+j}$, por sí sola, no es la probabilidad, vista desde hoy, de morir en el año $j+1$, y sumar $q_x+q_{x+1}+\cdots$ como si lo fuera es un error frecuente.
+
+### Seguro de vida total (*whole life insurance*)
+
+El seguro de vida total con pago al final del año paga $1$ al final del año de la muerte, cuando sea que ocurra. Su valor presente es
+
+$$
+Z_x:=v^{K_x+1},
+$$
+
+una variable aleatoria discreta que toma el valor $v^{j+1}$ con probabilidad ${}_jp_x\,q_{x+j}$. Su valor esperado es la suma de esos valores por sus probabilidades:
+
+$$
+\begin{aligned}
+\operatorname{E}[Z_x]
+&=\sum_{j=0}^{\infty}v^{j+1}\Pr(K_x=j)
+&& \text{por la definición de valor esperado}\\
+&=\sum_{j=0}^{\infty}v^{j+1}\,{}_jp_x\,q_{x+j}
+=\frac{1}{l_x}\sum_{j=0}^{\infty}v^{j+1}\,d_{x+j}
+&& \text{por la distribución de } K_x
+\end{aligned}
+$$
+
+Por el resultado de los momentos, el segundo momento es la misma suma con $v^2$, es decir, a la tasa $i_2$.
+
+::: {.callout-important title="Resultado. Seguro de vida total con pago al final del año" icon=false}
+$$
+\boxed{\begin{gathered}
+A_x=\sum_{j=0}^{\infty}v^{j+1}\,{}_jp_x\,q_{x+j},\qquad
+{}^{2}A_x=\sum_{j=0}^{\infty}v^{2(j+1)}\,{}_jp_x\,q_{x+j}=A_x\big|_{i_2},\\
+\operatorname{Var}(Z_x)={}^{2}A_x-A_x^2
+\end{gathered}}
+$$
+:::
+
+Con una tabla, la suma termina donde la tabla diga que ya no hay sobrevivientes. La tabla de asegurados llega hasta los 100 años con $q_{100}=1$: de cada $100\,000$ hombres de 20 años, dos llegan a los 100, la tabla supone que mueren antes de los 101, y su pago se hace a esa edad. Esa última muerte es una hipótesis de cierre, no una observación, y hay que medirla.
+
+En `tidyactuarial`, estos valores se calculan con `insurance_x()`.
+
+::: {.callout-note title="Función tidyactuarial: `insurance_x()`" icon=false}
+`insurance_x()` calcula el valor actuarial de un seguro de vida total, temporal o mixto sobre una vida, con capital constante, pago por muerte al final del año y, si se pide, cobertura diferida.
+
+```r
+insurance_x(
+  lt,
+  x,
+  i,
+  i_type = "effective",
+  m = 1L,
+  n = Inf,
+  h = 0L,
+  type = c("whole", "term", "endowment"),
+  benefit = 1,
+  tidy = FALSE,
+  ...
+)
+```
+
+La función `insurance_x()` funciona mediante los siguientes argumentos:
+
+1. `lt` (obligatorio): la tabla de vida, con columnas `x` y `lx` en edades enteras consecutivas.
+2. `x` (obligatorio): la edad entera al emitir.
+3. `i` (obligatorio): la tasa anual, en la convención de `i_type`.
+4. `i_type` y `m` (opcionales): la convención de la tasa y, para tasas nominales, su frecuencia de conversión. `m` no es la frecuencia de pago del seguro.
+5. `n` (condicional): el plazo entero de la cobertura. Es obligatorio para `"term"` y `"endowment"`; `Inf`, el valor por defecto, solo sirve para el seguro de vida total.
+6. `h` (opcional): el diferimiento entero, en años, $0$ por defecto.
+7. `type` (opcional): `"whole"` para el seguro de vida total, `"term"` para el temporal y `"endowment"` para el mixto.
+8. `benefit` (opcional): el capital, $1$ por defecto.
+9. `tidy` (opcional): con `TRUE`, devuelve un tibble con cantidades intermedias.
+
+**Salida.** El valor actuarial, en las unidades de `benefit`. Con `tidy = TRUE`, un tibble con una fila por escenario y columnas como `deferment_factor`, `pure_endowment_factor` y `apv`. Los argumentos `x`, `i`, `n`, `h`, `type` y `benefit` admiten vectores de la misma longitud, que se emparejan por posición: cada posición es un escenario, no se forman todas las combinaciones. Para cerrar la tabla, la función supone que nadie sobrevive un año después de la última edad.
+:::
+
+```{r}
+#| label: seguro-total
+
+total_h <- insurance_x(
+  asegurados_h,                  # tabla de asegurados, hombres
+  x = edad,                      # 40 años
+  i = tasa,                      # 5 % efectivo anual
+  benefit = capital              # COP 200 millones; type = "whole"
+)
+total_m <- insurance_x(asegurados_m, x = edad, i = tasa, benefit = capital)
+```
+
+Para auditar sin la función, sumamos los pagos ponderados directamente con las muertes de la tabla. La función siguiente lo hace para cualquiera de los contratos del capítulo: filtra los años cubiertos, suma $v^{j+1}d_{x+j}$ y, si se pide, agrega el pago por sobrevida.
+
+```{r}
+#| label: sumas-a-mano
+
+valor_por_sumas <- function(tabla, x0, n = Inf, b = 1, h = 0,
+                            dotal = FALSE, i = tasa) {
+  v_i <- 1 / (1 + i)                               # descuento a la tasa i
+  muertes <- tabla |>
+    dplyr::mutate(dx = lx - dplyr::lead(lx, default = 0)) |>  # l = 0 al final
+    dplyr::filter(x >= x0 + h, x < x0 + h + n) |>  # años cubiertos
+    dplyr::summarise(suma = sum(v_i^(x - x0 + 1) * dx)) |>
+    dplyr::pull(suma)
+  vida <- if (dotal) v_i^(h + n) * lx_en(tabla, x0 + h + n) else 0
+  b * (muertes + vida) / lx_en(tabla, x0)          # dividido por l_x
+}
+```
+
+```{r}
+#| label: auditoria-total
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c("Seguro de vida total, hombre", "Seguro de vida total, mujer"),
+  analitico = c(
+    valor_por_sumas(asegurados_h, edad, b = capital),
+    valor_por_sumas(asegurados_m, edad, b = capital)
+  ),
+  paquete = c(total_h, total_m),
+  digits = 6,
+  titulo = "Seguro de vida total a los 40 años, en COP millones"
+)
+
+cierre_total <- capital * v^61 * lx_en(asegurados_h, 100) /
+  lx_en(asegurados_h, 40) / total_h
+```
+
+El seguro de vida total del cliente vale COP `r formatear_numero(total_h, 2)` millones, y el de la mujer, `r formatear_numero(total_m, 2)`. Vale mucho menos que el capital porque, en promedio, paga lejos en el tiempo. El cierre de la tabla pesa poco: el último pago, el de los hombres que llegan a los 100 años, aporta el `r formatear_numero(100 * cierre_total, 5)` % del valor. Si la tabla terminara con muchos sobrevivientes, ese cierre concentraría en el último pago una parte importante del valor, y habría que discutirlo.
+
+### Seguro de vida temporal (*term insurance*)
+
+El seguro temporal a $n$ años paga $1$ al final del año de la muerte si esta ocurre durante los $n$ años de cobertura. Si $n$ es entero, morir antes de $n$ es lo mismo que $K_x<n$, y
+
+$$
+Z=v^{K_x+1}\,\mathbf{1}\{K_x<n\}.
+$$
+
+Su valor esperado es la suma del seguro de vida total cortada en $n-1$, y su segundo momento, la misma suma con $v^2$.
+
+::: {.callout-important title="Resultado. Seguro de vida temporal con pago al final del año" icon=false}
+$$
+\boxed{A^{1}_{x:\angl{n}}=\sum_{j=0}^{n-1}v^{j+1}\,{}_jp_x\,q_{x+j}=\frac{1}{l_x}\sum_{j=0}^{n-1}v^{j+1}\,d_{x+j},\qquad
+\operatorname{Var}(Z)={}^{2}A^{1}_{x:\angl{n}}-\big(A^{1}_{x:\angl{n}}\big)^2}
+$$
+:::
+
+Veamos primero un temporal de tres años, que se hace a mano. Con $d_{40}=366$, $d_{41}=367$ y $d_{42}=368$,
+
+$$
+\begin{aligned}
+A^{1}_{40:\angl{3}}
+&=\frac{1}{92\,706}\left(\frac{366}{1.05}+\frac{367}{1.05^2}+\frac{368}{1.05^3}\right)\\
+&=\frac{348.571+332.880+317.893}{92\,706}
+=0.010780,
+\end{aligned}
+$$
+
+y el temporal de tres años por COP 200 millones vale COP 2.16 millones. Observe que las muertes de los tres años son casi iguales, pero el aporte de cada año baja, porque cada pago se descuenta un año más. A los 40 años, la mortalidad crece todavía despacio, y el descuento gana. Con veinte años la cuenta es la misma, con veinte sumandos:
+
+```{r}
+#| label: seguro-temporal
+
+temporal_3_h <- insurance_x(asegurados_h, x = edad, i = tasa,
+                            n = 3, type = "term", benefit = capital)
+temporal_h <- insurance_x(asegurados_h, x = edad, i = tasa,
+                          n = plazo, type = "term", benefit = capital)
+temporal_m <- insurance_x(asegurados_m, x = edad, i = tasa,
+                          n = plazo, type = "term", benefit = capital)
+```
+
+```{r}
+#| label: auditoria-temporal
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c("Temporal a 3 años, hombre", "Temporal a 20 años, hombre",
+               "Temporal a 20 años, mujer"),
+  analitico = c(
+    valor_por_sumas(asegurados_h, edad, 3, capital),
+    valor_por_sumas(asegurados_h, edad, plazo, capital),
+    valor_por_sumas(asegurados_m, edad, plazo, capital)
+  ),
+  paquete = c(temporal_3_h, temporal_h, temporal_m),
+  digits = 6,
+  titulo = "Seguros temporales a los 40 años, en COP millones"
+)
+```
+
+El temporal a 20 años del cliente vale COP `r formatear_numero(temporal_h, 2)` millones, el `r formatear_numero(100 * temporal_h / capital, 1)` % del capital. ¿De dónde sale ese valor? Una gráfica del aporte de cada año lo muestra:
+
+```{r}
+#| label: grafico-aportes-temporal
+#| echo: false
+#| fig-cap: >-
+#|   Aporte de cada año de póliza al valor del seguro temporal a 20 años,
+#|   en COP millones.
+
+aportes <- list(Hombre = asegurados_h, Mujer = asegurados_m) |>
+  purrr::map(\(tabla) tabla |>
+    dplyr::filter(x >= edad, x < edad + plazo) |>
+    dplyr::transmute(
+      anio = x - edad + 1,
+      aporte = capital * v^anio * dx / lx_en(tabla, edad)
+    )) |>
+  dplyr::bind_rows(.id = "sexo")
+
+aportes |>
+  ggplot2::ggplot(ggplot2::aes(x = anio, y = aporte, fill = sexo)) +
+  ggplot2::geom_col(position = "dodge") +
+  escala_relleno_libro(
+    values = purrr::keep_at(colores_libro, c("azul", "oro")),
+    breaks = c("Hombre", "Mujer")
+  ) +
+  ggplot2::labs(
+    x = "Año de póliza",
+    y = "Aporte (COP millones)",
+    fill = NULL,
+    title = "Cada año aporta su muerte descontada"
+  ) +
+  ggplot2::theme_minimal() +
+  ggplot2::theme(legend.position = "bottom")
+```
+
+Los aportes no son monótonos. El cociente entre dos aportes seguidos es
+
+$$
+\frac{v^{j+2}\,{}_{j+1}p_x\,q_{x+j+1}}{v^{j+1}\,{}_jp_x\,q_{x+j}}=\frac{p_{x+j}}{1+i}\cdot\frac{q_{x+j+1}}{q_{x+j}},
+$$
+
+de modo que el aporte crece de un año al siguiente solo si la mortalidad crece más que $(1+i)/p_{x+j}$, un poco más del 5 % anual. En el hombre, entre los 40 y los 52 años $q_x$ crece entre el 0.7 y el 5 % por año, el descuento gana, y los aportes bajan hasta el año 13 de póliza. Desde los 53 años la mortalidad crece más rápido que ese umbral, y los aportes suben. En la mujer pasa lo mismo, con el mínimo en el año 11. Alargar la cobertura un año agrega exactamente el aporte de ese año,
+
+$$
+A^{1}_{x:\angl{n+1}}-A^{1}_{x:\angl{n}}=v^{n+1}\,{}_np_x\,q_{x+n}\geq0,
+$$
+
+que es la última barra de la gráfica cuando $n+1=20$. Cada sumando del temporal está también en el seguro de vida total, de modo que $0\leq A^{1}_{x:\angl{n}}\leq A_x$: el seguro de vida total del cliente vale más de tres veces el temporal, porque paga con certeza.
+
+### Dotal puro (*pure endowment*)
+
+El dotal puro no tiene un pago por muerte, así que es el mismo de la sección anterior: ${}_nE_x=v^n\,{}_np_x$, con varianza $v^{2n}\,{}_np_x\cdot{}_nq_x$. Para el cliente, ${}_{20}p_{40}=0.903113$, $v^{20}=0.376889$ y
+
+$$
+200\;{}_{20}E_{40}=200\,(0.376889)(0.903113)=200\,(0.340374)=68.07,
+$$
+
+COP 68.07 millones. En `tidyactuarial`, el dotal puro unitario se calcula con `t_Ex()`.
+
+::: {.callout-note title="Función tidyactuarial: `t_Ex()`" icon=false}
+`t_Ex()` calcula el factor de dotal puro ${}_tE_x=v^t\,{}_tp_x$, que combina el descuento financiero y la sobrevida.
+
+```r
+t_Ex(
+  lt,
+  x,
+  t,
+  i,
+  i_type = "effective",
+  m = 1L,
+  frac,
+  tidy = FALSE,
+  check = TRUE,
+  tol = 1e-10
+)
+```
+
+La función `t_Ex()` funciona mediante los siguientes argumentos:
+
+1. `lt` (obligatorio): la tabla de vida, con columnas `x` y `lx`.
+2. `x` (obligatorio): la edad al emitir, entera.
+3. `t` (obligatorio): el plazo en años, no negativo.
+4. `i` (obligatorio): la tasa anual, en la convención de `i_type`.
+5. `i_type` (opcional): la convención de la tasa, `"effective"` por defecto, o `"nominal_interest"`, `"nominal_discount"` o `"force"`.
+6. `m` (condicional): la frecuencia de conversión de una tasa nominal. No es una frecuencia de pago.
+7. `frac` (condicional): el supuesto para plazos fraccionarios, `"UDD"`, `"CF"` o `"Balducci"`. Con plazos enteros no cambia el resultado.
+8. `tidy` (opcional): con `TRUE`, devuelve un tibble.
+9. `check` y `tol` (opcionales): las validaciones de entrada y su tolerancia.
+
+**Salida.** Un vector numérico con ${}_tE_x$; con `tidy = TRUE`, un tibble con las columnas `x`, `t`, `i`, `i_type`, `m`, `i_effective`, `frac` y `nEx`. `x`, `t` e `i` admiten vectores. La función no recibe el capital, y su resultado no se recorta a $[0,1]$: con tasas negativas puede ser mayor que uno.
+:::
+
+```{r}
+#| label: dotal-puro
+
+dotal_h <- capital * t_Ex(asegurados_h, x = edad, t = plazo, i = tasa)
+dotal_m <- capital * t_Ex(asegurados_m, x = edad, t = plazo, i = tasa)
+```
+
+```{r}
+#| label: auditoria-dotal
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c("Dotal puro, hombre", "Dotal puro, mujer"),
+  analitico = capital * v^plazo * c(
+    lx_en(asegurados_h, 60) / lx_en(asegurados_h, 40),
+    lx_en(asegurados_m, 60) / lx_en(asegurados_m, 40)
+  ),
+  paquete = c(dotal_h, dotal_m),
+  digits = 6,
+  titulo = "Dotal puro a 20 años, en COP millones"
+)
+```
+
+La mujer tiene un dotal puro más caro, COP `r formatear_numero(dotal_m, 2)` millones, porque es más probable que llegue viva a los 60 años.
+
+### Seguro de vida mixto (*endowment insurance*)
+
+El seguro mixto a $n$ años paga $1$ al final del año de la muerte si esta ocurre antes de $n$, o en $n$ si la persona llega viva. Como en el caso continuo, su valor presente es la suma de un temporal y un dotal puro que nunca pagan juntos,
+
+$$
+Z=\underbrace{v^{K_x+1}\mathbf{1}\{K_x<n\}}_{Z_T}+\underbrace{v^{n}\mathbf{1}\{K_x\geq n\}}_{Z_E}
+=v^{\min(K_x+1,\,n)},
+$$
+
+y la cuenta de la covarianza es la misma, $\operatorname{Cov}(Z_T,Z_E)=-A^{1}_{x:\angl{n}}\;{}_nE_x$.
+
+::: {.callout-important title="Resultado. Seguro de vida mixto con pago al final del año" icon=false}
+$$
+\boxed{A_{x:\angl{n}}=A^{1}_{x:\angl{n}}+{}_nE_x,\qquad
+\operatorname{Var}(Z)=\operatorname{Var}(Z_T)+\operatorname{Var}(Z_E)-2\,A^{1}_{x:\angl{n}}\;{}_nE_x}
+$$
+:::
+
+Para el cliente, $11.41+68.07=79.49$: el seguro mixto a 20 años vale COP 79.49 millones. Como paga con certeza y a más tardar en veinte años, su valor está cerca de $200\,v^{20}=75.38$ y por encima de él. Si $n=1$, el pago se hace siempre en el tiempo $1$, y si $i=0$, todas las fechas valen lo mismo: en los dos casos la varianza del mixto es cero, aunque el evento que origina el pago siga siendo incierto.
+
+```{r}
+#| label: seguro-mixto
+
+mixto_h <- insurance_x(asegurados_h, x = edad, i = tasa,
+                       n = plazo, type = "endowment", benefit = capital)
+mixto_m <- insurance_x(asegurados_m, x = edad, i = tasa,
+                       n = plazo, type = "endowment", benefit = capital)
+```
+
+```{r}
+#| label: auditoria-mixto
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c("Mixto a 20 años, hombre", "Mixto: temporal más dotal",
+               "Mixto a 20 años, mujer"),
+  analitico = c(
+    valor_por_sumas(asegurados_h, edad, plazo, capital, dotal = TRUE),
+    temporal_h + dotal_h,
+    valor_por_sumas(asegurados_m, edad, plazo, capital, dotal = TRUE)
+  ),
+  paquete = c(mixto_h, mixto_h, mixto_m),
+  digits = 6,
+  titulo = "Seguros mixtos a 20 años, en COP millones"
+)
+```
+
+### Seguros de vida diferidos
+
+Un seguro de vida total diferido $h$ años con pago al final del año cubre las muertes con $K_x\geq h$. Para $h$ entero, $Z=v^{K_x+1}\mathbf{1}\{K_x\geq h\}$, y la factorización es la del caso continuo, con sumas en lugar de integrales:
+
+$$
+\begin{aligned}
+{}_{h\mid}A_x
+&=\sum_{j=h}^{\infty}v^{j+1}\,{}_jp_x\,q_{x+j}
+&& \text{solo los años cubiertos}\\
+&=\sum_{r=0}^{\infty}v^{h+r+1}\,{}_{h+r}p_x\,q_{x+h+r}
+&& \text{con } j=h+r\\
+&=v^h\,{}_hp_x\sum_{r=0}^{\infty}v^{r+1}\,{}_rp_{x+h}\,q_{x+h+r}
+&& \text{porque } {}_{h+r}p_x={}_hp_x\cdot{}_rp_{x+h}\\
+&={}_hE_x\,A_{x+h}
+&& \text{por la definición de } A_{x+h}
+\end{aligned}
+$$
+
+::: {.callout-important title="Resultado. Seguros diferidos con pago al final del año" icon=false}
+Para $h$ y $n$ enteros,
+$$
+\boxed{{}_{h\mid}A_x={}_hE_x\,A_{x+h},\qquad
+{}_{h\mid}A^{1}_{x:\angl{n}}={}_hE_x\,A^{1}_{x+h:\angl{n}},\qquad
+A_x=A^{1}_{x:\angl{h}}+{}_{h\mid}A_x}
+$$
+y el segundo momento se factoriza igual, con $v^2$: ${}^{2}\big({}_{h\mid}A_x\big)=v^{2h}\,{}_hp_x\;{}^{2}A_{x+h}$.
+:::
+
+Para el cliente, un seguro de vida total que empieza a los 60 años vale
+
+$$
+200\;{}_{20\mid}A_{40}=200\;{}_{20}E_{40}\,A_{60}=200\,(0.340374)(0.388690)=26.46,
+$$
+
+COP 26.46 millones, y en efecto $37.87=11.41+26.46$: el seguro de vida total es el temporal a 20 años más el seguro de vida total diferido 20 años.
+
+```{r}
+#| label: diferidos
+
+diferido_h <- insurance_x(
+  asegurados_h, x = edad, i = tasa,
+  h = plazo,                        # la cobertura empieza a los 60
+  type = "whole", benefit = capital
+)
+
+temporal_diferido_h <- insurance_x(
+  asegurados_h, x = edad, i = tasa,
+  h = 10, n = 10,                   # cubre de los 50 a los 60 años
+  type = "term", benefit = capital
+)
+```
+
+```{r}
+#| label: auditoria-diferidos
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c(
+    "Vida total diferido 20 años",
+    "Vida total diferido: 20E40 por A60",
+    "Temporal diferido 10, por 10 años",
+    "Partición: vida total menos temporal"
+  ),
+  analitico = c(
+    valor_por_sumas(asegurados_h, edad, Inf, capital, h = plazo),
+    capital * t_Ex(asegurados_h, edad, plazo, tasa) *
+      insurance_x(asegurados_h, 60, tasa),
+    valor_por_sumas(asegurados_h, edad, 10, capital, h = 10),
+    total_h - temporal_h
+  ),
+  paquete = c(diferido_h, diferido_h, temporal_diferido_h, diferido_h),
+  digits = 6,
+  titulo = "Seguros diferidos del hombre de 40 años, en COP millones"
+)
+```
+
+Un temporal diferido $h=10$ años con $n=10$ años de cobertura protege solo las muertes entre los 50 y los 60 años, con pagos en los tiempos 11 a 20. Una muerte a los 45 no está cubierta, y una a los 65 tampoco. Conviene escribir así el calendario antes de elegir los argumentos de la función, porque `h` y `n` se confunden con facilidad.
+
+### Momentos de los contratos del cliente
+
+El valor actuarial resume cada contrato en un número, y ese número esconde mucho. El temporal a 20 años del cliente vale COP `r formatear_numero(temporal_h, 2)` millones, pero ninguna póliza le cuesta eso a la compañía: con probabilidad $0.903$ le cuesta cero, y si el cliente muere, le cuesta el valor presente de 200 millones, entre 75 y 190 millones según el año. El seguro mixto, en cambio, paga siempre, y solo varía la fecha. Para medir la diferencia calculamos los dos momentos de los cinco contratos, con capital unitario, a las tasas $i$ e $i_2$:
+
+```{r}
+#| label: momentos-cliente
+
+tasa_2 <- (1 + tasa)^2 - 1                 # tasa del segundo momento
+
+momentos_unitarios <- function(i) {        # A a la tasa i, capital 1
+  c(
+    temporal = insurance_x(asegurados_h, edad, i, n = plazo,
+                           type = "term"),
+    total = insurance_x(asegurados_h, edad, i),
+    mixto = insurance_x(asegurados_h, edad, i, n = plazo,
+                        type = "endowment"),
+    dotal = t_Ex(asegurados_h, edad, plazo, i),
+    diferido = insurance_x(asegurados_h, edad, i, h = plazo)
+  )
+}
+
+momentos_cliente <- tibble::tibble(
+  clave = names(momentos_unitarios(tasa)),
+  contrato = c("Seguro temporal a 20 años", "Seguro de vida total",
+               "Seguro mixto a 20 años", "Dotal puro a 20 años",
+               "Seguro de vida total diferido 20 años"),
+  m1 = momentos_unitarios(tasa),           # primer momento, A
+  m2 = momentos_unitarios(tasa_2)          # segundo momento, 2A
+) |>
+  dplyr::mutate(
+    media = capital * m1,                  # COP millones
+    desviacion = capital * sqrt(m2 - m1^2) # COP millones
+  )
+
+fila <- function(tabla, k) dplyr::filter(tabla, clave == k)  # una fila
+```
+
+La función `momentos_unitarios()` devuelve un vector con nombre, un valor por contrato, y la llamamos dos veces: con la tasa $i$ da los $A$ y con la tasa $i_2$, los ${}^{2}A$. La función `fila()` saca la fila de un contrato por su clave. Para auditar los segundos momentos sin pasar por la tasa $i_2$, los sumamos directamente con $v^{2(j+1)}$, que es lo mismo que usar `valor_por_sumas()` con `i = tasa_2`:
+
+```{r}
+#| label: auditoria-momentos
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = paste("Segundo momento,", tolower(momentos_cliente$contrato)),
+  analitico = c(
+    valor_por_sumas(asegurados_h, edad, plazo, i = tasa_2),
+    valor_por_sumas(asegurados_h, edad, i = tasa_2),
+    valor_por_sumas(asegurados_h, edad, plazo, dotal = TRUE, i = tasa_2),
+    v^(2 * plazo) * lx_en(asegurados_h, 60) / lx_en(asegurados_h, 40),
+    valor_por_sumas(asegurados_h, edad, h = plazo, i = tasa_2)
+  ),
+  paquete = momentos_cliente$m2,
+  digits = 6,
+  titulo = "Segundos momentos unitarios: sumas con v^2 y tasa i_2"
+)
+```
+
+```{r}
+#| label: tabla-momentos-cliente
+#| echo: false
+#| results: asis
+
+momentos_cliente |>
+  dplyr::transmute(
+    Contrato = contrato,
+    `Media (COP millones)` = media,
+    `Desviación (COP millones)` = desviacion,
+    `Desviación entre media` = desviacion / media
+  ) |>
+  tabla_resultado(
+    titulo = "Media y dispersión de los contratos del hombre de 40 años",
+    digits = 2,
+    align = c("l", "r", "r", "r")
+  )
+```
+
+```{r}
+#| label: valores-momentos
+#| include: false
+
+m_temporal <- fila(momentos_cliente, "temporal")
+m_total <- fila(momentos_cliente, "total")
+m_mixto <- fila(momentos_cliente, "mixto")
+m_dotal <- fila(momentos_cliente, "dotal")
+```
+
+La tabla dice lo que la media sola no decía. El temporal tiene una desviación de más de tres veces su media: es un contrato de riesgo puro, que casi nunca paga y, cuando paga, paga mucho. El seguro mixto tiene la menor dispersión relativa, la quinta parte de su media, porque paga con certeza y solo la fecha es incierta. Y su varianza no es la suma de las varianzas de sus componentes:
+
+$$
+`r formatear_numero(m_temporal$desviacion, 4)`^2+`r formatear_numero(m_dotal$desviacion, 4)`^2-2\,(`r formatear_numero(m_temporal$media, 4)`)(`r formatear_numero(m_dotal$media, 4)`)
+\approx`r formatear_numero(m_mixto$desviacion^2, 2)`,
+$$
+
+cuya raíz es la desviación del mixto, `r formatear_numero(m_mixto$desviacion, 2)`. Sin la covarianza, la desviación saldría de `r formatear_numero(sqrt(m_temporal$desviacion^2 + m_dotal$desviacion^2), 2)` millones, más de dos veces y media la verdadera.
+
+::: {.callout-warning title="El capital va al cuadrado, y afuera" icon=false}
+Si la función recibe `benefit = 200` y la tasa $i_2$, el resultado es $200\;{}^{2}A$, no el segundo momento de la póliza, que es $200^2\;{}^{2}A$. Lo seguro es calcular ${}^{2}A$ con capital unitario y multiplicar después por $B^2$, como en la tabla anterior. Y la tasa del segundo momento es $i_2=(1+i)^2-1$, no $2i$.
+:::
+
+### Dos leyes con pago anual
+
+Las dos leyes de la sección anterior también tienen fórmulas cerradas con pago anual. Con fuerza constante, ${}_jp_x\,q_{x+j}=e^{-\mu j}(1-e^{-\mu})$. Llamando $p=e^{-\mu}$ y $q=1-p$, la suma es geométrica:
+
+$$
+\begin{aligned}
+A_x
+&=\sum_{j=0}^{\infty}v^{j+1}\,p^{j}\,q
+=\frac{v\,q}{1-v\,p}
+&& \text{sumando la serie geométrica, con } vp<1\\
+&=\frac{q}{1+i-p}=\frac{q}{q+i}
+&& \text{multiplicando por } 1+i \text{ y usando } 1-p=q
+\end{aligned}
+$$
+
+Las dos fórmulas, $\bar A_x=\mu/(\mu+\delta)$ y $A_x=q/(q+i)$, tienen la misma forma: la mortalidad entre la mortalidad más la tasa, en versión continua y en versión anual. Bajo De Moivre, las muertes de cada año son iguales, ${}_jp_x\,q_{x+j}=1/a$, y la suma es una anualidad cierta del capítulo 3:
+
+$$
+A_x=\frac1a\sum_{j=0}^{a-1}v^{j+1}=\frac{1-v^a}{i\,a}.
+$$
+
+Verifiquemos las dos con tablas construidas por `mortality_law_table()`, que conocemos del capítulo 9: una de fuerza constante $\mu=0.03$ y una de De Moivre con $\omega=100$, para una persona de 40 años.
+
+```{r}
+#| label: pruebas-cerradas
+
+ley_constante <- mortality_law_table(
+  law = "Exponential", x_min = 0, x_max = 600,  # horizonte muy largo
+  lambda = 0.03, l0 = 100000, frac = "CF"       # mu = 0.03
+)
+q_constante <- 1 - exp(-0.03)
+
+ley_de_moivre <- mortality_law_table(
+  law = "DeMoivre", x_min = 40, x_max = 100,
+  omega = 100, l0 = 100000, close = TRUE        # a = 60 años
+)
+```
+
+```{r}
+#| label: auditoria-pruebas-cerradas
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c(
+    "Fuerza constante: A = q / (q + i)",
+    "De Moivre: A = (1 - v^60) / (60 i)"
+  ),
+  analitico = c(
+    q_constante / (q_constante + tasa),
+    (1 - v^60) / (60 * tasa)
+  ),
+  paquete = c(
+    insurance_x(ley_constante, x = 0, i = tasa),
+    insurance_x(ley_de_moivre, x = 40, i = tasa)
+  ),
+  digits = 6,
+  titulo = "Seguros de vida total anuales: fórmulas cerradas e insurance_x()"
+)
+```
+
+
+## Recursiones y funciones de conmutación
+
+Hasta aquí, cada valor actuarial ha sido una suma sobre los años de muerte posibles. Si el comité pide los seguros de vida total de todas las edades de la tabla, hay que hacer ochenta sumas, cada una con decenas de términos. Hay dos maneras de no repetir el trabajo: una ecuación que liga el valor a una edad con el de la edad siguiente, y la que usaron los actuarios durante casi dos siglos, las funciones de conmutación.
+
+### Ecuación entre dos edades
+
+Pensemos en el primer año del seguro de vida total. Si la persona muere en ese año, lo que pasa con probabilidad $q_x$, se paga $1$ en el tiempo $1$. Si sobrevive, con probabilidad $p_x$, en el tiempo $1$ tiene $x+1$ años y un seguro de vida total que en ese momento vale $A_{x+1}$. Traer los dos casos al tiempo $0$ da la ecuación. Para verla con cuidado, separamos el primer término de la suma:
+
+$$
+\begin{aligned}
+A_x
+&=v\,q_x+\sum_{j=1}^{\infty}v^{j+1}\,{}_jp_x\,q_{x+j}
+&& \text{separando } j=0\\
+&=v\,q_x+v\,p_x\sum_{r=0}^{\infty}v^{r+1}\,{}_rp_{x+1}\,q_{x+1+r}
+&& \text{con } j=r+1 \text{ y } {}_{r+1}p_x=p_x\cdot{}_rp_{x+1}\\
+&=v\,q_x+v\,p_x\,A_{x+1}
+&& \text{por la definición de } A_{x+1}
+\end{aligned}
+$$
+
+::: {.callout-important title="Resultado. Recursiones del seguro de vida total y del temporal" icon=false}
+Para toda edad $x$ de la tabla,
+$$
+\boxed{A_x=v\,q_x+v\,p_x\,A_{x+1},\qquad
+A^{1}_{x:\angl{n}}=v\,q_x+v\,p_x\,A^{1}_{x+1:\angl{n-1}}}
+$$
+con las condiciones de cierre $A_\omega=v$ en la última edad $\omega$, donde $q_\omega=1$, y $A^{1}_{x+n:\angl{0}}=0$.
+:::
+
+La recursión se resuelve hacia atrás: se empieza en la última edad, donde la muerte es segura y $A_{100}=v=0.952381$, y se baja una edad a la vez. Por ejemplo, con $A_{61}=0.402227$ y $q_{60}=0.009866$,
+
+$$
+A_{60}=\frac{0.009866+(1-0.009866)(0.402227)}{1.05}=\frac{0.408124}{1.05}=0.388690,
+$$
+
+el mismo valor que usamos para el seguro diferido. Con una sola pasada por la tabla salen los seguros de vida total de todas las edades. `purrr::accumulate()` con `.dir = "backward"` hace exactamente eso: recorre los $q_x$ de la última edad hacia la primera, y en cada paso aplica la recursión al valor que traía.
+
+```{r}
+#| label: recursion-total
+
+totales_h <- asegurados_h |>
+  dplyr::mutate(
+    A = purrr::accumulate(
+      qx,
+      \(q, siguiente) v * (q + (1 - q) * siguiente),  # A_x desde A_{x+1}
+      .init = 0,                                      # nadie vive en 101
+      .dir = "backward"
+    ) |>
+      utils::head(-1)                                 # quita el .init
+  )
+```
+
+Con `.init = 0` el recorrido empieza con el valor de un seguro a los 101 años, que es cero porque nadie llega; `accumulate()` devuelve entonces un valor más que el número de edades, y `utils::head(-1)` quita ese último, el del arranque.
+
+```{r}
+#| label: auditoria-recursion
+#| echo: false
+#| results: asis
+
+edades_control <- c(20, 40, 60, 80, 100)
+
+tabla_comparacion(
+  magnitud = paste("Seguro de vida total a los", edades_control, "años"),
+  analitico = totales_h |>
+    dplyr::filter(x %in% edades_control) |>
+    dplyr::pull(A),
+  paquete = insurance_x(asegurados_h, x = edades_control, i = tasa),
+  digits = 6,
+  titulo = "La recursión hacia atrás e insurance_x(), hombres"
+)
+```
+
+La recursión es más que un atajo de cálculo. Dice que el valor del seguro hoy es el costo esperado del año que empieza más el valor, descontado y ponderado por la sobrevida, del seguro que queda. Cuando estudiemos las reservas, esta misma ecuación, con las primas que entran cada año, será la herramienta central.
+
+### Funciones de conmutación
+
+La recursión da los seguros de vida total de todas las edades en una pasada, pero cada plazo y cada diferimiento exigen otra pasada por la tabla, y antes de los computadores eso era impracticable. La solución fue multiplicar y dividir por $v^x$. En la suma del seguro de vida total, con $y=x+j$,
+
+$$
+\begin{aligned}
+A_x
+&=\frac{1}{l_x}\sum_{j=0}^{\infty}v^{j+1}\,d_{x+j}
+&& \text{con una tabla de vida}\\
+&=\frac{\sum_{y\geq x}v^{y+1}\,d_y}{v^x\,l_x}
+&& \text{multiplicando arriba y abajo por } v^x
+\end{aligned}
+$$
+
+El numerador y el denominador ya no dependen de $x$ y del plazo por separado, sino solo de la edad en la que empiezan. Basta con calcularlos una vez para cada edad y guardarlos en columnas.
+
+::: {.callout-note title="Definición. Funciones de conmutación para seguros" icon=false}
+Para una tabla de vida y una tasa $i$,
+$$
+D_x:=v^x\,l_x,\qquad
+C_x:=v^{x+1}\,d_x,\qquad
+M_x:=\sum_{y\geq x}C_y,\qquad
+R_x:=\sum_{y\geq x}M_y.
+$$
+:::
+
+Con ellas, cada valor actuarial es un cociente. El seguro de vida total es $A_x=M_x/D_x$. El temporal toma solo las muertes entre $x$ y $x+n-1$, que son $M_x-M_{x+n}$. El dotal puro es $v^n\,l_{x+n}/l_x=D_{x+n}/D_x$. Y para el temporal creciente, que paga $j+1$ si la muerte ocurre en el año $j+1$, escribimos $(j+1)\,C_{x+j}$ como $j+1$ copias de $C_{x+j}$ y cambiamos el orden de la suma:
+
+$$
+\begin{aligned}
+\sum_{j=0}^{n-1}(j+1)\,C_{x+j}
+&=\sum_{j=0}^{n-1}\sum_{k=0}^{j}C_{x+j}\\
+&=\sum_{k=0}^{n-1}\sum_{j=k}^{n-1}C_{x+j}
+&& \text{intercambiando el orden de la suma}\\
+&=\sum_{k=0}^{n-1}\left(M_{x+k}-M_{x+n}\right)\\
+&=R_x-R_{x+n}-n\,M_{x+n}
+&& \text{por las definiciones de } M \text{ y } R
+\end{aligned}
+$$
+
+::: {.callout-important title="Resultado. Seguros con funciones de conmutación" icon=false}
+$$
+\boxed{\begin{gathered}
+A_x=\frac{M_x}{D_x},\quad
+A^{1}_{x:\angl{n}}=\frac{M_x-M_{x+n}}{D_x},\quad
+{}_nE_x=\frac{D_{x+n}}{D_x},\\
+{}_{h\mid}A_x=\frac{M_{x+h}}{D_x},\quad
+(IA)^{1}_{x:\angl{n}}=\frac{R_x-R_{x+n}-n\,M_{x+n}}{D_x}
+\end{gathered}}
+$$
+:::
+
+Las tablas de conmutación son más viejas que la notación que usamos. El ejemplo más antiguo que se conoce está en un libro de William Dale de 1772; William Morgan incluyó una en su tratado de 1779; Johann Nicolaus Tetens, profesor en Kiel, las desarrolló por completo en 1785; y Augustus De Morgan les dio el nombre en 1840.[^eb-annuity] Durante casi dos siglos fueron la herramienta diaria del actuario. Una compañía calculaba una vez, a mano y con tablas de logaritmos, sus columnas $D$, $C$, $M$ y $R$ para su tasa técnica, y a partir de ese día la tarifa de cualquier seguro, para cualquier edad y plazo, salía con una resta y una división; cálculos que con sumas directas habrían tomado días se hacían en minutos, y los libros de texto traían las columnas impresas para varias tasas. El precio era la rigidez: si la tasa técnica cambiaba, había que recalcular todas las columnas, y no servían para pagos fraccionados ni para capitales que cambian dentro del año.
+
+Hoy son obsoletas en la práctica. Un computador hace la suma directa o la recursión en una fracción de segundo, para cualquier tasa y cualquier calendario, y ninguna compañía las necesita para calcular. Si las incluimos es por dos razones. La primera, por respeto a lo que significaron para la profesión durante décadas: buena parte de la matemática actuarial clásica se escribió en su notación, y muchas fórmulas de los textos y de los reglamentos antiguos solo se entienden con ellas. La segunda es pedagógica. En una evaluación en la que interesa saber si el estudiante entiende la estructura de un seguro, y no si es capaz de hacer una suma de sesenta términos, las funciones de conmutación permiten escribir cada valor como un cociente de dos o tres números dados, y la atención queda en los conceptos: qué muertes están cubiertas, desde qué edad y con qué capital.
+
+Veamos cómo funcionan a mano. Con la tabla de asegurados hombres y la tasa del 5 %, las dos primeras columnas en los 40 años son
+
+$$
+\begin{gathered}
+D_{40}=v^{40}\,l_{40}=(0.142046)(92\,706)=13\,168.49,\\
+C_{40}=v^{41}\,d_{40}=(0.135282)(366)=49.51,
+\end{gathered}
+$$
+
+y $M_{40}=2\,493.53$ es la suma de todos los $C_y$ desde los 40 años. Con las columnas de los 40 y los 60 años,
+
+| Edad | $D_x$ | $M_x$ | $R_x$ |
+|:---:|---:|---:|---:|
+| 40 | 13 168.4870 | 2 493.5325 | 72 820.4261 |
+| 60 | 4 482.2082 | 1 742.1873 | 30 485.5731 |
+
+los cinco contratos del cliente, por unidad de capital, salen de una resta y una división cada uno:
+
+$$
+\begin{aligned}
+A_{40}&=\frac{2\,493.5325}{13\,168.4870}=0.189356,\\
+A^{1}_{40:\angl{20}}&=\frac{2\,493.5325-1\,742.1873}{13\,168.4870}=0.057056,\\
+{}_{20}E_{40}&=\frac{4\,482.2082}{13\,168.4870}=0.340374,\\
+{}_{20\mid}A_{40}&=\frac{1\,742.1873}{13\,168.4870}=0.132300,\\
+(IA)^{1}_{40:\angl{20}}&=\frac{72\,820.4261-30\,485.5731-20\,(1\,742.1873)}{13\,168.4870}=0.568866.
+\end{aligned}
+$$
+
+Son los mismos valores de las secciones anteriores. Observe también que $A_{40}=A^{1}_{40:\angl{20}}+{}_{20\mid}A_{40}$ se lee en las columnas: $M_{40}=(M_{40}-M_{60})+M_{60}$.
+
+En `tidyactuarial`, las columnas se construyen con `commutation_table()`.
+
+::: {.callout-note title="Función tidyactuarial: `commutation_table()`" icon=false}
+`commutation_table()` construye las funciones de conmutación anuales de una tabla de vida para una tasa dada.
+
+```r
+commutation_table(
+  lt,
+  i,
+  i_type = "effective",
+  m = 1L,
+  check = TRUE
+)
+```
+
+La función `commutation_table()` funciona mediante los siguientes argumentos:
+
+1. `lt` (obligatorio): la tabla de vida, con columnas `x` y `lx` en edades enteras.
+2. `i` (obligatorio): la tasa anual, en la convención de `i_type`.
+3. `i_type` y `m` (opcionales): la convención de la tasa y, para tasas nominales, su frecuencia de conversión.
+4. `check` (opcional): con `TRUE`, valida las entradas.
+
+**Salida.** Un tibble con las columnas `x`, `lx`, `dx`, `v`, `Dx`, `Nx`, `Sx`, `Cx`, `Mx` y `Rx`. Las muertes se calculan como $d_x=l_x-l_{x+1}$, cerrando la tabla con $l_{\omega+1}=0$. Las columnas `Nx` y `Sx` son las de las rentas, que estudiaremos en el capítulo siguiente.
+:::
+
+Para repetir con R las cuentas anteriores, tomamos de la tabla de conmutación solo las filas de los 40 y los 60 años y las ponemos en una sola fila, con una columna por función y por edad; así cada fórmula del resultado se escribe tal como está:
+
+```{r}
+#| label: conmutacion-hombre
+
+conmutacion_h <- commutation_table(asegurados_h, i = tasa)
+
+columnas <- conmutacion_h |>
+  dplyr::filter(x %in% c(40, 60)) |>              # las dos edades
+  dplyr::select(x, Dx, Mx, Rx) |>
+  tidyr::pivot_wider(
+    names_from = x,                               # una fila: Dx_40, ...
+    values_from = c(Dx, Mx, Rx)
+  )
+
+con_conmutacion <- columnas |>
+  dplyr::transmute(
+    total = Mx_40 / Dx_40,                        # A_40
+    temporal = (Mx_40 - Mx_60) / Dx_40,           # A^1_{40:20}
+    dotal = Dx_60 / Dx_40,                        # 20E40
+    diferido = Mx_60 / Dx_40,                     # 20|A_40
+    creciente = (Rx_40 - Rx_60 - 20 * Mx_60) / Dx_40   # (IA)^1_{40:20}
+  )
+```
+
+`tidyr::pivot_wider()` convierte las dos filas en columnas: `Dx_40` y `Dx_60`, `Mx_40` y `Mx_60`, `Rx_40` y `Rx_60`. Con eso, `dplyr::transmute()` escribe cada valor actuarial como en la fórmula.
+
+```{r}
+#| label: auditoria-conmutacion
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c(
+    "A40 = M40 / D40",
+    "Temporal a 20 años",
+    "Dotal puro a 20 años",
+    "Vida total diferido 20 años",
+    "Temporal creciente a 20 años"
+  ),
+  analitico = unlist(con_conmutacion),
+  paquete = c(
+    insurance_x(asegurados_h, edad, tasa),
+    insurance_x(asegurados_h, edad, tasa, n = plazo, type = "term"),
+    t_Ex(asegurados_h, edad, plazo, tasa),
+    insurance_x(asegurados_h, edad, tasa, h = plazo),
+    insurance_variable_k(asegurados_h, edad, tasa, benefit = 1:plazo,
+                         n = plazo, k = 1, frac = "UDD")
+  ),
+  digits = 6,
+  titulo = "Funciones de conmutación frente a las funciones de valoración"
+)
+```
+
+Las cinco cifras coinciden, y las fórmulas con conmutación son, sin duda, las más cortas del capítulo. Ahora bien, sirven solo para pagos anuales con una tasa fija: cada tasa exige otra tabla, y no dicen nada de los pagos al final del mes ni de los capitales que cambian dentro del año. La función `insurance_variable_k()` de la última fila de la auditoría la presentaremos en la sección siguiente, precisamente para esos casos.
+
+[^eb-annuity]: «Annuity», *Encyclopædia Britannica*, 11.ª ed., vol. 2, Cambridge University Press, 1911.
+
+
+## Seguros pagaderos al final de la fracción de año de la muerte
+
+Paola revisa ahora cómo paga la compañía los siniestros de vida. Los reclamos que llegan durante el mes se revisan, y los aprobados se pagan en el cierre de fin de mes, cuando el área contable concilia los movimientos del mes. Para ella, que ha hecho esos cierres durante años, el calendario es conocido, y la pregunta salta sola: si el seguro del cliente se paga al final del mes en que muere, ¿cuánto vale? Ese valor, que escribiremos $A^{(12)}_{40}$, es el costo del seguro con la práctica real de pago de la compañía: más alto que el del pago anual, porque se paga antes, y más bajo que el del modelo continuo. Y tiene una segunda utilidad. Si el mes se cambia por la semana, por el día o por fracciones cada vez más pequeñas, el pago se acerca al instante de la muerte; por eso el pago fraccionado es el puente que permite llegar al pago inmediato desde una tabla anual.
+
+### Seguro de vida total con pago al final del periodo
+
+Partamos el año en $m$ periodos de longitud $1/m$; con $m=12$ son los meses. La muerte ocurre en el periodo que empieza en
+
+$$
+K_x^{(m)}:=\frac{\lfloor m\,T_x\rfloor}{m},
+$$
+
+y el pago se hace al final de ese periodo, en $K_x^{(m)}+1/m$. Por ejemplo, con $m=12$, una muerte a los $1.4$ años de la emisión ocurre en el mes que empieza en $\lfloor16.8\rfloor/12=16/12$, el mes 17 de la póliza, y el pago se hace en $17/12$ años. Con $m=1$ se recupera el pago anual, $K_x^{(1)}=K_x$.
+
+::: {.callout-note title="Definición. Seguro de vida total con pago al final del periodo de la muerte" icon=false}
+El valor presente del seguro de vida total unitario que paga al final de la fracción $1/m$ de año en que ocurre la muerte es
+$$
+Z^{(m)}_x:=v^{K^{(m)}_x+1/m},
+$$
+y su valor actuarial es $A^{(m)}_x:=\operatorname{E}\big[Z^{(m)}_x\big]$.
+:::
+
+$K^{(m)}_x$ toma los valores $r/m$, $r=0,1,2,\ldots$, y la probabilidad de cada uno, vista desde la emisión, es la de morir en el periodo $r+1$:
+
+$$
+\begin{aligned}
+\Pr\left(K^{(m)}_x=\frac rm\right)
+&=\Pr\left(\frac rm\leq T_x<\frac{r+1}{m}\right)
+&& \text{porque } \lfloor mT_x\rfloor=r\\
+&={}_{r/m}p_x-{}_{(r+1)/m}p_x
+&& \text{restando sobrevidas}
+\end{aligned}
+$$
+
+Con esa distribución, el valor esperado es una suma sobre los periodos, y el segundo momento, por el resultado de los momentos, la misma suma a la tasa $i_2$.
+
+::: {.callout-important title="Resultado. Seguro de vida total con pago fraccionado" icon=false}
+$$
+\boxed{\begin{gathered}
+A^{(m)}_x=\sum_{r=0}^{\infty}v^{(r+1)/m}\left({}_{r/m}p_x-{}_{(r+1)/m}p_x\right),\\
+{}^{2}A^{(m)}_x=A^{(m)}_x\big|_{i_2},\qquad
+\operatorname{Var}\big(Z^{(m)}_x\big)={}^{2}A^{(m)}_x-\big(A^{(m)}_x\big)^2
+\end{gathered}}
+$$
+:::
+
+La fórmula necesita probabilidades de sobrevida en edades fraccionarias, ${}_{r/m}p_x$, y una tabla anual no las da: hay que suponer cómo se reparten las muertes dentro de cada año, con los supuestos del capítulo 9.
+
+### Seguros temporal, mixto y diferido con pago fraccionado
+
+Los demás contratos siguen el esquema de la sección anterior. Para un temporal a $n$ años, con $mn$ entero, $T_x<n$ es lo mismo que $K^{(m)}_x<n$, y
+
+$$
+Z^{(m)}=v^{K^{(m)}_x+1/m}\,\mathbf{1}\{T_x<n\},
+\qquad
+A^{1\,(m)}_{x:\angl{n}}=\sum_{r=0}^{mn-1}v^{(r+1)/m}\left({}_{r/m}p_x-{}_{(r+1)/m}p_x\right),
+$$
+
+donde cada diferencia es la probabilidad, vista desde la emisión, de morir en el periodo $r+1$. El mixto suma el dotal puro, que no cambia, $A^{(m)}_{x:\angl{n}}=A^{1\,(m)}_{x:\angl{n}}+{}_nE_x$, y el diferido se factoriza como antes, ${}_{h\mid}A^{(m)}_x={}_hE_x\,A^{(m)}_{x+h}$ cuando $mh$ es entero. Las varianzas salen igual que con pago anual, con los segundos momentos a la tasa $i_2$ y, en el mixto, con la covarianza $-A^{1\,(m)}_{x:\angl{n}}\;{}_nE_x$.
+
+### Pago fraccionado bajo UDD
+
+Bajo UDD, la sobrevida baja linealmente dentro de cada año, de modo que cada uno de los $m$ periodos del año $j+1$ tiene la misma probabilidad, ${}_jp_x\,q_{x+j}/m$. Para el seguro de vida total, agrupando los periodos de cada año,
+
+$$
+\begin{aligned}
+A^{(m)}_x
+&=\sum_{j=0}^{\infty}{}_jp_x\,q_{x+j}\,\frac1m\sum_{r=1}^{m}v^{j+r/m}
+&& \text{agrupando por año, bajo UDD}\\
+&=\left(\frac{1}{m\,v}\sum_{r=1}^{m}v^{r/m}\right)\sum_{j=0}^{\infty}v^{j+1}\,{}_jp_x\,q_{x+j}
+&& \text{sacando el factor común}\\
+&=\frac{1}{m\,v}\cdot\frac{1-v}{v^{-1/m}-1}\,A_x
+&& \text{sumando la progresión geométrica}\\
+&=\frac{i}{m\left((1+i)^{1/m}-1\right)}\,A_x
+&& (1-v)/v=i,\ v^{-1/m}=(1+i)^{1/m}
+\end{aligned}
+$$
+
+En el tercer paso, $\sum_{r=1}^{m}v^{r/m}$ es una progresión geométrica de razón $v^{1/m}$, que suma $v^{1/m}(1-v)/(1-v^{1/m})=(1-v)/(v^{-1/m}-1)$. El denominador del último paso es la tasa nominal $i^{(m)}$ del capítulo 1, y la misma cuenta vale para el temporal, porque solo cambia el límite superior de la suma en $j$.
+
+::: {.callout-important title="Resultado. Pago fraccionado bajo UDD" icon=false}
+Si $x$ es entera, se adopta UDD en cada año, el capital es constante y la cobertura por muerte está formada por años completos,
+$$
+\boxed{A^{(m)}_x=\frac{i}{i^{(m)}}\,A_x,\qquad
+A^{1\,(m)}_{x:\angl{n}}=\frac{i}{i^{(m)}}\,A^{1}_{x:\angl{n}},\qquad
+A^{(m)}_{x:\angl{n}}=\frac{i}{i^{(m)}}\,A^{1}_{x:\angl{n}}+{}_nE_x}
+$$
+con $i^{(m)}=m\big((1+i)^{1/m}-1\big)$. Para el segundo momento, ${}^{2}A^{(m)}=\dfrac{i_2}{i_2^{(m)}}\;{}^{2}A$, con $i_2^{(m)}=m\big((1+i_2)^{1/m}-1\big)$.
+:::
+
+Fíjese en el mixto: solo la parte por muerte se multiplica por el factor; multiplicar todo el mixto adelantaría también el pago por sobrevida, que se hace en $n$ pase lo que pase.
+
+Con este resultado, Paola puede responder a mano. Primero los factores, con $i=5\,\%$:
+
+$$
+\begin{aligned}
+i^{(2)}&=2\big(1.05^{1/2}-1\big)=2\,(0.024695)=0.049390,
+&\qquad \frac{i}{i^{(2)}}&=1.012348,\\
+i^{(4)}&=4\big(1.05^{1/4}-1\big)=4\,(0.012272)=0.049089,
+&\qquad \frac{i}{i^{(4)}}&=1.018559,\\
+i^{(12)}&=12\big(1.05^{1/12}-1\big)=12\,(0.004074)=0.048889,
+&\qquad \frac{i}{i^{(12)}}&=1.022715.
+\end{aligned}
+$$
+
+Con pago al final del mes y los valores anuales $A_{40}=0.189356$, $A^{1}_{40:\angl{20}}=0.057056$ y ${}_{20}E_{40}=0.340374$,
+
+$$
+\begin{aligned}
+200\,A^{(12)}_{40}&=200\,(1.022715)(0.189356)=200\,(0.193657)=38.73,\\
+200\,A^{1\,(12)}_{40:\angl{20}}&=200\,(1.022715)(0.057056)=200\,(0.058352)=11.67,\\
+200\,A^{(12)}_{40:\angl{20}}&=11.67+200\,(0.340374)=11.67+68.07=79.74.
+\end{aligned}
+$$
+
+Para la dispersión del temporal mensual hace falta el segundo momento. Con $i_2=0.1025$, $i_2^{(12)}=12\big(1.1025^{1/12}-1\big)=0.097978$, el factor es $0.1025/0.097978=1.046152$, y con ${}^{2}A^{1}_{40:\angl{20}}=0.036583$,
+
+$$
+\begin{gathered}
+{}^{2}A^{1\,(12)}_{40:\angl{20}}=(1.046152)(0.036583)=0.038271,\\
+200\sqrt{0.038271-0.058352^2}=200\,(0.186725)=37.34.
+\end{gathered}
+$$
+
+Pagar al cierre de cada mes encarece el temporal del cliente en un 2.27 %, unos 260 mil pesos, y aumenta un poco su desviación, de COP 36.51 a 37.34 millones: el pago llega antes, y cada valor posible de $Z$ vale un poco más. Claro está, la probabilidad de que el cliente muera en los veinte años es la misma con cualquier calendario.
+
+En `tidyactuarial`, estos seguros se valoran con `insurance_variable_k()`, que se llama así porque admite también capitales que cambian de un periodo a otro, como veremos más adelante.
+
+::: {.callout-note title="Función tidyactuarial: `insurance_variable_k()`" icon=false}
+`insurance_variable_k()` calcula el valor actuarial de un seguro por muerte que paga al final del periodo de $1/k$ años en que ocurre la muerte, con capital constante o variable por periodo.
+
+```r
+insurance_variable_k(
+  lt,
+  x,
+  i,
+  benefit,
+  n = NULL,
+  h = 0,
+  k = 12,
+  i_type = "effective",
+  m = 1L,
+  frac,
+  tidy = FALSE,
+  check = TRUE,
+  tol = 1e-10
+)
+```
+
+La función `insurance_variable_k()` funciona mediante los siguientes argumentos:
+
+1. `lt` (obligatorio): la tabla de vida, con columnas `x` y `lx` en edades enteras consecutivas.
+2. `x` (obligatorio): la edad entera al emitir.
+3. `i` (obligatorio): la tasa anual, en la convención de `i_type`.
+4. `benefit` (obligatorio): el capital. Puede ser un número, que se repite en todos los periodos; un vector de longitud $nk$, con el capital de cada periodo; o una función de los tiempos $1/k,2/k,\ldots,n$, medidos desde el inicio de la cobertura.
+5. `n` (condicional): la duración de la cobertura en años, con $nk$ entero. Si se omite, se deduce de la longitud de `benefit`.
+6. `h` (opcional): el diferimiento en años, con $hk$ entero, $0$ por defecto.
+7. `k` (opcional): el número de periodos por año, $12$ por defecto. Es la $m$ de las fórmulas.
+8. `i_type` y `m` (opcionales): la convención de la tasa y su frecuencia de conversión. Aquí `m` no es la frecuencia de pago.
+9. `frac` (condicional): el supuesto dentro del año, `"UDD"`, `"CF"` o `"Balducci"`. Si se omite, se usa el de la tabla o, en su defecto, UDD.
+10. `tidy`, `check` y `tol` (opcionales): el formato de salida, las validaciones y su tolerancia.
+
+**Salida.** El valor actuarial en las unidades de `benefit`; con `tidy = TRUE`, un tibble de una fila con `x`, `h`, `n`, `k`, `i`, `i_type`, `m`, `i_effective`, `frac` y `apv`. Cada llamada valora una póliza: un vector en `benefit` es el calendario de capitales de esa póliza, no una lista de escenarios. La tabla debe llegar hasta la edad $x+h+n$.
+:::
+
+::: {.callout-warning title="Dos valores por defecto que engañan" icon=false}
+Ojo con los valores por defecto de `insurance_variable_k()`. La frecuencia de pago por defecto es mensual, `k = 12`, y la letra `m` es la conversión de la tasa, como en `insurance_x()`. Y si `benefit` es un número y se omite `n`, la función no protesta: deduce una cobertura de un solo periodo, $n=1/k$. Con `benefit = 1` y sin `n`, el resultado es un seguro de *un mes*, y vale `r formatear_numero(insurance_variable_k(asegurados_h, edad, tasa, benefit = 1), 6)`. Conviene escribir siempre `n` y `k`.
+:::
+
+Para el seguro de vida total hay un detalle más: la cobertura debe llegar hasta la última muerte posible, a los 101 años, y la tabla tiene que llegar hasta allí. Le agregamos la edad 101 con $l_{101}=0$, que es exactamente el cierre que ya suponía `insurance_x()`, y valoramos los tres contratos por muerte con pago mensual:
+
+```{r}
+#| label: mensuales-cliente
+
+asegurados_h_cerrada <- lifetable(
+  x = c(asegurados_h$x, 101),
+  lx = c(asegurados_h$lx, 0)           # nadie llega a los 101 años
+)
+
+mensual <- function(n, h = 0) {        # pago al final del mes, UDD
+  insurance_variable_k(
+    asegurados_h_cerrada, x = edad, i = tasa,
+    benefit = capital,                 # capital constante
+    n = n, h = h,                      # cobertura y diferimiento
+    k = 12, frac = "UDD"               # doce periodos por año
+  )
+}
+
+total_mensual <- mensual(n = 101 - edad)             # hasta los 101
+temporal_mensual <- mensual(n = plazo)               # 20 años
+diferido_mensual <- mensual(n = 101 - edad - plazo, h = plazo)
+mixto_mensual <- temporal_mensual + dotal_h          # más el dotal puro
+```
+
+```{r}
+#| label: auditoria-mensuales
+#| echo: false
+#| results: asis
+
+factor_12 <- tasa / (12 * ((1 + tasa)^(1 / 12) - 1))   # i / i^(12)
+
+tabla_comparacion(
+  magnitud = c("Vida total, pago mensual",
+               "Temporal a 20 años, pago mensual",
+               "Vida total diferido 20 años, pago mensual"),
+  analitico = factor_12 * c(total_h, temporal_h, diferido_h),
+  paquete = c(total_mensual, temporal_mensual, diferido_mensual),
+  digits = 6,
+  titulo = "Pago al final del mes: factor i / i^(12) e insurance_variable_k()"
+)
+```
+
+La función reproduce las cuentas a mano en todas las cifras. Veamos ahora cómo cambia el temporal con la frecuencia de pago, de una vez al año a doce:
+
+```{r}
+#| label: fraccionados
+
+frecuencias <- tibble::tibble(k = c(1, 2, 4, 12)) |>
+  dplyr::mutate(
+    i_m = k * ((1 + tasa)^(1 / k) - 1),            # tasa nominal i^(m)
+    formula = temporal_h * tasa / i_m,             # (i / i^(m)) por A^1
+    valor = purrr::map_dbl(k, \(frecuencia) insurance_variable_k(
+      asegurados_h, x = edad, i = tasa,
+      benefit = capital,                           # capital constante
+      n = plazo,                                   # veinte años
+      k = frecuencia,                              # pagos por año
+      frac = "UDD"
+    ))
+  )
+```
+
+```{r}
+#| label: auditoria-fraccionados
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = paste("Temporal a 20 años, pago con m =", frecuencias$k),
+  analitico = frecuencias$formula,
+  paquete = frecuencias$valor,
+  digits = 6,
+  titulo = "Temporal a 20 años según la frecuencia de pago (COP millones)"
+)
+```
+
+El valor crece con la frecuencia, de COP `r formatear_numero(dplyr::filter(frecuencias, k == 1)$valor, 2)` millones con pago anual a `r formatear_numero(dplyr::filter(frecuencias, k == 12)$valor, 2)` con pago mensual. El aumento viene solo de pagar antes: la probabilidad de que el cliente muera en los veinte años es la misma en las cuatro filas.
+
+
+## Límite del pago fraccionado: pago inmediato con una tabla
+
+Volvamos a la pregunta que dejamos abierta: con una tabla anual, ¿cuánto vale el seguro si se paga en el instante de la muerte? La tabla de frecuencias sugiere la respuesta. A medida que el año se parte en más periodos, el pago se hace más cerca del instante de la muerte, y el valor crece. La pregunta natural es si ese crecimiento se detiene, y hacia dónde.
+
+### Convergencia de $A^{(m)}_x$ a $\bar A_x$
+
+::: {.callout-important title="Resultado. El pago fraccionado converge al pago inmediato" icon=false}
+Si $i>0$, para todo $m\geq1$,
+$$
+\boxed{A_x\leq A^{(m)}_x\leq\bar A_x,\qquad
+0\leq\bar A_x-A^{(m)}_x\leq\left(1-v^{1/m}\right)\bar A_x}
+$$
+de modo que $A^{(m)}_x\to\bar A_x$ cuando $m\to\infty$. Lo mismo vale para el temporal, con $mn$ entero, y para los segundos momentos, con $v^2$ en lugar de $v$.
+:::
+
+La demostración se hace trayectoria por trayectoria, es decir, para cada valor posible de $T_x$, sin usar ningún supuesto sobre la mortalidad dentro del año.
+
+**Paso 1.** El pago fraccionado se hace después de la muerte, pero a lo sumo $1/m$ años después. Por la definición de la parte entera, $\lfloor mT_x\rfloor\leq mT_x<\lfloor mT_x\rfloor+1$. Dividiendo por $m$, $K^{(m)}_x\leq T_x<K^{(m)}_x+1/m$, y sumando $1/m$ a la primera desigualdad,
+$$
+T_x<K^{(m)}_x+\frac1m\leq T_x+\frac1m.
+$$
+
+**Paso 2.** Como $v<1$, la función $t\mapsto v^t$ es decreciente, y las desigualdades se invierten:
+$$
+\begin{gathered}
+v^{1/m}\,v^{T_x}=v^{T_x+1/m}\leq v^{K^{(m)}_x+1/m}<v^{T_x},\\
+\text{es decir,}\qquad
+0<\bar Z_x-Z^{(m)}_x\leq\left(1-v^{1/m}\right)\bar Z_x.
+\end{gathered}
+$$
+
+**Paso 3.** Tomando valor esperado, que conserva las desigualdades, $0\leq\bar A_x-A^{(m)}_x\leq(1-v^{1/m})\bar A_x$. Como $v^{1/m}=e^{-\delta/m}\to1$ cuando $m\to\infty$, la cota tiende a cero, y $A^{(m)}_x\to\bar A_x$.
+
+**Paso 4.** Para la cota inferior, $K^{(m)}_x+1/m\leq K_x+1$, porque el final del periodo de la muerte nunca llega después del final del año de la muerte; entonces $Z_x\leq Z^{(m)}_x$ y $A_x\leq A^{(m)}_x$. En el temporal, con $mn$ entero, el indicador $\mathbf{1}\{T_x<n\}$ es el mismo en los tres calendarios, y los pasos se repiten multiplicando por él.
+
+El resultado no necesita UDD ni ningún otro supuesto: es una propiedad del calendario de pago. Para el temporal del cliente, la cota con $m=12$ dice que el pago mensual queda a menos de $(1-v^{1/12})\,\bar A^{1}_{40:\angl{20}}\approx0.000237$ por unidad de capital del pago inmediato, unos 47 mil pesos sobre COP 200 millones. Entre dos frecuencias distintas, en cambio, solo hay orden trayectoria por trayectoria si una partición refina a la otra: el pago mensual nunca llega después del trimestral, pero el semestral y el de cada cuatro meses no se pueden comparar así.
+
+### Aproximación con UDD
+
+Bajo UDD, $A^{(m)}_x=\frac{i}{i^{(m)}}A_x$ para todo $m$, y el resultado anterior permite pasar al límite. Solo falta saber hacia dónde va $i^{(m)}$:
+
+$$
+\begin{aligned}
+\lim_{m\to\infty}i^{(m)}
+&=\lim_{m\to\infty}\frac{(1+i)^{1/m}-1}{1/m}
+=\lim_{s\to0^+}\frac{e^{\delta s}-1}{s}
+&& \text{con } s=1/m \text{ y } (1+i)^{s}=e^{\delta s}\\
+&=\frac{d}{ds}\,e^{\delta s}\Big|_{s=0}=\delta
+&& \text{por la definición de derivada}
+\end{aligned}
+$$
+
+De modo que el factor $i/i^{(m)}$ tiende a $i/\delta$, y como $A^{(m)}_x$ tiende a $\bar A_x$, los dos límites tienen que coincidir.
+
+::: {.callout-important title="Resultado. Pago inmediato bajo UDD" icon=false}
+Si $x$ es entera, se adopta UDD en cada año, el capital es constante y la cobertura por muerte está formada por años completos,
+$$
+\boxed{\bar A_x=\frac{i}{\delta}\,A_x,\qquad
+\bar A^{1}_{x:\angl{n}}=\frac{i}{\delta}\,A^{1}_{x:\angl{n}},\qquad
+\bar A_{x:\angl{n}}=\frac{i}{\delta}\,A^{1}_{x:\angl{n}}+{}_nE_x,\qquad
+{}^{2}\bar A=\frac{i_2}{2\delta}\;{}^{2}A}
+$$
+:::
+
+El mismo resultado sale directamente de la integral. Bajo UDD, ${}_{j+s}p_x={}_jp_x(1-s\,q_{x+j})$ para $0\leq s\leq1$, y al derivar respecto de $s$, la densidad es constante dentro de cada año: $f(j+s)={}_jp_x\,q_{x+j}$. Partiendo la integral en años,
+
+$$
+\begin{aligned}
+\bar A^{1}_{x:\angl{n}}
+&=\sum_{j=0}^{n-1}\int_0^1 v^{j+s}\,{}_jp_x\,q_{x+j}\,ds
+&& \text{partiendo en años, con densidad UDD}\\
+&=\left(\int_0^1 v^s\,ds\right)\sum_{j=0}^{n-1}v^j\,{}_jp_x\,q_{x+j}
+&& \text{sacando lo que no depende de } s\\
+&=\frac{1-v}{\delta}\cdot\frac{A^{1}_{x:\angl{n}}}{v}
+=\frac{i}{\delta}\,A^{1}_{x:\angl{n}}
+&& \text{porque } \textstyle\int_0^1v^s\,ds=(1-v)/\delta \text{ y } (1-v)/v=i
+\end{aligned}
+$$
+
+Como $i>\delta$ cuando $i>0$, el factor $i/\delta$ es mayor que uno: adelantar el pago lo encarece, sin cambiar la probabilidad de pagar. Para el cliente, $i/\delta=0.05/0.048790=1.024797$, y
+
+$$
+\begin{gathered}
+200\,\bar A^{1}_{40:\angl{20}}=200\,(1.024797)(0.057056)=11.69,\\
+200\,\bar A_{40}=200\,(1.024797)(0.189356)=38.81.
+\end{gathered}
+$$
+
+Bajo la ley de De Moivre, las muertes se reparten de manera uniforme en *todo* el horizonte, así que UDD se cumple exactamente, y la identidad también: con los valores de las dos leyes, $\bar A_{40}/A_{40}=0.323311/0.315488=1.024797=i/\delta$.
+
+### Aproximaciones sin UDD
+
+**Fuerza constante dentro de cada año.** El otro supuesto del capítulo 9 mantiene la fuerza de mortalidad constante dentro de cada año de edad, $\mu_j=-\ln p_{x+j}$, de modo que ${}_sp_{x+j}=e^{-\mu_js}$. El aporte del año $j+1$ al pago inmediato es
+
+$$
+\begin{aligned}
+\int_0^1 v^{j+s}\,{}_jp_x\,e^{-\mu_js}\mu_j\,ds
+&=v^j\,{}_jp_x\,\mu_j\int_0^1e^{-(\delta+\mu_j)s}\,ds
+&& \text{factores sin } s\\
+&=v^j\,{}_jp_x\,\frac{\mu_j}{\mu_j+\delta}\left(1-e^{-(\mu_j+\delta)}\right)
+&& \text{integrando}
+\end{aligned}
+$$
+
+y el cociente con el aporte anual, $v^{j+1}\,{}_jp_x\,(1-e^{-\mu_j})$, depende de $\mu_j$: no hay un factor común que dependa solo de la tasa. Por eso la identidad $i/\delta$ es propia de UDD. Con una ley de fuerza constante para toda la vida pasa lo mismo: con $\mu=0.02$ e $i=5\,\%$, $\bar A_x/A_x=1.024880$, muy cerca de $i/\delta=1.024797$, pero no igual.
+
+¿Qué pasa en el último año de la tabla? La tabla de asegurados de los hombres termina en los 100 años y se cierra con $q_{100}=1$: supone que los dos hombres de cada $100\,000$ que llegan a los 100 años mueren todos antes de cumplir 101. Entonces $p_{100}=0$, y $\mu_{100}=-\ln p_{100}=+\infty$: no hay una fuerza constante *finita* que haga morir a todos en el año. El supuesto se puede extender tomando el límite del aporte cuando $\mu_j\to\infty$:
+
+$$
+\lim_{\mu_j\to\infty}v^j\,{}_jp_x\,\frac{\mu_j}{\mu_j+\delta}\left(1-e^{-(\mu_j+\delta)}\right)=v^j\,{}_jp_x,
+$$
+
+que es el valor de pagar al *comienzo* del último año: una fuerza infinita concentra todas las muertes de ese año en su primer instante, a los 100 años exactos. Bajo UDD, en cambio, esas muertes se reparten en el año y se pagan, en promedio, a los 100 años y medio. Para el temporal del cliente esto no importa, porque su cobertura termina a los 60; para el seguro de vida total, ese último año tiene que tratarse aparte, con este límite. En la tabla de asegurados el efecto es minúsculo, porque casi nadie llega a los 100 años; con una tabla que se cerrara a una edad más baja, no lo sería.
+
+**Aceleración de siniestros.** Hay una tercera manera, más gruesa, que el examen FAM pide conocer. Si las muertes se reparten de manera pareja en el año, el pago inmediato ocurre, en promedio, a mitad de año, seis meses antes que el pago anual. Adelantar un pago medio año multiplica su valor por $(1+i)^{1/2}$, y de ahí la aproximación
+
+$$
+\bar A\approx(1+i)^{1/2}\,A.
+$$
+
+¿Qué tan lejos queda de UDD? Desarrollemos los dos factores en potencias de $i$. Como $\delta=\ln(1+i)=i-\tfrac{i^2}{2}+\tfrac{i^3}{3}-\cdots$,
+
+$$
+\begin{aligned}
+\frac{i}{\delta}
+&=\frac{1}{1-\tfrac{i}{2}+\tfrac{i^2}{3}-\cdots}\\
+&=1+\frac{i}{2}-\frac{i^2}{12}+O(i^3)
+&& \text{invirtiendo la serie}\\
+(1+i)^{1/2}
+&=1+\frac{i}{2}-\frac{i^2}{8}+O(i^3)
+&& \text{por la serie binomial}\\
+\frac{i}{\delta}-(1+i)^{1/2}
+&=\frac{i^2}{24}+O(i^3)
+&& \text{restando}
+\end{aligned}
+$$
+
+Las dos coinciden hasta el término lineal, y la aceleración queda un poco por debajo de UDD. Con $i=5\,\%$, $i/\delta=`r formatear_numero(tasa / delta, 6)`$ y $(1.05)^{1/2}=`r formatear_numero(sqrt(1 + tasa), 6)`$, una diferencia de `r formatear_numero(tasa / delta - sqrt(1 + tasa), 6)`, muy cerca de $i^2/24=`r formatear_numero(tasa^2 / 24, 6)`$.
+
+La aceleración tiene también su versión fraccionada. Bajo UDD, la muerte cae en cualquiera de los $m$ periodos con igual probabilidad, y el pago en el periodo $r$ se adelanta $(m-r)/m$ años respecto del final del año. En promedio, el adelanto es
+
+$$
+\frac1m\sum_{r=1}^{m}\frac{m-r}{m}=\frac{m-1}{2m}
+\qquad\Longrightarrow\qquad
+A^{(m)}\approx(1+i)^{(m-1)/(2m)}\,A,
+$$
+
+que con $m=12$ es un adelanto de once veinticuatroavos de año, casi seis meses, y que tiende a $(1+i)^{1/2}$ cuando $m\to\infty$.
+
+### Seguros del cliente con pago inmediato
+
+Calculemos el temporal a 20 años y el seguro de vida total del cliente con los tres métodos. Para el supuesto de fuerza constante por año usamos la fórmula del aporte anual, con el límite en el último año de la tabla:
+
+```{r}
+#| label: anios-cliente
+
+anios_cliente <- asegurados_h |>
+  dplyr::filter(x >= edad) |>                      # desde los 40 años
+  dplyr::transmute(
+    j = x - edad,                                  # año de póliza j + 1
+    q = qx,
+    sobrevive = dplyr::lag(cumprod(px), default = 1),  # jp_x
+    mu = -log(px)                                  # fuerza del año
+  ) |>
+  dplyr::mutate(
+    aporte_anual = v^(j + 1) * sobrevive * q,      # pago al final del año
+    aporte_udd = tasa / delta * aporte_anual,      # pago inmediato, UDD
+    aporte_cf = dplyr::if_else(
+      is.finite(mu),
+      v^j * sobrevive * mu / (mu + delta) * (1 - exp(-(mu + delta))),
+      v^j * sobrevive                              # último año: el límite
+    )
+  )
+
+sumar_aportes <- function(datos) {
+  dplyr::summarise(datos, udd = sum(aporte_udd), cf = sum(aporte_cf))
+}
+
+inmediato_temporal <- anios_cliente |>
+  dplyr::filter(j < plazo) |>                      # solo veinte años
+  sumar_aportes()
+inmediato_total <- sumar_aportes(anios_cliente)   # todos los años
+```
+
+Para comprobar que las fórmulas de los aportes son las integrales que dicen ser, integramos numéricamente la densidad de cada supuesto. `stats::approxfun()` con `method = "constant"` convierte una columna de la tabla en una función escalonada del tiempo, que vale lo mismo durante todo el año:
+
+```{r}
+#| label: integrales-temporal
+
+anios_temporal <- dplyr::filter(anios_cliente, j < plazo)
+
+escalon <- function(valores) {                     # función del año
+  stats::approxfun(anios_temporal$j, valores, method = "constant",
+                   rule = 2)
+}
+sobrevive_t <- escalon(anios_temporal$sobrevive)   # jp_x
+q_t <- escalon(anios_temporal$q)                   # q_{x+j}
+mu_t <- escalon(anios_temporal$mu)                 # mu_j
+
+densidad_udd <- function(t) sobrevive_t(t) * q_t(t)          # constante
+densidad_cf <- function(t) {
+  sobrevive_t(t) * exp(-mu_t(t) * (t - floor(t))) * mu_t(t)
+}
+
+integral_udd <- integrate(\(t) v^t * densidad_udd(t), 0, plazo,
+                          subdivisions = 1000, rel.tol = 1e-12)$value
+integral_cf <- integrate(\(t) v^t * densidad_cf(t), 0, plazo,
+                         subdivisions = 1000, rel.tol = 1e-12)$value
+```
+
+```{r}
+#| label: tabla-integrales-temporal
+#| echo: false
+#| results: asis
+
+tibble::tibble(
+  Supuesto = c("UDD", "Fuerza constante por año"),
+  `Fórmula` = c(inmediato_temporal$udd, inmediato_temporal$cf),
+  `integrate()` = c(integral_udd, integral_cf)
+) |>
+  dplyr::mutate(`Diferencia absoluta` = abs(`Fórmula` - `integrate()`)) |>
+  tabla_resultado(
+    titulo = "Temporal unitario a 20 años con pago inmediato",
+    digits = 6,
+    align = c("l", "r", "r", "r")
+  )
+```
+
+```{r}
+#| label: tabla-calendarios
+#| echo: false
+#| results: asis
+
+temporal_unitario <- temporal_h / capital
+total_unitario <- total_h / capital
+
+calendarios <- tibble::tibble(
+  calendario = c(
+    "Pago al final del año",
+    "Pago al final del mes, UDD",
+    "Pago inmediato, UDD",
+    "Pago inmediato, fuerza constante por año",
+    "Pago inmediato, aceleración de siniestros"
+  ),
+  temporal = capital * c(
+    temporal_unitario, temporal_mensual / capital,
+    inmediato_temporal$udd, inmediato_temporal$cf,
+    sqrt(1 + tasa) * temporal_unitario
+  ),
+  total = capital * c(
+    total_unitario, total_mensual / capital,
+    inmediato_total$udd, inmediato_total$cf,
+    sqrt(1 + tasa) * total_unitario
+  )
+)
+
+calendarios |>
+  dplyr::transmute(
+    `Calendario y supuesto` = calendario,
+    `Temporal a 20 años` = temporal,
+    `Frente al pago anual` = temporal / dplyr::first(temporal) - 1,
+    `Seguro de vida total` = total
+  ) |>
+  tabla_resultado(
+    titulo = "Seguros del cliente según el calendario de pago (COP millones)",
+    digits = 4,
+    align = c("l", "r", "r", "r")
+  )
+```
+
+Pagar en el momento de la muerte encarece el temporal en un 2.5 %, unos COP `r formatear_numero(capital * inmediato_temporal$udd - temporal_h, 2)` millones, y los tres métodos para el pago inmediato coinciden en las dos primeras cifras decimales en millones de pesos. A estas edades, con mortalidad baja y que crece despacio dentro de cada año, el supuesto sobre la forma de la mortalidad en el año importa mucho menos que el calendario de pago. Le sugerimos repetir el cálculo con `edad <- 80`: allí la mortalidad crece rápido dentro de cada año, y UDD y fuerza constante ya difieren en la primera cifra decimal.
+
+Comparemos, por último, con la referencia de la ley de fuerza constante. Con la tabla, el temporal con pago inmediato vale COP `r formatear_numero(capital * inmediato_temporal$udd, 2)` millones, por debajo de los 12.47 de la ley: con la misma probabilidad de morir en los veinte años, la tabla concentra las muertes en los últimos años, cuando la mortalidad del cliente ya creció, y esos pagos se descuentan más. Para el seguro de vida total, la diferencia es enorme, `r formatear_numero(capital * inmediato_total$udd, 2)` frente a 18.91: la tabla sabe que el cliente envejece, y la ley no.
+
+
+## Percentiles, VaR y TVaR del valor presente
+
+La desviación estándar mide la dispersión, pero al comité le interesa también una pregunta más directa: ¿en el peor 5 % de los casos, cuánto puede costar la póliza? Y una segunda, que la primera no responde: cuando ocurre uno de esos casos, ¿cuánto cuesta en promedio? La primera pregunta la responde un percentil, que en gestión de riesgos se llama **valor en riesgo** (*value at risk*, VaR); la segunda, el **valor en riesgo de cola** (*tail value at risk*, TVaR).
+
+### Percentiles del valor presente
+
+Para el seguro de vida total con pago anual, $Z_x=v^{K_x+1}$ es decreciente en $K_x$: morir antes cuesta más. Como $v<1$, el evento $\{Z_x\leq v^{k+1}\}$ es el mismo que $\{K_x\geq k\}$, y la función de distribución de $Z_x$ en sus valores posibles es
+
+$$
+F_Z\left(v^{k+1}\right)=\Pr(Z_x\leq v^{k+1})=\Pr(K_x\geq k).
+$$
+
+El percentil $\alpha$ es el menor valor $z$ con $F_Z(z)\geq\alpha$. Como $\Pr(K_x\geq k)$ decrece con $k$, el menor $v^{k+1}$ que cumple la condición es el del mayor $k$ con $\Pr(K_x\geq k)\geq\alpha$.
+
+::: {.callout-important title="Resultado. Percentiles del seguro de vida total" icon=false}
+Si $k^*$ es el mayor entero con $\Pr(K_x\geq k^*)\geq\alpha$, el percentil $\alpha$ del valor presente de un seguro de vida total unitario con pago anual es
+$$
+\boxed{z_\alpha=v^{k^*+1}}
+$$
+:::
+
+```{r}
+#| label: percentiles-total
+
+distribucion_k <- asegurados_h |>
+  dplyr::filter(x >= edad) |>                      # desde los 40 años
+  dplyr::transmute(
+    k = x - edad,                                  # años completos, K
+    z = v^(k + 1),                                 # valor presente
+    probabilidad = dx / lx_en(asegurados_h, edad)  # Pr(K = k)
+  ) |>
+  dplyr::mutate(
+    sobrevive_k = rev(cumsum(rev(probabilidad)))   # Pr(K >= k)
+  )
+
+percentil_total <- function(alfa) {
+  distribucion_k |>
+    dplyr::filter(sobrevive_k >= alfa) |>          # candidatos
+    dplyr::slice_max(k) |>                         # el mayor k, k*
+    dplyr::transmute(alfa = alfa, k, z)
+}
+
+percentiles <- c(0.50, 0.90, 0.95, 0.99) |>
+  purrr::map(percentil_total) |>
+  dplyr::bind_rows()
+```
+
+La columna `sobrevive_k` acumula las probabilidades desde la última edad hacia atrás: `rev()` invierte el orden, `cumsum()` acumula y el segundo `rev()` devuelve el orden original, de modo que en la fila $k$ queda $\Pr(K_x\geq k)$.
+
+```{r}
+#| label: tabla-percentiles
+#| echo: false
+#| results: asis
+
+percentiles |>
+  dplyr::transmute(
+    Percentil = paste0(100 * alfa, " %"),
+    `k*` = as.character(k),
+    `Muerte entre las edades` = paste(edad + k, "y", edad + k + 1),
+    `Valor presente (COP millones)` = capital * z
+  ) |>
+  tabla_resultado(
+    titulo = "Percentiles del valor presente del seguro de vida total",
+    digits = 2,
+    align = c("c", "c", "c", "r")
+  )
+
+p_50 <- dplyr::filter(percentiles, alfa == 0.50)
+p_95 <- dplyr::filter(percentiles, alfa == 0.95)
+muere_antes_52 <- 1 - dplyr::filter(distribucion_k, k == 12)$sobrevive_k
+```
+
+El percentil 95 es COP `r formatear_numero(capital * p_95$z, 2)` millones: en el 95 % de los casos, la póliza le cuesta a la compañía, en valor presente, a lo sumo eso. El 5 % restante corresponde a una muerte antes de los `r edad + p_95$k` años, y en efecto $\Pr(K_{40}\leq 11)=`r formatear_numero(muere_antes_52, 4)`$, apenas por debajo de $0.05$. La mediana, en cambio, es COP `r formatear_numero(capital * p_50$z, 2)` millones, bastante menos que la media, COP `r formatear_numero(total_h, 2)` millones: la distribución de $Z$ tiene una cola larga hacia los valores altos, la de las muertes tempranas.
+
+### VaR y TVaR
+
+El percentil dice dónde empieza el peor 5 % de los casos, pero no dice nada de lo que pasa dentro de él: dos pólizas con el mismo percentil 95 pueden tener colas muy distintas. Para eso se promedian los percentiles de toda la cola.
+
+::: {.callout-note title="Definición. VaR y TVaR" icon=false}
+Para una variable aleatoria $Z$ y un nivel $0<\alpha<1$, el **valor en riesgo** y el **valor en riesgo de cola** son
+$$
+\operatorname{VaR}_\alpha(Z):=\min\{z:\ F_Z(z)\geq\alpha\},
+\qquad
+\operatorname{TVaR}_\alpha(Z):=\frac{1}{1-\alpha}\int_\alpha^1\operatorname{VaR}_u(Z)\,du.
+$$
+:::
+
+El VaR es el percentil de la sección anterior. El TVaR es el promedio de los VaR de todos los niveles por encima de $\alpha$, es decir, el costo promedio en el peor $(1-\alpha)$ de los casos. Como $\operatorname{VaR}_u$ crece con $u$, el promedio de la cola nunca es menor que su comienzo: $\operatorname{TVaR}_\alpha\geq\operatorname{VaR}_\alpha$. Con una distribución discreta, como la de $Z_x$, la integral se calcula sin aproximaciones.
+
+::: {.callout-important title="Resultado. TVaR de una distribución discreta" icon=false}
+Si $Z$ toma una cantidad finita de valores y $z_\alpha=\operatorname{VaR}_\alpha(Z)$,
+$$
+\boxed{\operatorname{TVaR}_\alpha(Z)=\frac{\operatorname{E}\big[Z\,\mathbf{1}\{Z>z_\alpha\}\big]+z_\alpha\big(F_Z(z_\alpha)-\alpha\big)}{1-\alpha}}
+$$
+:::
+
+**Paso 1.** El VaR es una función escalonada de $u$. Sean $z_{(1)}<z_{(2)}<\cdots$ los valores posibles de $Z$. Por la definición, $\operatorname{VaR}_u(Z)=z_{(s)}$ para todo $u$ en el intervalo $\big(F_Z(z_{(s-1)}),\,F_Z(z_{(s)})\big]$, cuya longitud es $\Pr(Z=z_{(s)})$.
+
+**Paso 2.** En $[\alpha,1]$, el VaR solo toma el valor $z_\alpha$ y los valores $z>z_\alpha$. En $\big(\alpha,\,F_Z(z_\alpha)\big]$, el VaR vale $z_\alpha$, y esa parte mide $F_Z(z_\alpha)-\alpha$. En $\big(F_Z(z_\alpha),\,1\big]$, el VaR recorre los valores $z>z_\alpha$, cada uno en un intervalo de longitud $\Pr(Z=z)$.
+
+**Paso 3.** La integral del VaR es el numerador del resultado. Integrando la función escalonada,
+$$
+\int_\alpha^1\operatorname{VaR}_u(Z)\,du=z_\alpha\big(F_Z(z_\alpha)-\alpha\big)+\sum_{z>z_\alpha}z\,\Pr(Z=z),
+$$
+y la suma es $\operatorname{E}\big[Z\,\mathbf{1}\{Z>z_\alpha\}\big]$. Dividiendo por $1-\alpha$ queda el resultado.
+
+El segundo término del numerador toma solo la parte del átomo en $z_\alpha$ que hace falta para completar la cola: si $F_Z(z_\alpha)=\alpha$ desaparece, y el TVaR es el valor esperado de $Z$ dado que supera al VaR.
+
+Calculemos el TVaR al 95 % del seguro de vida total del cliente. Ya sabemos que $z_{0.95}=v^{13}=0.530321$. Los valores mayores son los de las muertes con $K_{40}\leq11$, y
+
+$$
+\begin{gathered}
+\operatorname{E}\big[Z\,\mathbf{1}\{Z>v^{13}\}\big]=\sum_{k=0}^{11}v^{k+1}\Pr(K_{40}=k)=0.035874,\\
+F_Z\big(v^{13}\big)=\Pr(K_{40}\geq12)=0.951222.
+\end{gathered}
+$$
+
+Entonces
+
+$$
+\begin{aligned}
+\operatorname{TVaR}_{0.95}(Z)&=\frac{0.035874+0.530321\,(0.951222-0.95)}{0.05}\\
+&=\frac{0.035874+0.000648}{0.05}=0.730433,
+\end{aligned}
+$$
+
+y por COP 200 millones, el TVaR es de COP 146.09 millones: en el peor 5 % de los casos, la póliza cuesta en promedio 146 millones en valor presente, mucho más que los 106 millones del VaR.
+
+En `tidyactuarial`, estas medidas se calculan con `value_at_risk()` y `tail_value_at_risk()`. Las dos reciben, entre otras cosas, una distribución discreta exacta construida con `severity_spec("discrete", values = , probs = )`, con los valores posibles en orden creciente y sus probabilidades.
+
+::: {.callout-note title="Funciones tidyactuarial: `value_at_risk()` y `tail_value_at_risk()`" icon=false}
+`value_at_risk()` calcula el VaR como el menor valor con distribución acumulada mayor o igual que el nivel, sin interpolar entre los valores posibles. `tail_value_at_risk()` calcula el TVaR con la fórmula del resultado anterior, tomando solo la fracción necesaria del átomo en el VaR.
+
+```r
+value_at_risk(x, level = 0.95, value = NULL)
+tail_value_at_risk(x, level = 0.95, value = NULL)
+```
+
+Las funciones `value_at_risk()` y `tail_value_at_risk()` funcionan mediante los siguientes argumentos:
+
+1. `x` (obligatorio): la variable. Puede ser un vector de valores observados o simulados, un tibble de simulaciones, o una distribución exacta, como la que devuelve `severity_spec("discrete", values = z, probs = p)`, con `z` estrictamente creciente y no negativo, y `p` positivas y con suma uno.
+2. `level` (opcional): los niveles, estrictamente entre cero y uno; admite un vector.
+3. `value` (condicional): el nombre de la columna de valores cuando `x` es un tibble.
+
+**Salida.** Un tibble con una fila por nivel y las columnas `level`, `value_at_risk` o `tail_value_at_risk`, y `method`, que indica si el cálculo es exacto (`"finite_distribution"`) o empírico.
+:::
+
+Comparemos el seguro de vida total con el temporal a 20 años. El valor presente del temporal vale cero si el cliente llega a los 60, de modo que en su distribución todas esas trayectorias se juntan en un solo valor, cero:
+
+```{r}
+#| label: var-tvar
+
+z_total <- distribucion_k |>
+  dplyr::select(z, probabilidad) |>
+  dplyr::arrange(z)                                # valores crecientes
+
+z_temporal <- distribucion_k |>
+  dplyr::mutate(z = dplyr::if_else(k < plazo, z, 0)) |>  # sin pago: cero
+  dplyr::summarise(probabilidad = sum(probabilidad), .by = z) |>
+  dplyr::arrange(z)
+
+medidas_riesgo <- function(d, contrato) {
+  distribucion <- severity_spec(
+    "discrete", values = d$z, probs = d$probabilidad
+  )
+  niveles <- c(0.90, 0.95, 0.99)
+  dplyr::left_join(
+    value_at_risk(distribucion, level = niveles) |>
+      dplyr::select(level, value_at_risk),
+    tail_value_at_risk(distribucion, level = niveles) |>
+      dplyr::select(level, tail_value_at_risk),
+    by = "level"
+  ) |>
+    dplyr::mutate(contrato = contrato, .before = 1)
+}
+
+riesgo_cliente <- dplyr::bind_rows(
+  medidas_riesgo(z_total, "Seguro de vida total"),
+  medidas_riesgo(z_temporal, "Seguro temporal a 20 años")
+)
+```
+
+`dplyr::summarise(..., .by = z)` suma las probabilidades de los valores repetidos, porque `severity_spec()` exige valores distintos. Auditemos el TVaR del paquete con la fórmula del resultado:
+
+```{r}
+#| label: auditoria-tvar
+#| echo: false
+#| results: asis
+
+tvar_a_mano <- function(d, alfa) {
+  d <- dplyr::mutate(d, acumulada = cumsum(probabilidad))    # F_Z
+  en_var <- d |>
+    dplyr::filter(acumulada >= alfa) |>
+    dplyr::slice_min(z)                                      # VaR
+  arriba <- d |>
+    dplyr::filter(z > en_var$z) |>
+    dplyr::summarise(s = sum(z * probabilidad)) |>
+    dplyr::pull(s)                                           # E[Z 1{Z>VaR}]
+  (arriba + en_var$z * (en_var$acumulada - alfa)) / (1 - alfa)
+}
+
+tvar_paquete <- function(contrato_buscado, nivel) {
+  riesgo_cliente |>
+    dplyr::filter(contrato == contrato_buscado, level == nivel) |>
+    dplyr::pull(tail_value_at_risk)
+}
+
+tabla_comparacion(
+  magnitud = c("TVaR al 95 %, vida total", "TVaR al 99 %, vida total",
+               "TVaR al 90 %, temporal", "TVaR al 95 %, temporal"),
+  analitico = c(
+    tvar_a_mano(z_total, 0.95), tvar_a_mano(z_total, 0.99),
+    tvar_a_mano(z_temporal, 0.90), tvar_a_mano(z_temporal, 0.95)
+  ),
+  paquete = c(
+    tvar_paquete("Seguro de vida total", 0.95),
+    tvar_paquete("Seguro de vida total", 0.99),
+    tvar_paquete("Seguro temporal a 20 años", 0.90),
+    tvar_paquete("Seguro temporal a 20 años", 0.95)
+  ),
+  digits = 6,
+  titulo = "TVaR unitario: fórmula del resultado y tail_value_at_risk()"
+)
+```
+
+```{r}
+#| label: tabla-var-tvar
+#| echo: false
+#| results: asis
+
+riesgo_cliente |>
+  dplyr::transmute(
+    Contrato = contrato,
+    Nivel = paste0(100 * level, " %"),
+    `VaR (COP millones)` = capital * value_at_risk,
+    `TVaR (COP millones)` = capital * tail_value_at_risk
+  ) |>
+  tabla_resultado(
+    titulo = "VaR y TVaR del valor presente de los dos seguros del cliente",
+    digits = 2,
+    align = c("l", "c", "r", "r")
+  )
+
+total_90 <- dplyr::filter(riesgo_cliente,
+                          contrato == "Seguro de vida total", level == 0.9)
+temporal_90 <- dplyr::filter(riesgo_cliente,
+                             contrato != "Seguro de vida total",
+                             level == 0.9)
+```
+
+La tabla tiene dos lecciones. Al 95 % y al 99 %, los dos seguros tienen el mismo VaR y el mismo TVaR: el peor 5 % de los casos son las muertes antes de los 52 años, que los dos contratos cubren igual. Lo que los separa está en el resto de la distribución, que estas medidas no miran. Al 90 %, en cambio, el VaR del temporal es cero, porque la probabilidad de que el temporal pague, `r formatear_numero(1 - lx_en(asegurados_h, 60) / lx_en(asegurados_h, 40), 4)`, es menor que $0.10$: según el VaR, el temporal no tiene ningún riesgo al 90 %. El TVaR corrige esa ceguera. En el peor 10 % de los casos, el temporal cuesta en promedio COP `r formatear_numero(capital * temporal_90$tail_value_at_risk, 2)` millones, casi lo mismo que el seguro de vida total, `r formatear_numero(capital * total_90$tail_value_at_risk, 2)`. El VaR dice dónde empieza la cola; el TVaR dice cuánto pesa.
+
+### Comprobación por simulación
+
+Todo lo anterior se puede comprobar simulando vidas. `simulate_insurance_x()` simula el año de muerte de muchas personas con la tabla y calcula el valor presente de cada póliza.
+
+::: {.callout-note title="Función tidyactuarial: `simulate_insurance_x()`" icon=false}
+`simulate_insurance_x()` simula, por el método de la transformada inversa, el valor presente de un seguro sobre una vida con pago al final del año de la muerte, o al vencimiento en el mixto.
+
+```r
+simulate_insurance_x(
+  lt,
+  x = NULL,
+  i = NULL,
+  i_type = NULL,
+  m = NULL,
+  type = c("whole", "term", "endowment"),
+  n = Inf,
+  benefit = 1,
+  method = c("inverse"),
+  n_sim = 10000L,
+  seed = NULL,
+  output = c("simulations", "summary"),
+  ...
+)
+```
+
+La función `simulate_insurance_x()` funciona mediante los siguientes argumentos:
+
+1. `lt` (obligatorio): la tabla de vida. Para el seguro de vida total, la tabla debe terminar con `lx = 0`.
+2. `x` e `i` (obligatorios): la edad entera y la tasa anual.
+3. `i_type` y `m` (opcionales): la convención de la tasa y su frecuencia de conversión.
+4. `type` y `n` (opcionales): el contrato, `"whole"`, `"term"` o `"endowment"`, y su plazo.
+5. `benefit` (opcional): el capital, no negativo.
+6. `n_sim` y `seed` (opcionales): el número de simulaciones y la semilla.
+7. `output` (opcional): `"simulations"`, una fila por vida simulada, o `"summary"`, un resumen.
+
+**Salida.** Con `output = "simulations"`, un tibble con columnas como `Kx`, `death_age`, `covered`, `benefit_time` y `present_value`. Con `"summary"`, un tibble de una fila con la media (`mean`), su error estándar (`se_mean`), la desviación (`sd`), algunos cuantiles y las medidas de cola de la simulación, `VaR_950`, `VaR_990`, `TVaR_950` y `TVaR_990`.
+:::
+
+Para el seguro de vida total usamos la tabla cerrada en los 101 años, la misma del pago mensual:
+
+```{r}
+#| label: simulacion-cliente
+
+simular <- function(tipo, n, n_sim = 100000, semilla = 2027) {
+  simulate_insurance_x(
+    asegurados_h_cerrada, x = edad, i = tasa,
+    type = tipo, n = n, benefit = 1,   # capital unitario
+    n_sim = n_sim, seed = semilla,     # vidas simuladas y semilla
+    output = "summary"                 # media, desviación, VaR, TVaR
+  )
+}
+
+simulaciones <- dplyr::bind_rows(
+  total = simular("whole", Inf),
+  temporal = simular("term", plazo),
+  .id = "clave"
+)
+```
+
+```{r}
+#| label: tabla-simulacion
+#| echo: false
+#| results: asis
+
+exactos <- momentos_cliente |>
+  dplyr::filter(clave %in% c("total", "temporal")) |>
+  dplyr::select(clave, contrato, m1, m2)
+
+tvar_95 <- tibble::tibble(
+  clave = c("total", "temporal"),
+  tvar = c(tvar_a_mano(z_total, 0.95), tvar_a_mano(z_temporal, 0.95))
+)
+
+var_95 <- riesgo_cliente |>
+  dplyr::filter(level == 0.95) |>
+  dplyr::select(contrato, var95 = value_at_risk)
+
+comparacion_simulacion <- simulaciones |>
+  dplyr::left_join(exactos, by = "clave") |>
+  dplyr::left_join(tvar_95, by = "clave") |>
+  dplyr::left_join(var_95, by = "contrato") |>
+  dplyr::arrange(dplyr::desc(clave))
+
+filas_simulacion <- function(d) {
+  tibble::tibble(
+    Contrato = d$contrato,
+    Medida = c("Media", "Desviación estándar", "VaR al 95 %",
+               "TVaR al 95 %"),
+    Exacto = c(d$m1, sqrt(d$m2 - d$m1^2), d$var95, d$tvar),
+    Simulado = c(d$mean, d$sd, d$VaR_950, d$TVaR_950)
+  )
+}
+
+comparacion_simulacion |>
+  dplyr::group_split(clave, .keep = TRUE) |>
+  purrr::map(filas_simulacion) |>
+  dplyr::bind_rows() |>
+  dplyr::arrange(dplyr::desc(Contrato == "Seguro de vida total")) |>
+  tabla_resultado(
+    titulo = "Medidas unitarias exactas y simuladas con 100 000 vidas",
+    digits = 4,
+    align = c("l", "l", "r", "r")
+  )
+
+sim_total <- dplyr::filter(comparacion_simulacion, clave == "total")
+sim_temporal <- dplyr::filter(comparacion_simulacion, clave == "temporal")
+```
+
+Las medias simuladas quedan a `r formatear_numero(abs(sim_total$mean - sim_total$m1) / sim_total$se_mean, 2)` y `r formatear_numero(abs(sim_temporal$mean - sim_temporal$m1) / sim_temporal$se_mean, 2)` errores estándar de las exactas, las desviaciones simuladas difieren de las exactas en menos del 1 %, y los TVaR simulados quedan cerca de los exactos. El VaR al 95 % simulado del seguro de vida total es `r formatear_numero(sim_total$VaR_950, 4)`, el mismo de la tabla de percentiles. La simulación confirma la matemática; no la reemplaza.
+
+### Sensibilidad al tamaño de la simulación
+
+¿Por qué 100 000 vidas y no mil? La pregunta natural es cuánto cambia el resultado de una simulación con el número de vidas simuladas, y la respuesta tiene dos partes, una para la media y otra para el VaR.
+
+**La media.** Si $Z_1,\ldots,Z_n$ son los valores presentes de $n$ vidas simuladas de manera independiente, la media simulada $\bar Z_n=\frac1n\sum Z_r$ cumple
+
+$$
+\begin{aligned}
+\operatorname{Var}\big(\bar Z_n\big)
+&=\frac{1}{n^2}\sum_{r=1}^{n}\operatorname{Var}(Z_r)
+&& \text{por la independencia de las simulaciones}\\
+&=\frac{\sigma^2}{n}
+&& \text{porque las } Z_r \text{ tienen la distribución de } Z
+\end{aligned}
+$$
+
+de modo que su error estándar es $\sigma/\sqrt n$: para dividir el error por dos hay que multiplicar las vidas por cuatro. Para el seguro de vida total del cliente, la desviación es de COP `r formatear_numero(m_total$desviacion, 2)` millones. Si Paola quiere que el error estándar de la media no pase de COP 100 mil, necesita $`r formatear_numero(m_total$desviacion, 2)`/\sqrt n\leq0.1$, es decir, $n\geq`r formatear_numero(ceiling((m_total$desviacion / 0.1)^2), 0)`$ vidas. De ahí las 100 000.
+
+**El VaR.** Con una distribución discreta, el VaR simulado no se acerca de a poco al exacto: o le atina o salta a otro valor posible. Para el seguro de vida total al 95 %, el VaR exacto es $v^{13}$, y el simulado vale $v^{13}$ exactamente cuando, entre las $n$ vidas, la proporción de muertes con $K_{40}\leq11$ no pasa de $0.05$ y la de muertes con $K_{40}\leq12$ sí. Si $N_{11}$ y $N_{12}$ son esos dos conteos, cada uno es binomial, con probabilidades $\Pr(K_{40}\leq11)=0.048778$ y $\Pr(K_{40}\leq12)=0.053330$, y como $N_{11}\leq N_{12}$,
+
+$$
+\begin{aligned}
+\Pr\big(\text{VaR simulado}=v^{13}\big)
+&=\Pr\big(N_{11}\leq0.05\,n<N_{12}\big)\\
+&=\Pr\big(N_{11}\leq0.05\,n\big)-\Pr\big(N_{12}\leq0.05\,n\big).
+\end{aligned}
+$$
+
+Las dos probabilidades están muy cerca de $0.05$, y por eso el VaR simulado es inestable: con pocas vidas, otra semilla da otro valor. Comprobémoslo repitiendo la simulación 200 veces, con semillas distintas, para cuatro tamaños:
+
+```{r}
+#| label: sensibilidad-simulacion
+
+repeticiones <- tidyr::expand_grid(
+  vidas = c(100, 1000, 10000, 100000),            # tamaños
+  semilla = 1:200                                 # 200 réplicas por tamaño
+) |>
+  dplyr::mutate(
+    resumen = purrr::map2(vidas, semilla, \(n, s) simular("whole", Inf,
+                                                         n, s))
+  ) |>
+  tidyr::unnest(resumen)                          # columnas del resumen
+
+sigma_total <- dplyr::filter(momentos_cliente, clave == "total") |>
+  dplyr::mutate(sigma = sqrt(m2 - m1^2)) |>
+  dplyr::pull(sigma)
+
+prob_k <- function(k_max) {                       # Pr(K <= k_max)
+  distribucion_k |>
+    dplyr::filter(k <= k_max) |>
+    dplyr::summarise(p = sum(probabilidad)) |>
+    dplyr::pull(p)
+}
+
+sensibilidad <- repeticiones |>
+  dplyr::summarise(
+    error_observado = sd(mean),                   # dispersión de la media
+    acierto_var = mean(abs(VaR_950 - v^13) < 1e-9),
+    error_tvar = sd(TVaR_950),
+    .by = vidas
+  ) |>
+  dplyr::mutate(
+    error_teorico = sigma_total / sqrt(vidas),    # sigma / raiz de n
+    acierto_teorico = pbinom(0.05 * vidas, vidas, prob_k(11)) -
+      pbinom(0.05 * vidas, vidas, prob_k(12))
+  )
+```
+
+```{r}
+#| label: tabla-sensibilidad
+#| echo: false
+#| results: asis
+
+sensibilidad |>
+  dplyr::transmute(
+    `Vidas simuladas` = formatear_numero(vidas, 0),
+    `Error de la media, observado` = error_observado,
+    `Error de la media, teórico` = error_teorico,
+    `VaR exacto, observado` = acierto_var,
+    `VaR exacto, teórico` = acierto_teorico,
+    `Error del TVaR 95 %` = error_tvar
+  ) |>
+  tabla_resultado(
+    titulo = "Seguro de vida total unitario: 200 simulaciones por tamaño",
+    digits = 4,
+    align = c("r", "r", "r", "r", "r", "r")
+  )
+```
+
+```{r}
+#| label: grafico-sensibilidad
+#| fig-cap: >-
+#|   Media simulada del seguro de vida total unitario en 200 réplicas por
+#|   tamaño, con la media exacta y la banda de 1.96 errores estándar.
+
+media_exacta <- dplyr::filter(momentos_cliente, clave == "total")$m1
+
+repeticiones |>
+  ggplot2::ggplot(ggplot2::aes(x = factor(vidas), y = mean)) +
+  ggplot2::geom_jitter(
+    width = 0.15, alpha = 0.35, size = 1,
+    colour = purrr::pluck(colores_libro, "azul")
+  ) +
+  ggplot2::geom_errorbar(
+    data = sensibilidad,
+    ggplot2::aes(
+      x = factor(vidas),
+      ymin = media_exacta - 1.96 * error_teorico,
+      ymax = media_exacta + 1.96 * error_teorico
+    ),
+    inherit.aes = FALSE, width = 0.4,
+    colour = purrr::pluck(colores_libro, "rojo")
+  ) +
+  ggplot2::geom_hline(
+    yintercept = media_exacta, linetype = "dashed",
+    colour = purrr::pluck(colores_libro, "oro")
+  ) +
+  ggplot2::scale_x_discrete(
+    labels = c("100", "1 000", "10 000", "100 000")
+  ) +
+  ggplot2::labs(
+    x = "Vidas simuladas",
+    y = "Media simulada por unidad de capital",
+    title = "El error de la media baja como uno sobre la raíz de n"
+  ) +
+  ggplot2::theme_minimal()
+```
+
+La dispersión observada de las medias coincide con $\sigma/\sqrt n$ en los cuatro tamaños, y la proporción de réplicas en que el VaR simulado es el exacto sigue a la fórmula binomial, con la diferencia propia de 200 réplicas. Con 100 vidas, el VaR casi nunca es el exacto; con 10 000, lo es en dos de cada tres réplicas; con 100 000, en casi todas. El TVaR, que promedia la cola, se estabiliza más rápido que el VaR, porque no depende de un solo valor. Con distribuciones discretas, un percentil simulado puede saltar de un valor posible a otro, y el exacto es el que manda.
+
+
+## Capitales que crecen o decrecen
+
+El capital no tiene por qué ser el mismo en todos los años. Si el contrato paga $b_{j+1}$ cuando la muerte ocurre en el año $j+1$, con pago al final de ese año, la póliza sigue haciendo un solo pago, cuyo monto depende de cuándo ocurra la muerte, y
+
+$$
+Z=b_{K_x+1}\,v^{K_x+1}\,\mathbf{1}\{K_x<n\},
+\qquad
+\operatorname{E}[Z]=\sum_{j=0}^{n-1}b_{j+1}\,v^{j+1}\,{}_jp_x\,q_{x+j}.
+$$
+
+Cada año aporta su capital, descontado y ponderado por la probabilidad de morir en ese año. Para el segundo momento, $Z^2=b_{K_x+1}^2\,v^{2(K_x+1)}\,\mathbf{1}\{K_x<n\}$: es el valor presente de un seguro con los capitales *al cuadrado*, a la tasa $i_2$. Valorar los capitales originales a la tasa $i_2$ no da el segundo momento de nada.
+
+Hay dos casos con nombre propio, los mismos de las anualidades aritméticas del capítulo 4.
+
+::: {.callout-note title="Definición. Seguros temporales creciente y decreciente" icon=false}
+El **seguro temporal creciente** (*increasing term insurance*) a $n$ años paga $j+1$ si la muerte ocurre en el año $j+1$, y el **seguro temporal decreciente** (*decreasing term insurance*) paga $n-j$:
+$$
+(IA)^{1}_{x:\angl{n}}:=\sum_{j=0}^{n-1}(j+1)\,v^{j+1}\,{}_jp_x\,q_{x+j},
+\qquad
+(DA)^{1}_{x:\angl{n}}:=\sum_{j=0}^{n-1}(n-j)\,v^{j+1}\,{}_jp_x\,q_{x+j}.
+$$
+:::
+
+La $I$ indica que el capital aumenta, no una tasa de interés. Como en cada año $(j+1)+(n-j)=n+1$, al sumar las dos definiciones término a término sale una identidad que sirve de control:
+
+::: {.callout-important title="Resultado. Creciente más decreciente" icon=false}
+$$
+\boxed{(IA)^{1}_{x:\angl{n}}+(DA)^{1}_{x:\angl{n}}=(n+1)\,A^{1}_{x:\angl{n}}}
+$$
+:::
+
+El decreciente tiene una aplicación muy concreta. Suponga que el cliente toma un crédito de COP 200 millones a 20 años con el sistema de abono constante a capital del capítulo 5: cada año abona 10 millones, y al comenzar el año $j+1$ debe $200-10j=10(20-j)$ millones. El banco le exige un **seguro de vida deudor**, que, si muere, paga la deuda. Si el seguro paga, al final del año de la muerte, el saldo que había al comenzar ese año, su valor es exactamente $10\,(DA)^{1}_{40:\angl{20}}$.
+
+```{r}
+#| label: capitales-variables
+
+creciente <- insurance_variable_k(
+  asegurados_h, x = edad, i = tasa,
+  benefit = 1:plazo,               # 1, 2, ..., 20
+  n = plazo, k = 1, frac = "UDD"   # pago anual
+)
+
+decreciente <- insurance_variable_k(
+  asegurados_h, x = edad, i = tasa,
+  benefit = plazo:1,               # 20, 19, ..., 1
+  n = plazo, k = 1, frac = "UDD"
+)
+
+deudor_anual <- 10 * decreciente   # saldo al comenzar el año, COP millones
+```
+
+```{r}
+#| label: auditoria-capitales-variables
+#| echo: false
+#| results: asis
+
+prob_muerte <- anios_cliente |>
+  dplyr::filter(j < plazo) |>
+  dplyr::mutate(p = sobrevive * q, anio = j + 1)   # jp_x q_{x+j}
+
+tabla_comparacion(
+  magnitud = c(
+    "Temporal creciente (IA)",
+    "Temporal decreciente (DA)",
+    "(IA) + (DA) frente a 21 por A1"
+  ),
+  analitico = c(
+    sum(prob_muerte$anio * v^prob_muerte$anio * prob_muerte$p),
+    sum((plazo + 1 - prob_muerte$anio) * v^prob_muerte$anio *
+          prob_muerte$p),
+    (plazo + 1) * temporal_h / capital
+  ),
+  paquete = c(creciente, decreciente, creciente + decreciente),
+  digits = 6,
+  titulo = "Temporales con capital variable, unitarios"
+)
+```
+
+El seguro del deudor vale COP `r formatear_numero(deudor_anual, 2)` millones, poco más de la mitad del temporal de capital constante, COP `r formatear_numero(temporal_h, 2)` millones. Tiene sentido: el capital es alto cuando la mortalidad es baja y baja cuando la mortalidad crece. El decreciente unitario vale más que el creciente, `r formatear_numero(decreciente, 4)` frente a `r formatear_numero(creciente, 4)`, aunque el capital promedio de los veinte años es el mismo, $10.5$, y aunque la mortalidad crece con los años. El descuento pesa más: el decreciente pone los capitales grandes en los años que se descuentan menos.
+
+### Seguro de vida deudor con cuotas mensuales
+
+El ejemplo anterior simplifica dos cosas que en un crédito real no son así: las cuotas son mensuales, y el saldo no baja en línea recta. Paola lo sabe bien, porque en el capítulo 5 construyó tablas de amortización para la compañía. Supongamos que el cliente toma el crédito de COP 200 millones a 20 años con cuota mensual constante, el sistema francés, a una tasa del 12 % efectivo anual, y que el seguro de vida deudor paga, al cierre del mes de la muerte, el saldo que había al comenzar ese mes. Aquí `insurance_variable_k()` muestra para qué sirve su nombre: el capital cambia cada mes.
+
+Asignemos primero las incógnitas. La tasa mensual es $j=1.12^{1/12}-1=0.948879\,\%$, y la cuota, por el capítulo 3, es $R=200\,j/\big(1-(1+j)^{-240}\big)=2.117247$ millones. Al comenzar el mes $r$ quedan por pagar las cuotas $r,r+1,\ldots,240$, de modo que el saldo es el valor presente de esas $241-r$ cuotas,
+
+$$
+b_r=R\;a_{\angl{241-r}\,j}=R\,\frac{1-(1+j)^{-(241-r)}}{j},\qquad r=1,\ldots,240,
+$$
+
+con $b_1=200$. Si la muerte ocurre en el mes $r$, el seguro paga $b_r$ en el tiempo $r/12$. Bajo UDD, cada mes del año $k+1$ tiene la probabilidad ${}_kp_{40}\,q_{40+k}/12$, y el valor del seguro es
+
+$$
+\operatorname{E}[Z]=\sum_{r=1}^{240}b_r\,v^{r/12}\,\frac{{}_{k_r}p_{40}\;q_{40+k_r}}{12},
+\qquad k_r=\left\lfloor\frac{r-1}{12}\right\rfloor,
+$$
+
+donde $k_r+1$ es el año de póliza al que pertenece el mes $r$. Son 240 sumandos: la cuenta a mano la hacemos en una tabla, mes por mes.
+
+```{r}
+#| label: credito-mensual
+
+tasa_credito <- 0.12                                # efectiva anual
+j_mes <- (1 + tasa_credito)^(1 / 12) - 1            # tasa mensual
+n_cuotas <- 240                                     # 20 años de cuotas
+cuota <- capital * j_mes / (1 - (1 + j_mes)^-n_cuotas)
+
+credito <- tibble::tibble(mes = 1:n_cuotas) |>
+  dplyr::mutate(
+    saldo = cuota * (1 - (1 + j_mes)^-(n_cuotas - mes + 1)) / j_mes,
+    anio = (mes - 1) %/% 12                         # k_r, año de póliza - 1
+  ) |>
+  dplyr::left_join(
+    dplyr::select(anios_cliente, anio = j, sobrevive, q),
+    by = "anio"                                     # kp_x y q_{x+k}
+  ) |>
+  dplyr::mutate(prob_mes = sobrevive * q / 12)      # muerte en el mes, UDD
+
+deudor_a_mano <- credito |>
+  dplyr::summarise(valor = sum(saldo * v^(mes / 12) * prob_mes)) |>
+  dplyr::pull(valor)
+```
+
+La columna `saldo` es $b_r$, y `%/%` es la división entera: los meses 1 a 12 quedan en el año $0$, los meses 13 a 24 en el año $1$, y así. Con la tabla del crédito, la función se puede llamar de dos maneras: con el vector de los 240 saldos, o con una función del tiempo que devuelva el saldo de cada mes. La segunda es útil cuando el capital tiene una fórmula, como aquí: el pago al final del mes $r$ ocurre en $t=r/12$, y el saldo de ese mes es $b_{12t}$.
+
+```{r}
+#| label: deudor-mensual
+
+deudor_vector <- insurance_variable_k(
+  asegurados_h, x = edad, i = tasa,
+  benefit = credito$saldo,              # un capital por mes
+  n = plazo, k = 12, frac = "UDD"       # 240 meses, pago mensual
+)
+
+saldo_en <- function(t) {               # t = r / 12, fin del mes r
+  cuota * (1 - (1 + j_mes)^-(n_cuotas - 12 * t + 1)) / j_mes
+}
+
+deudor_funcion <- insurance_variable_k(
+  asegurados_h, x = edad, i = tasa,
+  benefit = saldo_en,                   # el capital como función
+  n = plazo, k = 12, frac = "UDD"
+)
+
+deudor_abono_constante <- insurance_variable_k(
+  asegurados_h, x = edad, i = tasa,
+  benefit = capital * (1 - (credito$mes - 1) / n_cuotas),
+  n = plazo, k = 12, frac = "UDD"       # saldo que baja en línea recta
+)
+
+segundo_deudor <- insurance_variable_k(
+  asegurados_h, x = edad, i = tasa_2,
+  benefit = credito$saldo^2,            # capitales al cuadrado, tasa i_2
+  n = plazo, k = 12, frac = "UDD"
+)
+desviacion_deudor <- sqrt(segundo_deudor - deudor_vector^2)
+```
+
+```{r}
+#| label: auditoria-deudor-mensual
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = c("Seguro deudor, saldos como vector",
+               "Seguro deudor, saldo como función",
+               "Segundo momento del seguro deudor"),
+  analitico = c(
+    deudor_a_mano, deudor_a_mano,
+    credito |>
+      dplyr::summarise(s = sum(saldo^2 * v^(2 * mes / 12) * prob_mes)) |>
+      dplyr::pull(s)
+  ),
+  paquete = c(deudor_vector, deudor_funcion, segundo_deudor),
+  digits = 6,
+  titulo = "Seguro de vida deudor con cuota mensual, en COP millones"
+)
+```
+
+El seguro de vida deudor del crédito con cuota constante vale COP `r formatear_numero(deudor_vector, 2)` millones, contra `r formatear_numero(deudor_abono_constante, 2)` si el saldo bajara en línea recta, con abono constante mensual. La diferencia tiene una explicación contable que Paola conoce bien: en el sistema francés, las primeras cuotas son casi todo interés, el saldo baja muy despacio al comienzo y la deuda se mantiene alta durante más años, justo cuando el seguro tiene que cubrirla. La desviación del seguro deudor es de COP `r formatear_numero(desviacion_deudor, 2)` millones, `r formatear_numero(desviacion_deudor / deudor_vector, 1)` veces su media: como el temporal, casi nunca paga y, cuando paga, paga mucho. Si se hubieran valorado los saldos sin elevarlos al cuadrado a la tasa $i_2$, el resultado habría sido `r formatear_numero(insurance_variable_k(asegurados_h, edad, tasa_2, benefit = credito$saldo, n = plazo, k = 12, frac = "UDD"), 4)`, un número sin interpretación.
+
+### Capitales que cambian dentro del año
+
+Con `insurance_variable_k()` el capital puede cambiar también de un trimestre a otro sin seguir ninguna tabla de amortización. Suponga un temporal a tres años que paga 5 millones por cada trimestre transcurrido: $5r$ millones si la muerte ocurre en el trimestre $r$, para $r=1,\ldots,12$, con pago al final de ese trimestre. Su valor es
+
+$$
+\sum_{r=1}^{12}5r\,v^{r/4}\left({}_{(r-1)/4}p_{40}-{}_{r/4}p_{40}\right),
+$$
+
+y bajo UDD cada trimestre del año $k+1$ tiene probabilidad ${}_kp_{40}\,q_{40+k}/4$. Esto no es un temporal creciente anual multiplicado por un factor de aceleración: el capital crece dentro del año, de modo que ni el calendario de pago ni los capitales son los de un contrato anual.
+
+```{r}
+#| label: creciente-trimestral
+
+creciente_trimestral <- insurance_variable_k(
+  asegurados_h, x = edad, i = tasa,
+  benefit = 5 * (1:12),            # 5, 10, ..., 60 millones
+  n = 3, k = 4, frac = "UDD"       # tres años, pagos trimestrales
+)
+
+creciente_trimestral_a_mano <- tibble::tibble(trimestre = 1:12) |>
+  dplyr::mutate(anio = (trimestre - 1) %/% 4) |>   # año de póliza - 1
+  dplyr::left_join(
+    dplyr::select(anios_cliente, anio = j, sobrevive, q),
+    by = "anio"
+  ) |>
+  dplyr::summarise(
+    valor = sum(5 * trimestre * v^(trimestre / 4) * sobrevive * q / 4)
+  ) |>
+  dplyr::pull(valor)
+```
+
+```{r}
+#| label: auditoria-creciente-trimestral
+#| echo: false
+#| results: asis
+
+tabla_comparacion(
+  magnitud = "Creciente trimestral a 3 años (COP millones)",
+  analitico = creciente_trimestral_a_mano,
+  paquete = creciente_trimestral,
+  digits = 6,
+  titulo = "Capital que crece cada trimestre"
+)
+```
+
+
+## Efecto de la tasa y de la tabla
+
+El valor de un seguro depende de dos supuestos que la compañía elige: la tasa técnica y la tabla de mortalidad. El comité quiere saber qué tan sensibles son los precios a cada uno.
+
+### Tasa
+
+Con una tasa mayor, cada pago posible vale menos hoy, y como la mortalidad no cambia, el valor actuarial de cualquier seguro por muerte baja. Con la dispersión no hay una regla tan simple. Calculemos la media y la desviación del seguro de vida total y del seguro de vida total diferido 20 años, para el hombre y la mujer de 40 años, con tasas entre 0 y 15 %:
+
+```{r}
+#| label: efecto-tasa
+
+tablas_sexo <- tibble::tibble(
+  sexo = c("Hombre", "Mujer"),
+  tabla = list(asegurados_h, asegurados_m)         # una tabla por sexo
+)
+
+escenarios_tasa <- tidyr::expand_grid(
+  tablas_sexo,                                     # cada sexo con su tabla
+  contrato = c("Seguro de vida total",
+               "Seguro de vida total diferido 20 años"),
+  tasa_escenario = seq(0, 0.15, by = 0.005)        # de 0 a 15 %
+) |>
+  dplyr::mutate(
+    h = dplyr::if_else(contrato == "Seguro de vida total", 0, plazo),
+    m1 = purrr::pmap_dbl(
+      list(tabla, tasa_escenario, h),
+      \(tb, i, h) insurance_x(tb, edad, i, h = h)              # A
+    ),
+    m2 = purrr::pmap_dbl(
+      list(tabla, tasa_escenario, h),
+      \(tb, i, h) insurance_x(tb, edad, (1 + i)^2 - 1, h = h)  # 2A
+    ),
+    media = capital * m1,                          # COP millones
+    desviacion = capital * sqrt(pmax(m2 - m1^2, 0))
+  )
+```
+
+`tidyr::expand_grid()` forma todas las combinaciones de sexo, contrato y tasa: $2\times2\times31=124$ escenarios. Como cada sexo viene con su tabla en una columna-lista, `purrr::pmap_dbl()` recorre las filas y le pasa a `insurance_x()` la tabla, la tasa y el diferimiento de cada escenario. El `pmax()` evita que un error de redondeo del orden de $10^{-17}$ produzca la raíz de un número negativo cuando la tasa es cero.
+
+```{r}
+#| label: grafico-efecto-tasa
+#| fig-cap: >-
+#|   Desviación estándar del valor presente según la tasa técnica, para el
+#|   seguro de vida total y el diferido 20 años de una persona de 40 años.
+
+escenarios_tasa |>
+  ggplot2::ggplot(
+    ggplot2::aes(x = 100 * tasa_escenario, y = desviacion, colour = sexo)
+  ) +
+  ggplot2::geom_line(linewidth = 0.9) +
+  ggplot2::facet_wrap(ggplot2::vars(contrato)) +
+  escala_color_libro(
+    values = purrr::keep_at(colores_libro, c("azul", "oro")),
+    breaks = c("Hombre", "Mujer")
+  ) +
+  ggplot2::labs(
+    x = "Tasa técnica efectiva anual (%)",
+    y = "Desviación estándar (COP millones)",
+    colour = NULL,
+    title = "La tasa no mueve la dispersión siempre en el mismo sentido"
+  ) +
+  ggplot2::theme_minimal() +
+  ggplot2::theme(legend.position = "bottom")
+```
+
+```{r}
+#| label: tabla-efecto-tasa
+#| echo: false
+#| results: asis
+
+escenarios_tasa |>
+  dplyr::filter(sexo == "Hombre",
+                round(tasa_escenario, 3) %in% c(0.02, 0.05, 0.08)) |>
+  dplyr::transmute(
+    Contrato = contrato,
+    Tasa = paste0(100 * tasa_escenario, " %"),
+    `Media (COP millones)` = media,
+    `Desviación (COP millones)` = desviacion
+  ) |>
+  tabla_resultado(
+    titulo = "Media y desviación del hombre de 40 años según la tasa",
+    digits = 2,
+    align = c("l", "c", "r", "r")
+  )
+
+maximo_total <- escenarios_tasa |>
+  dplyr::filter(sexo == "Hombre", contrato == "Seguro de vida total") |>
+  dplyr::slice_max(desviacion)
+```
+
+En el seguro de vida total, la desviación sube y después baja. Tiene que ser así, porque vale cero en los dos extremos: con tasa cero, el seguro paga $B$ con certeza y su valor presente es siempre $B$; con una tasa muy alta, todos los pagos valen casi cero hoy. Entre los dos extremos hay un máximo, que para el hombre está cerca del `r formatear_numero(100 * maximo_total$tasa_escenario, 1)` %. En el diferido, la desviación baja con la tasa en todo el rango, y a tasas bajas es *mayor* que la del seguro de vida total, aunque el diferido cubre menos. ¿Por qué? Bien, la respuesta está en una descomposición de la varianza.
+
+Sea $C=\{T_x\geq h\}$ el evento de llegar vivo al comienzo de la cobertura, con probabilidad $p={}_hp_x$, y sean $a=\operatorname{E}[Z\mid C]$ y $s^2=\operatorname{Var}(Z\mid C)$ la media y la varianza del valor presente entre quienes llegan. Fuera de $C$, $Z=0$. Por la fórmula de la varianza total, con $I=\mathbf{1}_C$, $\operatorname{E}[Z\mid I]=a\,I$ y $\operatorname{Var}(Z\mid I)=s^2\,I$:
+
+$$
+\begin{aligned}
+\operatorname{Var}(Z)
+&=\operatorname{E}\big[\operatorname{Var}(Z\mid I)\big]+\operatorname{Var}\big(\operatorname{E}[Z\mid I]\big)
+&& \text{por la varianza total}\\
+&=s^2\operatorname{E}[I]+a^2\operatorname{Var}(I)
+=p\,s^2+p\,(1-p)\,a^2
+&& I\sim\text{Bernoulli}(p)
+\end{aligned}
+$$
+
+El primer término es la dispersión entre quienes llegan a estar cubiertos, que se debe a la fecha de la muerte. El segundo es el contraste entre pagar algo y no pagar nada. Con tasa cero, el primer término desaparece, pero el segundo no: el diferido sigue pagando $B$ o $0$, y su desviación es $B\sqrt{p(1-p)}=200\sqrt{0.903\,(0.097)}=`r formatear_numero(200 * sqrt(p_20_40 * (1 - p_20_40)), 2)`$ millones. Al bajar la tasa, $a$ crece, y con él el término de contraste. Así pues, el seguro de vida total y el diferido reaccionan distinto a la tasa porque su incertidumbre es de naturaleza distinta: la del seguro de vida total es solo de fecha, la del diferido es, sobre todo, de si paga o no.
+
+Para separar los dos términos con los escenarios ya calculados basta una observación: como $Z=0$ fuera de $C$, $\operatorname{E}[Z]=p\,a$, de modo que $a=\operatorname{E}[Z]/p$. Con eso, el término de contraste sale de la media, y el otro, por diferencia:
+
+```{r}
+#| label: descomposicion-diferido
+
+descomposicion <- escenarios_tasa |>
+  dplyr::filter(
+    sexo == "Hombre",                              # el cliente
+    contrato == "Seguro de vida total diferido 20 años",  # el diferido
+    round(tasa_escenario, 3) %in% c(0.02, 0.05, 0.08)  # tres tasas
+  ) |>
+  dplyr::mutate(
+    media_condicional = media / p_20_40,           # a = E[Z] / p
+    contraste = p_20_40 * (1 - p_20_40) *          # p (1 - p) a^2
+      media_condicional^2,
+    entre_cubiertos = desviacion^2 - contraste,    # p s^2, por diferencia
+    proporcion_contraste = contraste / desviacion^2  # parte de Var(Z)
+  )
+```
+
+```{r}
+#| label: tabla-descomposicion
+#| echo: false
+#| results: asis
+
+descomposicion |>
+  dplyr::transmute(
+    Tasa = paste0(100 * tasa_escenario, " %"),
+    `Varianza total` = desviacion^2,
+    `Dispersión entre cubiertos` = entre_cubiertos,
+    `Contraste pago o no pago` = contraste,
+    `Proporción del contraste` = proporcion_contraste
+  ) |>
+  tabla_resultado(
+    titulo = "Varianza del diferido del hombre, en COP millones al cuadrado",
+    digits = 2,
+    align = c("c", "r", "r", "r", "r")
+  )
+
+contraste_2 <- dplyr::filter(descomposicion, round(tasa_escenario, 3) == 0.02)
+contraste_8 <- dplyr::filter(descomposicion, round(tasa_escenario, 3) == 0.08)
+```
+
+Al 2 %, el contraste explica el `r formatear_numero(100 * contraste_2$proporcion_contraste, 1)` % de la varianza del diferido; al 8 %, solo el `r formatear_numero(100 * contraste_8$proporcion_contraste, 1)` %. La descomposición explica estos números, pero no prueba que bajar la tasa aumente siempre la varianza de un diferido: el término $s^2$ también cambia con la tasa, y no siempre en el mismo sentido.
+
+### Tabla
+
+Ahora la otra pregunta del comité: ¿qué pasa si se usa la RV08, la tabla de rentistas, en lugar de la de asegurados? La RV08 tiene una mortalidad mucho más baja a casi todas las edades: a los 40 años, el $q_{40}$ de los hombres es $0.00156$ frente a $0.00395$. Para un seguro por muerte, eso tiene una dirección clara.
+
+::: {.callout-important title="Resultado. Menos mortalidad, seguros por muerte más baratos" icon=false}
+Sean dos tablas con $q'_y\leq q_y$ para toda edad $y\geq x$, y sea $i>0$. Entonces $A'_y\leq A_y$ para toda $y\geq x$: el seguro de vida total vale menos con la tabla de menor mortalidad. En cambio, ${}_nE'_x\geq{}_nE_x$.
+:::
+
+La demostración usa la recursión. Reescribimos $A_y=v\,q_y+v\,p_y\,A_{y+1}=v\big[A_{y+1}+q_y(1-A_{y+1})\big]$. Como $i>0$, $A_{y+1}<1$, y el lado derecho crece con $q_y$ y con $A_{y+1}$. En la última edad, las dos tablas se cierran con $q=1$, y $A=v$ en las dos. Bajando una edad a la vez, si $A'_{y+1}\leq A_{y+1}$ y $q'_y\leq q_y$, entonces
+
+$$
+A'_y=v\big[A'_{y+1}+q'_y(1-A'_{y+1})\big]\leq v\big[A_{y+1}+q_y(1-A_{y+1})\big]=A_y,
+$$
+
+porque la función $(a,q)\mapsto a+q(1-a)$ es creciente en $a$ y en $q$ cuando $0\leq a,q\leq1$. Para el dotal puro basta ver que ${}_np_x=\prod(1-q_{x+j})$ crece cuando las $q$ bajan. Fíjese en las hipótesis: el resultado pide que la tabla sea más baja en *todas* las edades. Para las mujeres se cumple; para los hombres no, porque entre los 69 y los 75 años la RV08 tiene una mortalidad un poco más alta. Además, la RV08 llega a los 110 años y la de asegurados se cierra a los 100, de modo que la comparación del seguro de vida total no es entre dos tablas con la misma edad final. Ni lo uno ni lo otro alcanza para invertir el resultado, como muestran los números:
+
+```{r}
+#| label: efecto-tabla
+
+rv08_h <- tabla_colombia("RV08_Rentistas_2005_2008", "male")
+
+valorar_con <- function(tabla) {                   # cuatro contratos
+  c(
+    insurance_x(tabla, edad, tasa, n = c(plazo, Inf, plazo),
+                type = c("term", "whole", "endowment"),  # por posición
+                benefit = capital),
+    capital * t_Ex(tabla, edad, plazo, tasa)       # dotal puro
+  )
+}
+
+efecto_tabla <- tibble::tibble(
+  contrato = c("Seguro temporal a 20 años", "Seguro de vida total",
+               "Seguro mixto a 20 años", "Dotal puro a 20 años"),
+  asegurados = valorar_con(asegurados_h),
+  rentistas = valorar_con(rv08_h)
+) |>
+  dplyr::mutate(cambio = rentistas / asegurados - 1)
+```
+
+```{r}
+#| label: tabla-efecto-tabla
+#| echo: false
+#| results: asis
+
+efecto_tabla |>
+  dplyr::transmute(
+    Contrato = contrato,
+    `Asegurados 1998-2003` = asegurados,
+    `RV08 rentistas` = rentistas,
+    `Cambio relativo` = cambio
+  ) |>
+  tabla_resultado(
+    titulo = "Contratos del hombre de 40 años con dos tablas (COP millones)",
+    digits = 4,
+    align = c("l", "r", "r", "r")
+  )
+
+cambio_de <- function(k) {
+  dplyr::filter(efecto_tabla, contrato == k)$cambio
+}
+```
+
+Con la tabla de rentistas, el seguro temporal saldría un `r formatear_numero(-100 * cambio_de("Seguro temporal a 20 años"), 1)` % más barato y el seguro de vida total un `r formatear_numero(-100 * cambio_de("Seguro de vida total"), 1)` % más barato, mientras que el dotal puro saldría más caro. El seguro mixto casi no cambia, porque sus dos componentes se mueven en sentidos opuestos; aun así baja. El ejercicio 12 muestra que, cuando una tabla tiene menos mortalidad en todas las edades, todo seguro cuyo valor presente decrece con $K_x$, el mixto incluido, vale menos con ella; para las mujeres, donde la hipótesis se cumple, no puede ser de otra manera. La lección no es que una tabla sea mejor que la otra, sino que cada una describe a una población: los rentistas son personas que compran una renta porque esperan vivir mucho, y los asegurados, personas que por lo general pasaron una selección médica para comprar un seguro de vida. Una tabla de baja mortalidad es prudente para valorar rentas y temeraria para valorar seguros por muerte.
+
+
+## Caso integrador: asegurados con diabetes
+
+Mientras Paola prepara la respuesta, llegan dos solicitudes más: un hombre y una mujer, los dos de 40 años y con diabetes tipo 2, piden cotización de los mismos cuatro contratos por COP 200 millones. En el capítulo 9 vimos que, para una enfermedad crónica, la carga de mortalidad más defendible es la multiplicativa, $\mu'_{x+t}=\rho\,\mu_{x+t}$, con la razón de riesgos $\rho=1.8$ que encontró un metaanálisis de 97 estudios para las personas con diabetes. Con ella, ${}_tp'_x=\big({}_tp_x\big)^{\rho}$ y $q'_y=1-p_y^{\,\rho}$. La pregunta del comité es concreta: ¿cuánto más cuesta asegurar a una persona con diabetes, y pesa más la diabetes o el sexo?
+
+Antes del código, dos cuentas a mano. La probabilidad de que el hombre con diabetes muera a los 40 años es
+
+$$
+q'_{40}=1-p_{40}^{\,1.8}=1-(1-0.003948)^{1.8}=`r formatear_numero(1 - (1 - 366 / 92706)^1.8, 6)`,
+$$
+
+`r formatear_numero((1 - (1 - 366 / 92706)^1.8) / (366 / 92706), 3)` veces la del hombre sin diabetes, un poco menos que $1.8$ porque la carga multiplica la fuerza de mortalidad, no la probabilidad. Y el dotal puro, que solo necesita la sobrevida a los 60 años, sale directamente:
+
+$$
+\begin{aligned}
+{}_{20}p'_{40}&=\big({}_{20}p_{40}\big)^{1.8}=0.903113^{1.8}=`r formatear_numero(p_20_40^1.8, 6)`,\\
+200\;{}_{20}E'_{40}&=200\,v^{20}\,{}_{20}p'_{40}=200\,(0.376889)(`r formatear_numero(p_20_40^1.8, 6)`)=`r formatear_numero(200 * v^20 * p_20_40^1.8, 2)`.
+\end{aligned}
+$$
+
+El dotal puro del hombre con diabetes vale *menos* que el del hombre sano, COP 68.07 millones: como es menos probable que llegue a los 60, el pago por sobrevida vale menos. Para los seguros por muerte no hay atajo, y valoramos los cuatro contratos para los cuatro perfiles:
+
+```{r}
+#| label: caso-integrador
+
+cargar_multiplicativa <- function(tabla, rho) {    # mu' = rho mu
+  lifetable(
+    x = tabla$x,
+    qx = 1 - tabla$px^rho,                         # q' = 1 - p^rho
+    radix = 100000
+  )
+}
+
+perfiles <- tibble::tibble(
+  sexo = c("Hombre", "Hombre", "Mujer", "Mujer"),
+  diabetes = c("Sin diabetes", "Con diabetes",
+               "Sin diabetes", "Con diabetes"),
+  tabla = list(                                    # una tabla por perfil
+    asegurados_h, cargar_multiplicativa(asegurados_h, 1.8),
+    asegurados_m, cargar_multiplicativa(asegurados_m, 1.8)
+  )
+)
+
+valorar_perfil <- function(tabla) {
+  momentos <- function(i) c(                       # A a la tasa i
+    temporal = insurance_x(tabla, edad, i, n = plazo, type = "term"),
+    total = insurance_x(tabla, edad, i),
+    mixto = insurance_x(tabla, edad, i, n = plazo, type = "endowment"),
+    dotal = t_Ex(tabla, edad, plazo, i)
+  )
+  m1 <- momentos(tasa)                             # primer momento
+  m2 <- momentos(tasa_2)                           # segundo momento
+  tibble::tibble(
+    clave = names(m1),                             # un contrato por fila
+    valor = capital * m1,                          # prima única pura
+    desviacion = capital * sqrt(m2 - m1^2)         # desviación de Z
+  )
+}
+
+cotizacion <- perfiles |>
+  dplyr::mutate(resultado = purrr::map(tabla, valorar_perfil)) |>
+  dplyr::select(sexo, diabetes, resultado) |>
+  tidyr::unnest(resultado)                         # 4 perfiles x 4 seguros
+```
+
+`cargar_multiplicativa()` construye la tabla del asegurado con diabetes a partir de las $p_x$ de la tabla estándar. `perfiles` guarda los cuatro perfiles con su tabla en una columna-lista, `purrr::map()` aplica `valorar_perfil()` a cada tabla, y `tidyr::unnest()` abre los resultados en una fila por perfil y contrato.
+
+```{r}
+#| label: auditoria-integrador
+#| echo: false
+#| results: asis
+
+valor_de <- function(s, d, k, columna = valor) {
+  cotizacion |>
+    dplyr::filter(sexo == s, diabetes == d, clave == k) |>
+    dplyr::pull({{ columna }})
+}
+
+tabla_comparacion(
+  magnitud = c("Dotal puro, hombre con diabetes",
+               "Dotal puro, mujer con diabetes",
+               "Mixto: temporal más dotal, hombre con diabetes"),
+  analitico = c(
+    capital * v^plazo * p_20_40^1.8,
+    capital * v^plazo *
+      (lx_en(asegurados_m, 60) / lx_en(asegurados_m, 40))^1.8,
+    valor_de("Hombre", "Con diabetes", "temporal") +
+      valor_de("Hombre", "Con diabetes", "dotal")
+  ),
+  paquete = c(
+    valor_de("Hombre", "Con diabetes", "dotal"),
+    valor_de("Mujer", "Con diabetes", "dotal"),
+    valor_de("Hombre", "Con diabetes", "mixto")
+  ),
+  digits = 6,
+  titulo = "Auditoría de la cotización con diabetes, en COP millones"
+)
+```
+
+```{r}
+#| label: tabla-integrador
+#| echo: false
+#| results: asis
+
+nombres_contrato <- tibble::tibble(
+  clave = c("temporal", "total", "mixto", "dotal"),
+  Contrato = c("Seguro temporal a 20 años", "Seguro de vida total",
+               "Seguro mixto a 20 años", "Dotal puro a 20 años")
+)
+
+resumen_integrador <- cotizacion |>
+  dplyr::mutate(perfil = paste(sexo, tolower(diabetes))) |>
+  dplyr::select(clave, perfil, valor) |>
+  tidyr::pivot_wider(names_from = perfil, values_from = valor) |>
+  dplyr::mutate(
+    cambio_h = `Hombre con diabetes` / `Hombre sin diabetes` - 1,
+    cambio_m = `Mujer con diabetes` / `Mujer sin diabetes` - 1,
+    mujer_frente_hombre = `Mujer con diabetes` / `Hombre sin diabetes` - 1
+  ) |>
+  dplyr::left_join(nombres_contrato, by = "clave")
+
+resumen_integrador |>
+  dplyr::transmute(
+    Contrato,
+    `Hombre sin diabetes`, `Hombre con diabetes`,
+    `Mujer sin diabetes`, `Mujer con diabetes`
+  ) |>
+  tabla_resultado(
+    titulo = "Prima única pura a los 40 años por COP 200 millones",
+    digits = 2,
+    align = c("l", "r", "r", "r", "r")
+  )
+
+resumen_integrador |>
+  dplyr::transmute(
+    Contrato,
+    `Diabetes, hombre` = cambio_h,
+    `Diabetes, mujer` = cambio_m,
+    `Mujer con diabetes frente a hombre sano` = mujer_frente_hombre
+  ) |>
+  tabla_resultado(
+    titulo = "Cambio relativo de la prima única pura",
+    digits = 4,
+    align = c("l", "r", "r", "r")
+  )
+
+cambio_contrato <- function(k) dplyr::filter(resumen_integrador, clave == k)
+c_temporal <- cambio_contrato("temporal")
+c_total <- cambio_contrato("total")
+c_mixto <- cambio_contrato("mixto")
+c_dotal <- cambio_contrato("dotal")
+```
+
+Los números cuentan una historia que el comité no esperaba. En el seguro temporal, la diabetes encarece la prima un `r formatear_numero(100 * c_temporal$cambio_h, 1)` % para el hombre y un `r formatear_numero(100 * c_temporal$cambio_m, 1)` % para la mujer, y la mujer con diabetes cuesta un `r formatear_numero(100 * c_temporal$mujer_frente_hombre, 1)` % *más* que el hombre sano: la diabetes pesa más que el sexo. En el seguro de vida total el encarecimiento es menor, del `r formatear_numero(100 * c_total$cambio_h, 1)` % para el hombre, porque una parte de su valor está en muertes lejanas, muy descontadas. En el seguro mixto, la diabetes casi no se nota, `r formatear_numero(100 * c_mixto$cambio_h, 1)` % para el hombre: lo que la compañía pierde en el componente por muerte lo recupera en el dotal puro, que con diabetes vale un `r formatear_numero(-100 * c_dotal$cambio_h, 1)` % menos. La conclusión tiene consecuencias prácticas. La suscripción médica es decisiva en los seguros de riesgo puro, donde una persona con diabetes cobrada como sana le costaría a la compañía tres cuartas partes más de lo que paga, y es casi irrelevante en los seguros de ahorro como el mixto. Y en los productos por sobrevida el efecto se invierte: quien sabe que su mortalidad es alta tiene todos los incentivos para comprar un temporal y ninguno para comprar un dotal puro o una renta, de modo que la compañía que no hace suscripción recibe precisamente a las personas con las que pierde.
+
+Con esto, Paola le responde al comité. Con la tabla de asegurados 1998-2003, la tasa técnica del 5 % y pago al final del año, el amparo de los perros tiene una prima pura de riesgo de COP `r formatear_numero(valor_amparo, 2)` millones; por COP 200 millones, el hombre de 40 años tiene un seguro temporal a 20 años de COP `r formatear_numero(temporal_h, 2)` millones, un seguro de vida total de `r formatear_numero(total_h, 2)`, un seguro mixto de `r formatear_numero(mixto_h, 2)` y un dotal puro de `r formatear_numero(dotal_h, 2)`, y para la mujer los seguros por muerte son más baratos y el dotal puro más caro. El riesgo de cada póliza es muy distinto: el temporal tiene una desviación de más de tres veces su valor y el mixto de una quinta parte, y en el peor 5 % de los casos el seguro de vida total del hombre cuesta en promedio COP `r formatear_numero(capital * tvar_a_mano(z_total, 0.95), 2)` millones en valor presente. Pagar al cierre de cada mes, como hace la compañía, encarece los beneficios por muerte en un 2.3 %, y pagar en el momento de la muerte, en un 2.5 %; en el mixto, solo se encarece el componente por muerte. La tabla de rentistas abarataría el temporal en un tercio y dejaría mal cubierto el riesgo, y una persona con diabetes cuesta en el temporal tres cuartas partes más que una sana, de modo que la cotización de los seguros por muerte debe ir siempre acompañada de suscripción médica. Claro está, todos estos valores son primas únicas puras: no incluyen gastos, comisiones ni margen, y suponen que el cliente paga todo al comprar, cosa que casi nadie hace.
+
+
+## Errores frecuentes
+
+::: {.callout-warning title="Errores frecuentes" icon=false}
+Antes de valorar un seguro, comprobemos:
+
+1. **El valor actuarial no es lo que se paga.** Cada póliza paga el capital o paga cero; el valor actuarial es un promedio, y tiene sentido como precio solo para una cartera grande.
+2. **$q_{x+j}$ no es la probabilidad de morir en el año $j+1$ vista desde hoy.** Esa probabilidad es ${}_jp_x\,q_{x+j}=d_{x+j}/l_x$; sumar las $q$ de varios años no da la probabilidad de morir en ese periodo.
+3. **Cada pago se descuenta en su fecha.** Multiplicar la probabilidad total de muerte por el capital, o descontar todo al final del plazo, da valores equivocados en sentidos opuestos.
+4. **La tabla correcta para la población correcta.** La RV08 es de rentistas; para seguros por muerte, la tabla de asegurados. Una tabla de baja mortalidad es prudente para rentas y abarata indebidamente los seguros por muerte.
+5. **El cierre de la tabla es un supuesto.** Que la tabla termine en una edad no significa que todos mueran allí; la función lo supone, y hay que medir cuánto pesa ese último pago. Con fuerza constante por año, el último año no tiene una fuerza finita y se trata con el límite.
+6. **`n` y `h` no se intercambian.** En un temporal diferido, $h$ es la espera antes de la cobertura y $n$ la duración de la cobertura. Conviene escribir el calendario de pagos antes de elegir los argumentos.
+7. **En `insurance_variable_k()`, `k` es la frecuencia de pago y vale 12 por defecto; `m` es la conversión de la tasa.** Y si `benefit` es un número y se omite `n`, la cobertura es de un solo periodo. Para el seguro de vida total, la tabla debe llegar hasta la última muerte posible.
+8. **Los factores $i/i^{(m)}$ e $i/\delta$ son propios de UDD.** Con fuerza constante por año no hay un factor común, y en el mixto solo se adelanta el componente por muerte.
+9. **El pago inmediato no es una aproximación más.** Es el límite del pago fraccionado cuando $m\to\infty$, y ese límite no depende de ningún supuesto; lo que depende del supuesto es cómo se calcula con una tabla anual.
+10. **El segundo momento no es el cuadrado de la media.** ${}^{2}A$ se calcula con la tasa $i_2=(1+i)^2-1$, no con $2i$, y con capital unitario; después se multiplica por $B^2$. Con capitales variables, los capitales van al cuadrado.
+11. **Las varianzas de los componentes del mixto no se suman.** Los segundos momentos sí, porque los componentes nunca pagan juntos; las varianzas necesitan la covarianza, que es negativa.
+12. **Una tasa menor no siempre aumenta la dispersión.** En el seguro de vida total, la desviación es cero con tasa cero; en el diferido, la incertidumbre de pagar o no pagar sobrevive aunque la tasa sea cero.
+13. **El VaR no dice cuánto pesa la cola.** Al 90 %, el VaR del temporal del cliente es cero, aunque en el peor 10 % de los casos la póliza cueste en promedio más de 114 millones; para eso está el TVaR.
+14. **Una simulación tiene error, y el error baja despacio.** El error estándar de la media es $\sigma/\sqrt n$: para dividirlo por dos hay que cuadruplicar las vidas. Con una distribución discreta, además, un percentil simulado puede saltar de un valor posible a otro; el exacto es el que manda.
+15. **Las funciones de conmutación dependen de la tasa.** Cada tasa exige otra tabla, y no sirven para pagos fraccionados ni inmediatos sin supuestos adicionales.
+16. **El saldo de un crédito no baja en línea recta.** En el sistema francés baja despacio al comienzo, y el seguro deudor vale más que con abono constante a capital.
+17. **Una carga multiplicativa multiplica la fuerza, no la probabilidad.** Con $\rho=1.8$, $q'_y=1-p_y^{\,1.8}$, que es un poco menos que $1.8\,q_y$; y la misma carga que encarece los seguros por muerte abarata los pagos por sobrevida.
+:::
+
+
+## Problemas tipo FAM
+
+Los seguros de vida son uno de los temas centrales de la parte de contingencias de vida del examen FAM de la Society of Actuaries: variables de valor presente con pagos anuales, fraccionados y continuos, sus medias, varianzas y covarianzas, las aproximaciones de UDD y de aceleración de siniestros, los percentiles del valor presente y el efecto de cambiar la mortalidad y la tasa. Todo eso se estudió en el capítulo, y los problemas de esta sección lo ponen a prueba con el formato del examen.
+
+<!--
+PROBLEMAS TIPO FAM: ESPACIO PARA LOS PROBLEMAS DEL AUTOR
+
+Formato de cada problema, como en los capítulos anteriores:
+
+### Problema 1. Título
+Enunciado con partes a., b., c.
+
+#### Análisis
+#### Resolución
+#### Interpretación del resultado
+#### Verificación con `tidyactuarial`
+#### Error frecuente
+#### Variación (opcional)
+
+::: {.callout-important title="Resultado" icon=false}
+:::
+
+Temas del capítulo que se prestan para problemas originales: momentos del
+seguro mixto y covarianza de sus componentes; percentiles, VaR y TVaR del
+valor presente; convergencia del pago fraccionado al inmediato y
+conversión UDD frente a aceleración de siniestros; efecto de cambiar la
+tabla sobre seguros por muerte y por sobrevida; seguros diferidos y
+descomposición de su varianza; cargas de mortalidad en seguros por muerte.
+-->
+
+
+## Ejercicios del capítulo
+
+Los ejercicios siguen la progresión del capítulo:
+
+$$
+\begin{gathered}
+\text{valor presente}
+\longrightarrow
+\text{pago inmediato}
+\longrightarrow
+\text{pago anual}
+\longrightarrow
+\text{recursión y conmutación}\\
+\longrightarrow
+\text{pago fraccionado}
+\longrightarrow
+\text{VaR y TVaR}
+\longrightarrow
+\text{capitales variables}\\
+\longrightarrow
+\text{tasa, tabla y cargas}.
+\end{gathered}
+$$
+
+En todos conviene seguir el mismo orden: escribir el calendario de pagos y el valor presente $Z$, deducir el valor actuarial, y solo después usar `tidyactuarial` para calcular o auditar. Salvo que se diga otra cosa, use la tabla de asegurados 1998-2003, edad 40, tasa del 5 % efectivo anual y capital de COP 200 millones.
+
+### Ejercicios analíticos
+
+1. **El calendario.** Para un seguro temporal a 5 años, un dotal puro a 5 años y un seguro mixto a 5 años, indique si hay pago y en qué fecha cuando la persona muere a los 1.4 años, a los 4.2 años, o sobrevive los cinco años, con pago al final del año y con pago al final del mes. Escriba el valor presente de cada caso por unidad de capital.
+
+   Valor de control, pago anual: $v^2=0.907029$ y $v^5=0.783526$.
+
+2. **Probabilidades vistas desde hoy.** Calcule, para el hombre, las cinco probabilidades ${}_{k\mid}q_{40}$, $k=0,\ldots,4$, y compruebe que su suma más ${}_5p_{40}$ es uno. Explique por qué $q_{40}+\cdots+q_{44}$ no es la probabilidad de morir en cinco años, aunque aquí se le parezca.
+
+   Valor de control: ${}_{k\mid}q_{40}=0.003948,\ 0.003959,\ 0.003970,\ 0.003980,\ 0.004002$; la suma de las $q$ es $0.020018$.
+
+3. **El dotal puro.** Calcule la media y la desviación estándar del dotal puro a 5 años, para el hombre y para la mujer, y explique por qué la desviación es mayor para el hombre.
+
+   Valor de control: medias de COP 153.59 y 154.84 millones; desviaciones de 21.86 y 16.98.
+
+4. **La recursión.** Con $A_{61}=0.402227$ y $q_{60}=0.009866$, calcule $A_{60}$ con la recursión. Escriba la recursión del temporal y úsela para explicar por qué $A^{1}_{x:\angl{1}}=v\,q_x$.
+
+   Valor de control: $A_{60}=0.388690$.
+
+5. **Conmutación.** Con $D_{40}=13\,168.487$, $D_{60}=4\,482.208$, $M_{40}=2\,493.533$ y $M_{60}=1\,742.187$, calcule $A_{40}$, $A^{1}_{40:\angl{20}}$, ${}_{20}E_{40}$, $A_{40:\angl{20}}$ y ${}_{20\mid}A_{40}$.
+
+   Valor de control: $0.189356$, $0.057056$, $0.340374$, $0.397430$ y $0.132300$.
+
+6. **Fuerza constante.** Con $\mu=0.02$ e $i=5\,\%$, calcule $\bar A_x$, $A_x$, ${}^{2}\bar A_x$ y la varianza de $\bar Z_x$ con capital unitario. Compare $\bar A_x/A_x$ con $i/\delta$ y explique por qué no coinciden.
+
+   Valor de control: $\bar A_x=0.290739$, $A_x=0.283681$, ${}^{2}\bar A_x=0.170096$, varianza $0.085567$; el cociente es $1.024880$ y $i/\delta=1.024797$.
+
+7. **De Moivre.** Con $\omega=100$, $x=40$ e $i=5\,\%$, deduzca $A_{40}$ y $\bar A_{40}$ y compruebe que $\bar A_{40}=\frac{i}{\delta}A_{40}$. ¿Por qué la identidad es exacta en este modelo?
+
+   Valor de control: $A_{40}=0.315488$ y $\bar A_{40}=0.323311$.
+
+8. **Cuatro calendarios.** Con $A^{1}_{40:\angl{20}}=0.057056$, calcule bajo UDD el pago inmediato y el mensual, y sus aproximaciones por aceleración de siniestros. Demuestre que $i/i^{(m)}$ crece con $m$ y tiende a $i/\delta$.
+
+   Valor de control: $0.058471$ y $0.058352$; aproximaciones, $0.058465$ y $0.058347$.
+
+9. **La tasa del segundo momento.** Demuestre que $(1+i_2)^{-t}=v^{2t}$ y calcule $i_2$ para tasas del 2, 5 y 8 %. Explique por qué usar $2i$ subestima el segundo momento.
+
+   Valor de control: $4.04\,\%$, $10.25\,\%$ y $16.64\,\%$.
+
+10. **El mixto y la covarianza.** Para el seguro mixto a 5 años del hombre, demuestre que $\operatorname{Var}(Z)=\operatorname{Var}(Z_T)+\operatorname{Var}(Z_E)-2B^2A^{1}_{x:\angl{5}}\cdot{}_5E_x$ y calcule la desviación con y sin el término de covarianza. ¿Por qué el mixto a 5 años es casi un pago cierto?
+
+    Valor de control: desviación de COP 2.84 millones; sin la covarianza, 32.62.
+
+11. **Percentiles del temporal.** Demuestre que el percentil 95 del temporal a 20 años del hombre coincide con el del seguro de vida total, y explique por qué el percentil 50 del temporal es cero.
+
+    Valor de control: $z_{0.95}=0.530321$ por unidad de capital.
+
+12. **Menos mortalidad, en general.** Suponga que $q'_y\leq q_y$ para toda edad $y\geq x$ e $i>0$.
+
+    a. Demuestre que ${}_kp'_x\geq{}_kp_x$ para todo $k$.
+    b. Para una función $g$ acotada de los enteros no negativos, demuestre que $\operatorname{E}[g(K_x)]=g(0)+\sum_{k\geq1}\big(g(k)-g(k-1)\big)\Pr(K_x\geq k)$.
+    c. Concluya que todo seguro cuyo valor presente es una función decreciente de $K_x$, como el temporal, el seguro de vida total y el mixto, vale menos con la tabla de menor mortalidad, y que el dotal puro vale más.
+    d. ¿Por qué entonces el mixto del hombre cambia tan poco al pasar a la RV08?
+
+13. **Creciente y decreciente.** Demuestre la identidad $(IA)^{1}_{x:\angl{n}}+(DA)^{1}_{x:\angl{n}}=(n+1)A^{1}_{x:\angl{n}}$ y deduzca la versión con funciones de conmutación de $(DA)^{1}_{x:\angl{n}}$.
+
+14. **La escala del capital.** Cambie el capital del temporal a 20 años de COP 200 a 500 millones. Demuestre que la media y la desviación se multiplican por $2.5$ y la varianza por $6.25$, y confírmelo con R sin redondear en los pasos intermedios.
+
+    Valor de control: media de COP 28.53 millones y desviación de 91.28.
+
+15. **VaR y TVaR del temporal.** Con la probabilidad de que el temporal a 20 años del hombre pague, ${}_{20}q_{40}=0.096887$, demuestre que $\operatorname{VaR}_{0.90}(Z)=0$ y que $\operatorname{TVaR}_{0.90}(Z)=A^{1}_{40:\angl{20}}/0.10$. Explique por qué, en general, $\operatorname{TVaR}_\alpha(Z)=\operatorname{E}[Z]/(1-\alpha)$ cuando $\Pr(Z=0)\geq\alpha$.
+
+    Valor de control: $\operatorname{TVaR}_{0.90}=0.570563$ por unidad de capital.
+
+16. **La cota del pago fraccionado.** Demuestre que $1-v^{1/m}\leq\delta/m$ y concluya que $\bar A_x-A^{(m)}_x\leq\delta\,\bar A_x/m$. Calcule las dos cotas para el temporal a 20 años del hombre con $m=12$, bajo UDD, y compárelas con la diferencia exacta.
+
+    Valor de control: cotas de $0.000237$ y $0.000238$; diferencia de $0.000119$.
+
+### Ejercicios con R: `tidyactuarial` y el tidyverse
+
+17. **El temporal a 5 años.** Calcule a mano el temporal a 2 años y, con `insurance_x()`, el de 5 años, para los dos sexos. Grafique el aporte de cada año e identifique si el mayor aporte coincide con la mayor probabilidad de muerte.
+
+    Valor de control: a 2 años, COP 1.47 y 0.85 millones; a 5 años, 3.44 y 2.05.
+
+18. **Plazo, tasa y sexo.** Con `tidyr::expand_grid()`, construya una tabla con la media y la desviación del temporal para plazos de 5, 10 y 20 años, tasas del 2, 5 y 8 % y los dos sexos, y grafíquela. Analice por separado el efecto del plazo y el de la tasa.
+
+    Valor de control, hombre al 5 %: medias de 3.44, 6.19 y 11.41; desviaciones de 24.21, 30.58 y 36.51.
+
+19. **El diferido y el seguro de vida total.** Calcule la media y la desviación del seguro de vida total diferido 10 años, para los dos sexos, y compárelas con las del seguro de vida total. Verifique la factorización ${}^{2}({}_{h\mid}A_x)=v^{2h}\,{}_hp_x\,{}^{2}A_{x+h}$.
+
+    Valor de control, hombre: diferido con media de 31.68 y desviación de 20.51; seguro de vida total con desviación de 31.04.
+
+20. **Segundos momentos fraccionados.** Calcule con `insurance_variable_k()` a la tasa $i_2$ el segundo momento unitario del temporal a 20 años con $k=2,4,12$, y compárelo con $\frac{i_2}{i_2^{(m)}}\,{}^{2}A^{1}_{40:\angl{20}}$.
+
+    Repita la media del temporal bajo fuerza constante por año con `frac = "CF"` y explique por qué no corresponde usar allí el factor $i/i^{(m)}$.
+
+    Valor de control: $0.037497$, $0.037960$ y $0.038271$.
+
+21. **Capitales crecientes.** Un temporal a 3 años paga 10, 20 o 30 millones según la muerte ocurra en el primer, segundo o tercer año. Calcule su media y su desviación con `insurance_variable_k()`, usando los capitales al cuadrado para el segundo momento.
+
+    Valor de control: media de COP 0.21 millones y desviación de 2.07.
+
+22. **El seguro del deudor con cuota anual.** El cliente toma el crédito de COP 200 millones a 20 años con cuota *anual* constante y una tasa del 12 % efectivo anual. Con el saldo al comienzo de cada año como capital y pago al final del año de la muerte, valore el seguro del deudor y compárelo con el del sistema de abono constante y con el de cuota mensual del capítulo.
+
+    Valor de control: cuota de COP 26.78 millones; seguro de 8.15 millones, frente a 6.29 con abono constante.
+
+23. **Otra tabla.** Valore el temporal a 20 años y el seguro de vida total del hombre con la tabla `BEPS_2014` de `mortality_colombia_tables`. Revise antes a qué población corresponde, y explique qué conclusiones permite y cuáles no la comparación con las tablas de asegurados y de rentistas.
+
+    Valor de control: temporal de COP 9.55 millones y seguro de vida total de 36.00.
+
+24. **El mixto simulado.** Simule 100 000 seguros mixtos a 20 años con `simulate_insurance_x()` y la semilla 2027, y compare la media y la desviación simuladas con las exactas. ¿Cuántos errores estándar separan las medias? Repita con 1 000 y 10 000 vidas y compruebe que el error estándar se comporta como $\sigma/\sqrt n$.
+
+    Valor de control: media exacta de $0.397430$ y desviación de $0.083159$ por unidad de capital.
+
+25. **La recursión para todas las edades.** Construya con `purrr::accumulate()` los seguros de vida total de todas las edades de la tabla de mujeres y compárelos con `commutation_table()`. Grafique $A_x$ contra la edad para los dos sexos.
+
+26. **El amparo por tamaño.** Con las tablas por tamaño del capítulo 10, valore el amparo de COP 2 millones a 5 años para perros pequeños, medianos y grandes, y explique si conviene una tarifa única.
+
+27. **La diabetes a otras edades.** Repita el caso integrador para personas de 30, 50 y 60 años, con el temporal a 20 años y el seguro mixto a 20 años. ¿Cómo cambia con la edad el encarecimiento relativo que produce la diabetes en cada contrato, y por qué en sentidos opuestos?
+
+    Valor de control, hombre: el temporal se encarece un 75.3 %, 74.2 %, 68.5 % y 55.3 % a los 30, 40, 50 y 60 años; el mixto, un 3.6 %, 3.9 %, 5.9 % y 10.5 %.
+
+::: {.callout-note title="Práctica adicional" icon=false}
+Para seguir practicando, elija un contrato del capítulo y cambie una sola cosa a la vez: la edad, el plazo, el calendario de pago, la tasa, la tabla o la carga de mortalidad. Antes de calcular, prediga hacia dónde se moverán la media, la desviación y el TVaR, y por qué; después compruébelo con R. Cuando la predicción falle, busque en la descomposición de la varianza o en la recursión la razón.
+:::
+
+
+## Síntesis del capítulo
+
+Un seguro de vida es un pago incierto: incierto en si ocurre, en cuándo ocurre y, a veces, en cuánto vale. Su valor presente $Z$ es una variable aleatoria que depende del tiempo de vida, y su valor actuarial es el valor esperado de $Z$. El cuadrado de un valor presente es otro valor presente, calculado con la fuerza de interés $2\delta$, de modo que el segundo momento, y con él la varianza, sale de las mismas fórmulas a la tasa $i_2=(1+i)^2-1$.
+
+Con pago en el instante de la muerte, el modelo teórico, el valor actuarial es una integral contra la densidad ${}_tp_x\,\mu_{x+t}$, y con una ley de fuerza constante o de De Moivre se calcula a mano. Con pago al final del año, el que se calcula directamente con una tabla, es una suma en la que cada año de muerte aporta su pago descontado por su probabilidad vista desde la emisión, ${}_jp_x\,q_{x+j}=d_{x+j}/l_x$. En los dos calendarios, el seguro de vida total, el temporal, el dotal puro, el mixto y los diferidos se ligan por las mismas identidades: el mixto es un temporal más un dotal puro, con covarianza negativa entre ellos, y un diferido es un dotal puro por el seguro que empieza después. La recursión $A_x=v\,q_x+v\,p_x\,A_{x+1}$ calcula todas las edades en una pasada, y las funciones de conmutación, obsoletas hoy pero centrales durante dos siglos, convierten cada valor en un cociente.
+
+Pagar al final del mes, o de cualquier fracción del año, adelanta el pago sin cambiar la probabilidad de pagar. Cuando la fracción se achica, el pago fraccionado converge al inmediato, sin ningún supuesto sobre la mortalidad, con un error de a lo sumo $(1-v^{1/m})\bar A_x$. Con una tabla anual hay que suponer cómo se reparten las muertes en el año: bajo UDD, el pago fraccionado es el anual por $i/i^{(m)}$ y el inmediato, su límite, el anual por $i/\delta$; sin UDD, la fuerza constante por año y la aceleración de siniestros dan valores muy cercanos.
+
+La media no basta para describir un seguro. La varianza muestra que el temporal es riesgo puro y el mixto casi un pago cierto. El VaR dice dónde empieza la peor parte de la distribución y el TVaR cuánto pesa en promedio; con una distribución discreta, los dos se calculan exactamente, y el VaR puede ser ciego, como el del temporal al 90 %. La simulación confirma los momentos con un error que baja como $\sigma/\sqrt n$, y sus percentiles pueden saltar. Los capitales pueden crecer o decrecer, como el saldo de un crédito, y la valoración sigue siendo una suma de capitales descontados y ponderados. Por último, el valor depende de los supuestos: una tasa mayor abarata todos los seguros, pero puede aumentar o disminuir su dispersión; una tabla de menor mortalidad abarata los seguros por muerte y encarece los pagos por sobrevida; y una carga de mortalidad, como la de la diabetes, pesa mucho en los seguros de riesgo puro y casi nada en los de ahorro.
+
+### Identidades fundamentales
+
+| Magnitud | Expresión |
+|---|---|
+| Momentos | $Z=v^{\tau}\mathbf{1}_C\ \Rightarrow\ \operatorname{E}[Z^2]=\operatorname{E}[Z]\big|_{\delta\to2\delta}$, $\ i_2=(1+i)^2-1$ |
+| Pago inmediato | $\bar A_x=\int_0^\infty v^t\,{}_tp_x\,\mu_{x+t}\,dt$ |
+| Fuerza constante | $\bar A_x=\dfrac{\mu}{\mu+\delta}$, $\ A_x=\dfrac{q}{q+i}$ |
+| Probabilidad del año de muerte | $\Pr(K_x=j)={}_jp_x\,q_{x+j}=d_{x+j}/l_x$ |
+| Seguro de vida total | $A_x=\sum_{j\geq0}v^{j+1}\,{}_jp_x\,q_{x+j}$ |
+| Seguro temporal | $A^{1}_{x:\angl{n}}=\sum_{j=0}^{n-1}v^{j+1}\,{}_jp_x\,q_{x+j}$ |
+| Dotal puro | ${}_nE_x=v^n\,{}_np_x$, $\ \operatorname{Var}=v^{2n}\,{}_np_x\cdot{}_nq_x$ |
+| Seguro mixto | $A_{x:\angl{n}}=A^{1}_{x:\angl{n}}+{}_nE_x$, $\ \operatorname{Cov}(Z_T,Z_E)=-A^{1}_{x:\angl{n}}\cdot{}_nE_x$ |
+| Diferidos | ${}_{h\mid}A_x={}_hE_x\,A_{x+h}$, $\ A_x=A^{1}_{x:\angl{h}}+{}_{h\mid}A_x$ |
+| Recursión | $A_x=v\,q_x+v\,p_x\,A_{x+1}$ |
+| Conmutación | $A_x=M_x/D_x$, $\ A^{1}_{x:\angl{n}}=(M_x-M_{x+n})/D_x$, $\ {}_nE_x=D_{x+n}/D_x$ |
+| Pago fraccionado | $A^{(m)}_x=\sum_{r\geq0}v^{(r+1)/m}\big({}_{r/m}p_x-{}_{(r+1)/m}p_x\big)$; $\ $ bajo UDD, $A^{(m)}=\dfrac{i}{i^{(m)}}A$ |
+| Límite | $A_x\leq A^{(m)}_x\leq\bar A_x$, $\ \bar A_x-A^{(m)}_x\leq(1-v^{1/m})\bar A_x$; $\ $ bajo UDD, $\bar A=\dfrac{i}{\delta}A$ |
+| Aceleración de siniestros | $\bar A\approx(1+i)^{1/2}A$, $\ A^{(m)}\approx(1+i)^{(m-1)/(2m)}A$ |
+| TVaR discreto | $\operatorname{TVaR}_\alpha=\dfrac{\operatorname{E}[Z\mathbf{1}\{Z>z_\alpha\}]+z_\alpha(F_Z(z_\alpha)-\alpha)}{1-\alpha}$ |
+| Error de simulación | $\operatorname{Var}(\bar Z_n)=\sigma^2/n$ |
+| Creciente y decreciente | $(IA)^{1}_{x:\angl{n}}+(DA)^{1}_{x:\angl{n}}=(n+1)\,A^{1}_{x:\angl{n}}$ |
+| Diferido, varianza | $\operatorname{Var}(Z)=p\,s^2+p\,(1-p)\,a^2$ |
+| Carga multiplicativa | ${}_tp'_x=\big({}_tp_x\big)^{\rho}$, $\ q'_y=1-p_y^{\,\rho}$ |
+
+## Transición al capítulo siguiente
+
+Paola ya sabe cuánto vale hoy cada seguro, pero el comité le hará la pregunta obvia: casi ningún cliente paga COP 11.41 millones el día que compra el seguro temporal. Paga una prima cada año, *mientras esté vivo* y mientras dure el contrato. Esos pagos son una renta contingente, como las rentas de los pensionados del capítulo 9, solo que ahora es el cliente quien paga.
+
+En el capítulo siguiente estudiaremos las rentas vitalicias. La renta anticipada que paga $1$ al comienzo de cada año mientras la persona viva vale
+
+$$
+\ddot a_x=\sum_{k=0}^{\infty}v^k\,{}_kp_x,
+$$
+
+una suma de dotales puros, y estará ligada a los seguros de este capítulo por una identidad sencilla, $A_x=1-d\,\ddot a_x$, con $d=i/(1+i)$, que deduciremos allí. Con las dos piezas, el seguro y la renta, la prima anual pura del temporal saldrá de igualar sus valores actuariales. Allí aparecerán también las columnas `Nx` y `Sx` de `commutation_table()`, que en este capítulo dejamos de lado.
+

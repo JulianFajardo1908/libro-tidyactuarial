@@ -11,6 +11,7 @@ on:
       - "R/**"
       - "estilo-libro.scss"
       - "_quarto-pdf.yml"
+      - "_quarto-web.yml"
       - "herramientas/pdf/**"
       - "portada/**"
       - ".github/workflows/publicar-libro.yml"
@@ -59,14 +60,17 @@ jobs:
       - name: Compilar el libro en HTML
         run: quarto render --to html
 
-      - name: Verificar los capitulos del tomo 1
+      - name: Verificar los capitulos (1 a 14)
         shell: bash
         run: |
           test -f _book/index.html
           test -f _book/prefacio.html
           for f in 01-tasas-interes 02-ecuaciones-valor 03-anualidades-ciertas \
                    04-anualidades-variables-continuas 05-amortizacion-prestamos \
-                   06-bonos 07-duracion-convexidad-inmunizacion 08-curvas-spot-forward; do
+                   06-bonos 07-duracion-convexidad-inmunizacion 08-curvas-spot-forward \
+                   09-supervivencia-tablas-vida 10-kaplan-meier 11-seguros-vida \
+                   12-anualidades-contingentes-vida 13-primas-seguros-vida \
+                   14-reservas-seguros-vida; do
             test -f "_book/$f.html"
           done
 
