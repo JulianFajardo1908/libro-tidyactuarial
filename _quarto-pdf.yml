@@ -1,7 +1,7 @@
 # Perfil «pdf»: PDF descargable del tomo 1 en 17 × 24 cm, con la portada.
 # Se usa con:  quarto render --profile pdf --to pdf
 # Solo agrega opciones de PDF; no cambia el HTML ni _quarto.yml.
-# Requiere LaTeX (lualatex) con las fuentes Alegreya, Alegreya Sans e IBM Plex Mono,
+# Requiere LaTeX (lualatex) con las fuentes Merriweather, Alegreya Sans e IBM Plex Mono,
 # y portada/portada-tomo1.pdf. Instrucciones en herramientas/pdf/LEEME.md.
 project:
   output-dir: _book-pdf
@@ -24,13 +24,14 @@ format:
       - outer=1.9cm
       - headsep=0.6cm
     fontsize: 10pt
-    linestretch: 1.08
-    mainfont: Alegreya
-    mainfontoptions: [Numbers=Lining]
+    linestretch: 1.12
+    mainfont: Merriweather
+    mainfontoptions: [Numbers=Lining, Scale=0.93]
     sansfont: Alegreya Sans
     monofont: IBM Plex Mono
     monofontoptions: [Scale=0.88]
     mathfont: TeX Gyre Pagella Math
+    mathfontoptions: [Scale=MatchLowercase]
     colorlinks: true
     linkcolor: "libroazul"
     urlcolor: "libroazul"

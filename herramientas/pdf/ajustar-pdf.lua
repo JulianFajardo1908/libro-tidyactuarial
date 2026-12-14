@@ -99,3 +99,87 @@ function Code(el)
   s = s:gsub("::", "::\\allowbreak{}")
   return pandoc.RawInline("latex", "\\texttt{" .. s .. "}")
 end
+
+-- Tablas con anchos relativos (columnas p{...}): si la palabra o cifra más
+-- larga de una columna no cabe en su ancho, se le da el ancho que necesita y
+-- las demás columnas ceden lo justo, sin cambiar el ancho total de la tabla.
+-- Cálculo aproximado: 4,7 pt por carácter (cifras de Alegreya Sans en \small)
+-- sobre una caja de 350 pt menos la separación entre columnas, que Pandoc
+-- descuenta (2 \tabcolsep = 12 pt por columna). Solo cuenta el texto normal:
+-- las fórmulas y el código en línea se pueden partir o ya se ajustan.
+local PT_CARACTER, CAJA, HOLGURA = 4.7, 350, 0.5
+
+local function palabra_mas_larga(blocks)
+  local maximo, actual = 0, 0
+  pandoc.walk_block(pandoc.Div(blocks), {
+    Str = function(el)
+      actual = actual + (utf8.len(el.text) or #el.text)
+      if actual > maximo then maximo = actual end
+    end,
+    Space = function() actual = 0 end,
+    SoftBreak = function() actual = 0 end,
+    LineBreak = function() actual = 0 end,
+    -- Fórmula en línea larga (12 símbolos o más): no se parte; unos 6,5 pt
+    -- por símbolo (1,4 caracteres). Las cortas caben en cualquier columna.
+    Math = function(el)
+      local t = el.text:gsub("\\%a+", "x"):gsub("\\[^%a]", ""):gsub("[{}_%^%s]", "")
+      if #t >= 12 then
+        local n = math.ceil(#t * 1.4)
+        if n > maximo then maximo = n end
+      end
+      actual = 0
+      return {}
+    end,
+    Code = function() actual = 0 return {} end,
+  })
+  return maximo
+end
+
+function Table(tbl)
+  local cs = tbl.colspecs
+  local total = 0
+  for _, c in ipairs(cs) do
+    if type(c[2]) ~= "number" then return nil end
+    total = total + c[2]
+  end
+  local necesita = {}
+  for i = 1, #cs do necesita[i] = 0 end
+  local function revisar(filas)
+    for _, fila in ipairs(filas) do
+      for i, celda in ipairs(fila.cells) do
+        if necesita[i] then
+          local n = palabra_mas_larga(celda.contents)
+          if n > necesita[i] then necesita[i] = n end
+        end
+      end
+    end
+  end
+  revisar(tbl.head.rows)
+  for _, cuerpo in ipairs(tbl.bodies) do revisar(cuerpo.body) end
+  local por_caracter = PT_CARACTER / (CAJA - 12 * (#cs - 1))
+  local nuevo, suma, falta = {}, 0, false
+  for i, c in ipairs(cs) do
+    local minimo = (necesita[i] + HOLGURA) * por_caracter
+    if minimo > c[2] then falta = true end
+    nuevo[i] = math.max(c[2], minimo)
+    suma = suma + nuevo[i]
+  end
+  if not falta then return nil end
+  -- Repartir: las columnas que ya alcanzan ceden ancho a las que no.
+  local fijo, libre = 0, 0
+  for i, c in ipairs(cs) do
+    if nuevo[i] > c[2] then fijo = fijo + nuevo[i] else libre = libre + c[2] end
+  end
+  if fijo >= total or libre <= 0 then
+    -- No alcanza para todas: se reparte en proporción a lo que cada una pide.
+    for i, c in ipairs(cs) do cs[i] = {c[1], nuevo[i] * total / suma} end
+  else
+    local factor = (total - fijo) / libre
+    for i, c in ipairs(cs) do
+      if nuevo[i] == c[2] then nuevo[i] = c[2] * factor end
+      cs[i] = {c[1], nuevo[i]}
+    end
+  end
+  tbl.colspecs = cs
+  return tbl
+end
