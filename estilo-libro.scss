@@ -19,7 +19,7 @@ $linea: #D9DFE5;
 // Tipografía
 $font-family-sans-serif: "Alegreya Sans", "Source Sans 3", system-ui, sans-serif;
 $font-family-base: "Merriweather", Georgia, serif;
-$headings-font-family: "Alegreya Sans", "Source Sans 3", system-ui, sans-serif;
+$headings-font-family: "Merriweather", Georgia, serif;   // títulos en la misma fuente del texto (14 dic. 2026)
 $font-family-monospace: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 
 // Tamaño en pantalla. Merriweather tiene una altura de x grande, así que
@@ -29,7 +29,7 @@ $font-family-monospace: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, 
 $font-size-root: 15.5px;
 $line-height-base: 1.55;
 $paragraph-margin-bottom: 0.85rem;
-$headings-font-weight: 600;
+$headings-font-weight: 700;
 $headings-line-height: 1.25;
 
 $body-bg: $papel;
@@ -81,8 +81,8 @@ body {
   }
 
   .subtitle {
-    font-family: $headings-font-family;
-    font-weight: 500;
+    font-family: $font-family-base;
+    font-weight: 400;
     font-size: 1.05rem;
     color: $oro-sello;
     font-variant-numeric: lining-nums;
@@ -171,8 +171,8 @@ div.callout.callout {
   }
 
   .callout-title-container {
-    font-family: $headings-font-family;
-    font-weight: 600;
+    font-family: $font-family-base;
+    font-weight: 700;
     font-size: 0.98rem;
     letter-spacing: 0.005em;
   }
@@ -245,7 +245,7 @@ pre code {
 .table,
 table,
 table.table {
-  font-family: $headings-font-family;
+  font-family: $font-family-sans-serif;
   font-size: 0.92rem;
   font-variant-numeric: lining-nums tabular-nums;
   margin: 1.2rem 0 1.6rem;
@@ -277,7 +277,7 @@ table.table {
 
 caption,
 .table caption {
-  font-family: $headings-font-family;
+  font-family: $font-family-sans-serif;
   font-size: 0.9rem;
   color: $tinta-suave;
   caption-side: top;
@@ -287,7 +287,7 @@ caption,
 
 .figure-caption,
 figcaption {
-  font-family: $headings-font-family;
+  font-family: $font-family-sans-serif;
   font-size: 0.9rem;
   color: $tinta-suave;
 }
@@ -296,7 +296,7 @@ figcaption {
 
 #footnotes,
 section.footnotes {
-  font-family: $headings-font-family;
+  font-family: $font-family-sans-serif;
   font-size: 0.88rem;
   color: $tinta-suave;
   border-top: 3px double rgba($azul-grabado, 0.25);
