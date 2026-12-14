@@ -2,7 +2,7 @@
 
 Libro de Julián Mauricio Fajardo, escrito en [Quarto](https://quarto.org) y acompañado del paquete de R [tidyactuarial](https://julianfajardo1908.github.io/tidyactuarial/) ([CRAN](https://cran.r-project.org/package=tidyactuarial)).
 
-Este repositorio publica el **tomo 1, «Teoría del interés»** (capítulos 1 a 8). Los tomos siguientes se agregarán cuando estén revisados.
+La web muestra el libro completo hasta ahora: **Parte I, «Teoría del interés»** (capítulos 1 a 8, tomo 1) y **Parte II, «Matemática actuarial de vida»** (capítulos 9 a 14, todavía en revisión del autor). El PDF descargable es solo el tomo 1.
 
 ## Contenido
 
@@ -17,7 +17,13 @@ Este repositorio publica el **tomo 1, «Teoría del interés»** (capítulos 1 a
 | `06-bonos.qmd` | Bonos |
 | `07-duracion-convexidad-inmunizacion.qmd` | Duración, convexidad e inmunización |
 | `08-curvas-spot-forward.qmd` | Curvas spot y forward |
-| `_quarto.yml`, `estilo-libro.scss`, `R/configuracion-libro.R` | Configuración del libro |
+| `09-supervivencia-tablas-vida.qmd` | Sobrevida, tablas de vida y modelos de mortalidad |
+| `10-kaplan-meier.qmd` | Kaplan–Meier, censura y tablas de vida empíricas |
+| `11-seguros-vida.qmd` | Seguros de vida |
+| `12-anualidades-contingentes-vida.qmd` | Anualidades contingentes de vida |
+| `13-primas-seguros-vida.qmd` | Primas de seguros de vida |
+| `14-reservas-seguros-vida.qmd` | Reservas de seguros de vida |
+| `_quarto.yml`, `_quarto-web.yml`, `_quarto-pdf.yml`, `estilo-libro.scss`, `R/configuracion-libro.R` | Configuración del libro |
 | `herramientas/` | Scripts de verificación de capítulos (ver `herramientas/LEEME.md`) |
 
 ## Renderizar
@@ -29,7 +35,8 @@ install.packages(c("tidyactuarial", "tidyverse", "knitr", "lubridate"))
 ```
 
 ```bash
-quarto render --to html    # el libro queda en _book/
+quarto render --to html                  # libro completo (perfil «web», por defecto) en _book/
+quarto render --profile pdf --to pdf     # PDF del tomo 1 en _book-pdf/
 ```
 
 Cada vez que cambia `main`, GitHub Actions compila el libro (`.github/workflows/publicar-libro.yml`) y deja el HTML en la rama `gh-pages`.

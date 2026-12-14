@@ -3,6 +3,9 @@ project:
   output-dir: _book
   execute-dir: project   # el código se ejecuta desde la raíz: source("R/configuracion-libro.R") funciona en todos los capítulos
 
+profile:
+  default: web   # web = libro completo (ver _quarto-web.yml)
+
 lang: es
 
 book:
@@ -32,16 +35,9 @@ book:
         - 06-bonos.qmd
         - 07-duracion-convexidad-inmunizacion.qmd
         - 08-curvas-spot-forward.qmd
-    # Parte II: capítulos en revisión. Se activan al aprobarlos
-    # (quitar el # de cada línea). Su estado está en docs/estado-capitulos.md.
-    # - part: "Matemática actuarial de vida"
-    #   chapters:
-    #     - 09-supervivencia-tablas-vida.qmd
-    #     - 10-kaplan-meier.qmd
-    #     - 11-seguros-vida.qmd
-    #     - 12-anualidades-contingentes-vida.qmd
-    #     - 13-primas-seguros-vida.qmd
-    #     - 14-reservas-seguros-vida.qmd
+    # Parte II (capítulos 9 a 14): está en _quarto-web.yml, el perfil por
+    # defecto, para que la web muestre el libro completo y el PDF
+    # (--profile pdf) sea solo el tomo 1.
 
 format:
   html:
