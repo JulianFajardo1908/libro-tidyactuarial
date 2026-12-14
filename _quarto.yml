@@ -15,6 +15,10 @@ book:
   repo-actions: [issue]
   site-url: https://julianfajardo1908.github.io/libro-tidyactuarial/
   search: true
+  # PDF del tomo 1: el workflow lo compila con el perfil «pdf» y lo deja junto
+  # al HTML; Quarto pone el botón de descarga en la barra lateral.
+  output-file: "matematica-actuarial-con-r-tomo1"
+  downloads: [pdf]
   chapters:
     - index.qmd      # dedicatoria: Quarto siempre pone index.qmd primero
     - prefacio.qmd
