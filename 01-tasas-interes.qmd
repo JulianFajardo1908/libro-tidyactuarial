@@ -38,25 +38,105 @@ Estas son algunas de las preguntas que aprenderemos a responder a lo largo del c
 
 ## Perspectiva histórica
 
-Una unidad monetaria disponible hoy no vale lo mismo que esa misma unidad en una fecha futura. Entre un momento y otro intervienen el tiempo, la posibilidad de invertir, la inflación, el riesgo y la incertidumbre, y la tasa de interés es la forma de reunir todo eso en una sola medida para comparar capitales ubicados en fechas distintas.
+Una unidad monetaria disponible hoy puede adquirir un valor diferente al que tendrá esa misma unidad en una fecha futura. La posibilidad de invertirla, el tiempo durante el cual permanecerá invertida, la inflación y los riesgos asociados a la operación son algunos de los elementos que intervienen en su valoración.
 
-La necesidad de valorar el uso del dinero es mucho más antigua que la matemática actuarial. En la Grecia clásica ya existían préstamos para financiar expediciones marítimas: el prestamista aportaba el capital para comprar mercancías o preparar el viaje; si la nave regresaba con éxito, el préstamo se devolvía junto con el interés acordado, pero si el barco o la carga se perdían bajo las condiciones previstas en el contrato, el prestamista podía perder parte o la totalidad de su dinero. Algunos de estos acuerdos aparecen en discursos judiciales atenienses, como *Contra Lácrito*, atribuido a Demóstenes.[^demostenes]
+La necesidad de asignar un valor al uso del dinero es mucho más antigua que la matemática actuarial.
 
-Estos préstamos marítimos nos sirven para entender el origen de ciertas ideas actuariales. El interés no pagaba solamente el uso del dinero durante la travesía: también cubría el riesgo de naufragio, captura o pérdida de la mercancía. En una misma operación convivían el financiamiento, el rendimiento y una forma elemental de transferencia del riesgo. Todavía no era un seguro en el sentido moderno, pero sí un antecedente claro de los contratos marítimos posteriores.[^prestamos-maritimos]
+En la Grecia clásica ya se celebraban contratos de préstamo destinados a financiar expediciones marítimas. El prestamista proporcionaba el capital necesario para adquirir mercancías o preparar el viaje y, dependiendo de las condiciones pactadas, podía perder parte o la totalidad de su dinero si la expedición fracasaba.
 
-El interés también ha despertado preguntas morales. La Biblia no formula una teoría financiera, pero deja ver una preocupación clara por evitar que el préstamo se vuelva un instrumento de explotación: la ley mosaica prohibía cobrar interés al israelita pobre que necesitaba ayuda (Éxodo 22:25) y distinguía ese préstamo de auxilio de otras relaciones económicas mencionadas en Deuteronomio 23:19-20.[^biblia-interes] La discusión histórica no era solo cuánto cobrar, sino en qué circunstancias era justo hacerlo.
+![Embarcación mercante griega. Recreación artística.](imagenes/mercante-griego.png){width=39% fig-align="center" fig-alt="Mercante griego de vela cuadrada con ánforas a bordo. Recreación artística."}
 
-Con el crecimiento del comercio europeo, los cálculos financieros empezaron a sistematizarse. Entre los siglos XVI y XVII, autores como Jean Trenchant, Simon Stevin y Richard Witt elaboraron tablas y procedimientos para trabajar con interés compuesto y anualidades. La obra de Witt, publicada en 1613, contiene uno de los primeros tratamientos extensos en lengua inglesa sobre la valoración de anualidades con interés compuesto.[^lewin]
+Uno de estos contratos aparece en el discurso *Contra Lácrito*, atribuido a Demóstenes. En él se registra un préstamo de 3 000 dracmas, por el cual se reconocían 225 dracmas de interés por cada 1 000 prestadas. Sin embargo, si la embarcación emprendía el viaje de regreso después de cierta fecha, el interés ascendía a 300 dracmas por cada 1 000.[^historia-01-2]
 
-Con los años, estas ideas dejaron de ser simples procedimientos comerciales y se volvieron una estructura matemática para trasladar capitales entre fechas. Acumular un capital hacia el futuro, descontar un pago hacia una fecha anterior y hallar tasas financieramente equivalentes son tres caras del mismo problema: comparar dinero ubicado en momentos distintos.
+En el primer caso, la tasa de interés correspondiente al viaje era
 
-[^demostenes]: Demóstenes, *Contra Lácrito*, discurso 35, contiene un contrato marítimo ateniense en el que el pago depende de las condiciones del viaje: <https://topostext.org/work/435>.
+$$
+\frac{225}{1\,000}=0.225=22.5\%,
+$$
 
-[^prestamos-maritimos]: Para una discusión histórica reciente de los préstamos marítimos griegos y su función económica, véase la reseña académica de *The Historical and Legal Context of the Athenian Maritime Loan*: <https://bmcr.brynmawr.edu/2026/2026.02.05/>.
+mientras que, en el segundo,
 
-[^biblia-interes]: Éxodo 22:25 y Deuteronomio 23:19-20. Véase también la explicación contextual en <https://www.jw.org/es/biblioteca/biblia/biblia-estudio/libros/exodo/22/>.
+$$
+\frac{300}{1\,000}=0.30=30\%.
+$$
 
-[^lewin]: C. G. Lewin, “An Early Book on Compound Interest”, disponible en <https://www.actuaries.org.uk/system/files/documents/pdf/0121-0132.pdf>.
+Observe que ambas tasas corresponden a la operación que se estaba financiando. ¿Podríamos afirmar, a partir de esta información, que el prestamista obtenía una rentabilidad anual del $22.5\%$ o del $30\%$?
+
+Para responder esta pregunta necesitaríamos conocer, entre otros aspectos, la duración de la operación.
+
+Estos préstamos marítimos resultan particularmente interesantes desde el punto de vista actuarial. En una misma operación económica confluían el financiamiento, la remuneración del capital y la transferencia de ciertos riesgos asociados a la navegación. Su estudio permite reconocer algunos de los antecedentes históricos de los contratos de seguro marítimo.[^historia-01-3]
+
+El cobro de intereses también ha suscitado, desde la antigüedad, importantes consideraciones de carácter ético. En la ley mosaica, por ejemplo, se prohibía cobrar intereses al israelita pobre que necesitaba ayuda (Éxodo 22:25). Por su parte, Deuteronomio 23:19-20 establecía una distinción entre los préstamos concedidos a otros israelitas y aquellos otorgados a extranjeros. Estas disposiciones muestran que la discusión acerca del interés comprendía también las circunstancias en las que se efectuaba el préstamo y la relación existente entre las partes.[^historia-01-4]
+
+Con el desarrollo del comercio europeo, los procedimientos empleados para realizar cálculos financieros comenzaron a sistematizarse. Durante los siglos XVI y XVII, autores como Jean Trenchant, Simon Stevin y Richard Witt contribuyeron al desarrollo de tablas y procedimientos para el cálculo del interés compuesto y la valoración de anualidades.
+
+En 1582, Simon Stevin publicó una obra dedicada al estudio del interés, en la que incluyó ejemplos y tablas de interés compuesto. Posteriormente, en 1613, Richard Witt publicó *Arithmeticall Questions*, considerada una obra fundamental en la historia del interés compuesto en lengua inglesa.[^historia-01-5]
+
+```{r}
+#| label: cronologia-interes-capitulo-01
+#| echo: false
+#| results: asis
+#| fig-width: 5
+#| fig-height: 1.45
+#| out-width: "100%"
+#| fig-alt: "Antigüedad, ética del préstamo. Siglo IV a. e. c., préstamos marítimos. Tablas de Jean Trenchant en 1558, Simon Stevin en 1582 y Richard Witt en 1613."
+local({
+  titulo <- "De los préstamos a las tablas de interés"
+  nota <- "Secuencia cronológica sin escala temporal."
+  fechas <- c("Antigüedad", "Siglo IV a. e. c.", "1558", "1582", "1613")
+  hitos <- c("Ética del\npréstamo", "Préstamos\nmarítimos",
+             "Jean\nTrenchant", "Simon\nStevin", "Richard\nWitt")
+  tonos <- rep(c("#93601e", "#1f4e79"), c(2, 3))
+  if (knitr::is_html_output()) {
+    cat('
+<style>
+.historia-interes {margin:1.4em 0; container-type:inline-size}
+.historia-interes ol {padding:0; margin:1em 0; display:flex; list-style:none}
+.historia-interes li {flex:1; text-align:center; margin:0; font-size:.9em}
+.historia-interes time {display:block; font-weight:bold}
+.historia-interes time::after {content:"";display:block; height:10px; margin:.6em 0;
+background:radial-gradient(circle,currentColor 4px,transparent 5px),linear-gradient(#7997ab,#7997ab) center/100% 1px no-repeat}
+@container (max-width: 36rem) {
+  .historia-interes ol {display:block; border-left:1px solid #7997ab; margin-left:6px}
+  .historia-interes li {display:grid;grid-template-columns:44% 56%;text-align:left;padding:.5em 0 .5em 1em;position:relative}
+  .historia-interes time::after {position:absolute;left:-5px;top:50%;margin:-5px 0 0;width:10px}
+}
+</style>
+<div class="historia-interes"><strong>', titulo, '</strong><ol>', sep = "")
+    for (k in seq_along(hitos)) {
+      cat('<li><time style="color:', tonos[k], '">', fechas[k],
+          '</time><span>', sub("\n", " ", hitos[k]), '</span></li>', sep = "")
+    }
+    cat('</ol><small><em>', nota, '</em></small></div>' , "\n\n", sep = "")
+  } else {
+    x <- seq(.1, .9, length.out = 5)
+    estilo <- function(tam, color, cara = "plain") {
+      grid::gpar(fontsize = tam, col = color, fontface = cara, lineheight = 1.05)
+    }
+    grid::grid.newpage()
+    grid::grid.text(titulo, .01, .91, just = "left",
+                    gp = estilo(9.5, "#1f4e79", "bold"))
+    grid::grid.lines(c(.1, .9), c(.57, .57), gp = grid::gpar(col = "#7997ab"))
+    grid::grid.circle(x, .57, r = grid::unit(2.8, "pt"),
+                      gp = grid::gpar(fill = tonos, col = NA))
+    grid::grid.text(fechas, x, .71, gp = estilo(7.8, tonos, "bold"))
+    grid::grid.text(hitos, x, .35, gp = estilo(8, "#141919"))
+    grid::grid.text(nota, .5, .08, gp = estilo(7.2, "#43576a", "italic"))
+  }
+})
+```
+
+Con el paso del tiempo, estos procedimientos dieron lugar a una estructura matemática que permite estudiar la evolución del valor del dinero.
+
+Acumular un capital hasta una fecha futura, descontar un pago hasta una fecha anterior y determinar tasas financieramente equivalentes son distintas manifestaciones de un mismo problema matemático que estudiaremos a lo largo de este capítulo.
+
+[^historia-01-2]: Demóstenes (atrib.), [*Contra Lácrito*, discurso 35, apartados 10–13](https://topostext.org/work/435).
+
+[^historia-01-3]: P. O’Connell, [reseña de P. Candy, *Ancient Maritime Loan Contracts*](https://bmcr.brynmawr.edu/2026/2026.02.05/), *BMCR* 2026.02.05.
+
+[^historia-01-4]: *Traducción del Nuevo Mundo*, edición de estudio, [Éxodo 22:25](https://www.jw.org/es/biblioteca/biblia/biblia-estudio/libros/exodo/22/) y [Deuteronomio 23:19-20](https://www.jw.org/es/biblioteca/biblia/biblia-estudio/libros/deuteronomio/23/).
+
+[^historia-01-5]: C. G. Lewin, [«The emergence of compound interest»](https://www.cambridge.org/core/journals/british-actuarial-journal/article/emergence-of-compound-interest/799CB1D40CDD46F3010767BFC60F24DB), *British Actuarial Journal*.
 
 [^soa-fm-capitulo-01]: Society of Actuaries, «Financial Mathematics Exam—December 2026», temario del examen FM, <https://www.soa.org/globalassets/assets/files/edu/2026/fall/syllabi/2026-12-exam-fm-syllabus.pdf>, consultado en noviembre de 2026.
 

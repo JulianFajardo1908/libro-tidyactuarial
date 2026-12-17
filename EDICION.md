@@ -50,7 +50,7 @@ La primera inspección de estructura no equivale a una revisión de contenido. N
 
 | Capítulo | Estado editorial | Aprobación |
 |---|---|---|
-| [1. Tasas de interés y valor del dinero](01-tasas-interes.qmd) | §1.1 aprobada · Sigue §1.2 · Cierre en revisión | Parcial |
+| [1. Tasas de interés y valor del dinero](01-tasas-interes.qmd) | §§1.1 y 1.2 aprobadas · Sigue §1.3 · Cierre en revisión | Parcial |
 | [2. Ecuaciones de valor](02-ecuaciones-valor.qmd) | Muestra parcial en revisión | Pendiente |
 | [3. Anualidades ciertas de nivel](03-anualidades-ciertas.qmd) | Por revisar | Pendiente |
 | [4. Anualidades ciertas variables y continuas](04-anualidades-variables-continuas.qmd) | Por revisar | Pendiente |
@@ -97,4 +97,12 @@ Julián Mauricio Fajardo aprobó la propuesta completa de «Propósito del capí
 - 1.1-E. Retomar la pregunta en la síntesis (§1.18). La tasa efectiva de la segunda opción es (1 + 0.10/12)^12 − 1 ≈ 10.4713 %, superior al 10.40 % de la primera. Se aprobó el retorno a la pregunta. La redacción de la síntesis se revisará en su turno.
 - 1.1-F. Mantener una apertura sobria, sin recuadros, código ni ilustraciones adicionales.
 
-Siguiente lectura de autor: §1.2, «Perspectiva histórica». Las demás secciones, la composición final y el enlace con el capítulo 2 siguen pendientes.
+### 17 de diciembre de 2026 · Capítulo 1 · §1.2 aprobada íntegramente
+
+Julián Mauricio Fajardo aprobó la propuesta B de «Perspectiva histórica» (páginas 3 y 4 de la muestra), sobre la [versión b90d124](https://github.com/JulianFajardo1908/libro-tidyactuarial/blob/b90d1248b3b795cfafe7f21c1f910c2a00538299/01-tasas-interes.qmd) del [PR #9](https://github.com/JulianFajardo1908/libro-tidyactuarial/pull/9).
+
+- 1.2-A a C. Redacción histórica, contrato de 3 000 dracmas y comparación de los intereses por viaje. Los cocientes 225/1 000 y 300/1 000 dan 22.5 % y 30 %. La duración es necesaria para anualizarlos.
+- 1.2-D y E. Contexto de Éxodo 22:25 y Deuteronomio 23:19-20 y notas bibliográficas de la muestra B.
+- 1.2-F y G. Cronología sin escala temporal y recreación artística del mercante griego. Código gráfico oculto. En pantallas estrechas se dispone la cronología en vertical.
+
+Siguiente lectura de autor: §1.3, «Notación y convenciones». La composición final, las demás secciones y el enlace con el capítulo 2 siguen pendientes.
