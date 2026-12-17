@@ -24,7 +24,7 @@ Antes de valorar anualidades, préstamos, bonos o, más adelante, pagos sujetos 
 
 A lo largo de este capítulo estudiaremos las distintas formas de expresar una tasa de interés y la relación que existe entre ellas. Veremos cómo la **función de acumulación** permite reunir, bajo una misma estructura matemática, el interés simple, el interés compuesto, las tasas de descuento y la fuerza de interés.
 
-Estos conceptos constituyen, además, una parte fundamental de la preparación para el examen FM (*Financial Mathematics*) de la Society of Actuaries (SOA). Más importante que memorizar una colección de fórmulas será aprender a identificar las fechas que intervienen en una operación financiera, reconocer la convención bajo la cual se expresa una tasa, construir los factores de acumulación y descuento correspondientes e interpretar los resultados obtenidos.[^soa-fm]
+Estos conceptos constituyen, además, una parte fundamental de la preparación para el examen FM (*Financial Mathematics*) de la Society of Actuaries (SOA). Más importante que memorizar una colección de fórmulas será aprender a identificar las fechas que intervienen en una operación financiera, reconocer la convención bajo la cual se expresa una tasa, construir los factores de acumulación y descuento correspondientes e interpretar los resultados obtenidos.[^soa-fm-capitulo-01]
 
 En el desarrollo de los ejemplos abordaremos inicialmente el problema desde el punto de vista matemático. Una vez comprendido el procedimiento, utilizaremos R y las funciones del paquete `tidyactuarial` para efectuar los cálculos, verificar equivalencias, comparar escenarios y evaluar la coherencia de los resultados.
 
@@ -58,7 +58,7 @@ Con los años, estas ideas dejaron de ser simples procedimientos comerciales y s
 
 [^lewin]: C. G. Lewin, “An Early Book on Compound Interest”, disponible en <https://www.actuaries.org.uk/system/files/documents/pdf/0121-0132.pdf>.
 
-[^soa-fm]: Society of Actuaries, «Financial Mathematics Exam—December 2026», temario del examen FM, <https://www.soa.org/globalassets/assets/files/edu/2026/fall/syllabi/2026-12-exam-fm-syllabus.pdf>, consultado en noviembre de 2026.
+[^soa-fm-capitulo-01]: Society of Actuaries, «Financial Mathematics Exam—December 2026», temario del examen FM, <https://www.soa.org/globalassets/assets/files/edu/2026/fall/syllabi/2026-12-exam-fm-syllabus.pdf>, consultado en noviembre de 2026.
 
 ## Notación y convenciones
 
