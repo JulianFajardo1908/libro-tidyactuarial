@@ -573,13 +573,13 @@ El contrato original le da derecho a recibir 800 en $t=1$ y 1 200 en $t=3$. Con 
 
 **Ecuación de valor**
 
-El acreedor espera un año más para recibir los 800. Al compensarlo por esa espera, el primer pago pasa a valer
+Observe en la gráfica que los dos pagos están a un año de la fecha focal, uno antes y el otro después. Para llevar los 800 del primer año al segundo, acumulamos los intereses de un año y obtenemos
 
 $$
 800(1.06)^{2-1}=848.
 $$
 
-En cambio, recibe los 1 200 un año antes. El importe que, invertido durante un año al $6\%$, produce esos 1 200 es
+Para trasladar los 1 200 del tercer año al segundo, procedemos en sentido contrario. El importe que, invertido durante un año al $6\%$, produce esos 1 200 es
 
 $$
 1\,200(1.06)^{2-3}
