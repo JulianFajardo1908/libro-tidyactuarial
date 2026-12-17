@@ -50,7 +50,7 @@ La primera inspección de estructura no equivale a una revisión de contenido. N
 
 | Capítulo | Estado editorial | Aprobación |
 |---|---|---|
-| [1. Tasas de interés y valor del dinero](01-tasas-interes.qmd) | §§1.1 y 1.2 aprobadas · Sigue §1.3 · Cierre en revisión | Parcial |
+| [1. Tasas de interés y valor del dinero](01-tasas-interes.qmd) | §§1.1 a 1.3 aprobadas · Sigue §1.4 · Cierre en revisión | Parcial |
 | [2. Ecuaciones de valor](02-ecuaciones-valor.qmd) | Muestra parcial en revisión | Pendiente |
 | [3. Anualidades ciertas de nivel](03-anualidades-ciertas.qmd) | Por revisar | Pendiente |
 | [4. Anualidades ciertas variables y continuas](04-anualidades-variables-continuas.qmd) | Por revisar | Pendiente |
@@ -105,4 +105,13 @@ Julián Mauricio Fajardo aprobó la propuesta B de «Perspectiva histórica» (p
 - 1.2-D y E. Contexto de Éxodo 22:25 y Deuteronomio 23:19-20 y notas bibliográficas de la muestra B.
 - 1.2-F y G. Cronología sin escala temporal y recreación artística del mercante griego. Código gráfico oculto. En pantallas estrechas se dispone la cronología en vertical.
 
-Siguiente lectura de autor: §1.3, «Notación y convenciones». La composición final, las demás secciones y el enlace con el capítulo 2 siguen pendientes.
+### 17 de diciembre de 2026 · Capítulo 1 · §1.3 aprobada íntegramente
+
+Julián Mauricio Fajardo aprobó los seis puntos de «Notación y convenciones» en el [PR #9](https://github.com/JulianFajardo1908/libro-tidyactuarial/pull/9), sobre la [versión d4140ae](https://github.com/JulianFajardo1908/libro-tidyactuarial/blob/d4140ae292dbb773d693feec3dfc524e108ce61d/01-tasas-interes.qmd#L143).
+
+- 1.3-A y B. Introducción y cuatro grupos temáticos sin numeración adicional.
+- 1.3-C y D. Incorporar δ(t), d_b, s y n. Conservar j_m para la tasa efectiva del subperiodo e i^(m) para la nominal anual. La correspondencia con la salida del paquete se explica junto a la función.
+- 1.3-E. Conservar la pregunta sobre el 12 % para una inversión de COP 10 000 000 y el recuadro de compatibilidad entre tasa y tiempo.
+- 1.3-F. Tabla única de dos columnas con símbolos centrados, significados a la izquierda y separadores azules. Mantenerla en una página del tomo impreso.
+
+Siguiente lectura de autor: §1.4, «Pagos ciertos y valor del dinero en el tiempo». La composición final, las demás secciones y el enlace con el capítulo 2 siguen pendientes.
