@@ -249,16 +249,71 @@ La tasa utilizada en una operación financiera y el tiempo durante el cual se ap
 
 ## Pagos ciertos y valor del dinero en el tiempo
 
-En este capítulo trabajaremos con **pagos ciertos**: pagos cuyo monto y fecha se conocen de antemano. Todavía no dependen de la muerte, la supervivencia, la invalidez, el retiro ni de ningún otro evento aleatorio.
+En este capítulo trabajaremos con **pagos ciertos**, es decir, pagos cuyo importe y fecha de realización se conocen de antemano. Más adelante estudiaremos situaciones en las que la realización de un pago dependerá de acontecimientos como la supervivencia, el fallecimiento o la invalidez de una persona.
 
-Que un pago sea cierto no quiere decir que valorarlo sea trivial. Un pago de USD 1000 hoy no es financieramente equivalente al mismo pago dentro de cinco años: el dinero de hoy se puede invertir, y el dinero futuro hay que descontarlo para compararlo con valores actuales.
+Suponga que a Paola le ofrecen dos alternativas para recibir una bonificación de USD 1 000. Puede recibirla hoy o dentro de cinco años.
 
-A esto se le llama **valor del dinero en el tiempo**. En su forma más simple dice que los pagos ubicados en fechas distintas no se comparan ni se suman directamente; primero hay que llevarlos a una fecha común, acumulando o descontando.
+¿Cuál de las dos alternativas elegiría usted?
 
-Esta idea reaparecerá en ecuaciones de valor, anualidades, amortización, bonos, duración e inmunización, y también, en el bloque de contingencias de vida, dentro de valores actuariales presentes, primas y reservas.
+En principio, podría pensarse que ambas son equivalentes, puesto que en cualquiera de los dos casos Paola recibirá exactamente la misma cantidad de dinero. Sin embargo, si recibe hoy la bonificación, tendrá la posibilidad de invertirla durante los próximos cinco años.
 
-::: {.callout-tip title="Idea clave" icon=false}
-La valoración financiera no compara montos nominales aislados; compara montos expresados en una misma fecha de valoración.
+Observe que, aunque los importes coinciden, los pagos se encuentran ubicados en instantes de tiempo diferentes.
+
+```{r}
+#| label: fig-bonificacion-paola
+#| echo: false
+#| fig-width: 5
+#| fig-height: 2.05
+#| out-width: "100%"
+#| fig-cap: "Paola recibe una sola bonificación. $X$ representa el valor en el año 5 de los USD 1 000 de la opción A."
+#| fig-alt: "La opción A paga USD 1 000 hoy y la opción B paga USD 1 000 al cabo de cinco años. La flecha inferior traslada el pago de A al año 5. X es su valor equivalente en esa fecha."
+local({
+  azul <- "#1F4E79"
+  verde <- "#196653"
+  oro <- "#885A0C"
+  gris <- "#43576A"
+  fechas <- seq(0.33, 0.88, length.out = 6)
+  texto <- function(x, y, etiqueta, color, tam = 10, cara = "plain", ajuste = "centre") {
+    grid::grid.text(etiqueta, x, y, just = ajuste,
+                    gp = grid::gpar(col = color, fontsize = tam, fontface = cara))
+  }
+  grid::grid.newpage()
+  texto(fechas, 0.93, c("Hoy", 1:4, "Año 5"), gris, 9, "bold")
+  # Las dos filas son alternativas mutuamente excluyentes.
+  for (k in 1:2) {
+    y <- c(0.69, 0.44)[k]
+    color <- c(azul, verde)[k]
+    x <- fechas[c(1, 6)[k]]
+    texto(0.015, y, c("Opción A", "Opción B")[k], color, 10, "bold", "left")
+    grid::grid.lines(range(fechas), c(y, y), gp = grid::gpar(col = "#95A9BA"))
+    grid::grid.segments(fechas, y - 0.025, fechas, y + 0.025,
+                        gp = grid::gpar(col = "#70899C"))
+    grid::grid.circle(x, y, r = grid::unit(3.5, "pt"),
+                      gp = grid::gpar(fill = color, col = NA))
+    texto(x, y + 0.105, "USD 1 000", color, 10, "bold")
+  }
+  # La tercera línea representa una valoración, no un flujo adicional.
+  grid::grid.lines(c(0.015, 0.985), c(0.325, 0.325), gp = grid::gpar(col = "#D7DFE5"))
+  texto(0.015, 0.155, "Valor de A", oro, 10, "bold", "left")
+  texto(fechas[1], 0.155, "USD 1 000", azul, 10, "bold")
+  grid::grid.lines(c(0.43, 0.835), c(0.155, 0.155),
+                   arrow = grid::arrow(length = grid::unit(2, "mm"), type = "closed"),
+                   gp = grid::gpar(col = oro, fill = oro, lwd = 1.5))
+  texto(0.63, 0.235, "5 años", oro, 9)
+  texto(fechas[6], 0.155, expression(italic(X)), oro, 13)
+})
+```
+
+Si durante esos cinco años Paola puede invertir su dinero a una tasa de interés positiva, ¿qué cantidad debería recibir al finalizar dicho periodo para que las dos alternativas fueran financieramente equivalentes?
+
+Para responder esta pregunta necesitamos conocer la ley financiera bajo la cual evoluciona el capital.
+
+Esta consideración constituye el fundamento del **valor del dinero en el tiempo**. Para comparar o sumar cantidades monetarias ubicadas en fechas diferentes, debemos expresarlas previamente en una misma fecha de valoración.
+
+Este principio nos acompañará en el estudio de las ecuaciones de valor, las anualidades, la amortización de préstamos, los bonos, la duración y la inmunización. Posteriormente, al incorporar las contingencias de vida, lo utilizaremos también en el cálculo de valores actuariales presentes, primas y reservas.
+
+::: {.callout-tip title="Idea fundamental" icon=false}
+La equivalencia financiera entre dos o más pagos depende de sus importes, de las fechas en que se realizan y de la ley financiera utilizada para valorarlos.
 :::
 
 ## Interés y tasa de interés

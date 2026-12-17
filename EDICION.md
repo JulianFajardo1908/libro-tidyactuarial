@@ -50,7 +50,7 @@ La primera inspección de estructura no equivale a una revisión de contenido. N
 
 | Capítulo | Estado editorial | Aprobación |
 |---|---|---|
-| [1. Tasas de interés y valor del dinero](01-tasas-interes.qmd) | §§1.1 a 1.3 aprobadas · Sigue §1.4 · Cierre en revisión | Parcial |
+| [1. Tasas de interés y valor del dinero](01-tasas-interes.qmd) | §§1.1 a 1.4 aprobadas · Sigue §1.5 · Cierre en revisión | Parcial |
 | [2. Ecuaciones de valor](02-ecuaciones-valor.qmd) | Muestra parcial en revisión | Pendiente |
 | [3. Anualidades ciertas de nivel](03-anualidades-ciertas.qmd) | Por revisar | Pendiente |
 | [4. Anualidades ciertas variables y continuas](04-anualidades-variables-continuas.qmd) | Por revisar | Pendiente |
@@ -114,4 +114,12 @@ Julián Mauricio Fajardo aprobó los seis puntos de «Notación y convenciones»
 - 1.3-E. Conservar la pregunta sobre el 12 % para una inversión de COP 10 000 000 y el recuadro de compatibilidad entre tasa y tiempo.
 - 1.3-F. Tabla única de dos columnas con símbolos centrados, significados a la izquierda y separadores azules. Mantenerla en una página del tomo impreso.
 
-Siguiente lectura de autor: §1.4, «Pagos ciertos y valor del dinero en el tiempo». La composición final, las demás secciones y el enlace con el capítulo 2 siguen pendientes.
+### 17 de diciembre de 2026 · Capítulo 1 · §1.4 aprobada
+
+Julián Mauricio Fajardo aprobó los cinco puntos de «Pagos ciertos y valor del dinero en el tiempo» en el [PR #9](https://github.com/JulianFajardo1908/libro-tidyactuarial/pull/9), sobre la [versión 81ae2a3](https://github.com/JulianFajardo1908/libro-tidyactuarial/blob/81ae2a3f672cfccc3a79a36b88288fce5185638f/01-tasas-interes.qmd#L250).
+
+- 1.4-A y B. Definición de pago cierto y elección de Paola entre dos fechas para una única bonificación de USD 1 000.
+- 1.4-C y E. Condicionar la comparación a la ley financiera. A tasa cero ambos pagos son equivalentes. El recuadro final recoge los importes, las fechas y la ley de valoración.
+- 1.4-D. Línea de tiempo de cinco años en azul, verde y dorado. La valoración de A en el año 5 se distingue de las dos ofertas. El autor aprobó incorporar la ilustración. Queda pendiente su valoración visual y decidir si se adopta el diseño en otros capítulos.
+
+Siguiente lectura de autor: §1.5, «Interés y tasa de interés». La composición final, las demás secciones y el enlace con el capítulo 2 siguen pendientes.
