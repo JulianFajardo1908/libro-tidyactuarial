@@ -255,19 +255,15 @@ Esta descomposición nos muestra directamente qué flujos hay que acumular, cuá
 
 Existen dos formas equivalentes de formular la comparación financiera.
 
-Si las obligaciones se separan en dos conjuntos, puede escribirse
+Llamemos $A$ al calendario original y $B$ al que se propone en su lugar. Desde la perspectiva del acreedor, calculemos el valor de cada calendario en la misma fecha $f$ y con la misma ley financiera. Los calendarios son equivalentes si
 
 $$
-\boxed{
-\text{valor de un conjunto de obligaciones en }f
-=
-\text{valor del otro conjunto de obligaciones en }f.
-}
+\boxed{V_A(f)=V_B(f).}
 $$
 
-Esta forma es natural, por ejemplo, cuando una deuda original se sustituye por una nueva obligación.
+Al restar ambos valores obtenemos el valor neto $V(f)=V_A(f)-V_B(f)$.
 
-Alternativamente, si todos los flujos se reúnen en una sola corriente mediante una convención de signos, la ecuación se escribe como
+Con esta convención de signos, la ecuación se escribe como
 
 $$
 \boxed{
@@ -540,155 +536,117 @@ La sustitución no exige que los montos nominales de las obligaciones originales
 ### Monto desconocido
 
 ::: {.callout-tip title="Ejemplo. Sustitución de obligaciones" icon=false}
-Paola debe pagar 800 al finalizar el primer año y 1 200 al finalizar el tercero, y ambas obligaciones se sustituirán por un único pago $X$ en $t=2$. La tasa efectiva anual acordada es del $6\%$.
+Paola debe pagar 800 al finalizar el primer año y 1 200 al finalizar el tercero. El acreedor acepta sustituir ambas obligaciones por un solo pago al finalizar el segundo año. La tasa efectiva anual pactada es del $6\%$.
 
-**Análisis**
+**¿Sería justo para ambas partes acordar un pago de 2 000?**
 
-Desde la perspectiva del acreedor, los pagos originales son entradas. El calendario de obligaciones es:
-
-- 800 en $t=1$;
-- $X$ en $t=2$;
-- 1 200 en $t=3$.
-
-El monto $X$ es la incógnita. Como su fecha ya está fijada en $t=2$, lo natural es tomar esa misma fecha como fecha focal.
+Desde la perspectiva del acreedor, comparemos dos alternativas. Con el contrato original recibe 800 en $t=1$ y 1 200 en $t=3$. Con el nuevo contrato solo recibe $X$ en $t=2$. Tomemos como fecha focal el momento en que Paola hará el pago sustituto.
 
 ```{r}
 #| label: flujo-obligaciones-originales
+#| echo: false
+#| fig-width: 6
+#| fig-height: 2.35
+#| fig-alt: "Los 800 del año 1 se acumulan un año y los 1 200 del año 3 se descuentan un año. Ambos valores se suman en el año 2."
 
-plot_cash_flow(
-  C = c(800, 1200),                                   # monto de cada flujo
-  t = c(1, 3),                                        # tiempos, en años
-  i = 0.06,                                           # tasa efectiva anual
-  title = "Obligaciones originales",                  # título
-  subtitle = "El pago sustituto se ubicará en t = 2", # subtítulo
-  x_label = "Tiempo, en años",                        # eje horizontal
-  amount_label = "Flujo de caja"                      # eje vertical
-)
+(function() {
+  anterior <- par(mar = rep(0.2, 4), family = "sans")
+  on.exit(par(anterior))
+  azul <- "#1F4E79"
+  verde <- "#2E6B4F"
+  plot.new()
+  plot.window(c(0.6, 3.4), c(0, 1), xaxs = "i", yaxs = "i")
+  rect(1.75, 0.04, 2.25, 0.98, col = "#EDF3F6", border = NA)
+  segments(1, 0.58, 3, 0.58, col = azul)
+  points(1:3, rep(0.58, 3), pch = 19, col = c(azul, "#B8860B", azul))
+  text(1:3, 0.43, paste("Año", 1:3), col = azul)
+  text(c(1, 3), 0.76, c("800", "1 200"), font = 2, col = azul)
+  text(2, 0.84, "Fecha focal", cex = 0.85, col = azul)
+  text(2, 0.69, "X", font = 3, col = azul)
+  arrows(c(1, 3), 0.29, c(1.93, 2.07), 0.29,
+         length = 0.09, lwd = 1.5, col = verde)
+  text(c(1.45, 2.55), 0.13, c("Acumular", "Descontar"), col = verde)
+})()
 ```
 
 **Ecuación de valor**
 
-El pago de 800 está un año antes de la fecha focal. Su valor en $t=2$ es
+El acreedor espera un año más para recibir los 800. Al compensarlo por esa espera, el primer pago pasa a valer
 
 $$
-800(1.06)^{2-1}
-=
-800(1.06)
-=
-848.
+800(1.06)^{2-1}=848.
 $$
 
-El pago de 1 200 está un año después de la fecha focal. Su valor en $t=2$ es
+En cambio, recibe los 1 200 un año antes. El importe que, invertido durante un año al $6\%$, produce esos 1 200 es
 
 $$
 1\,200(1.06)^{2-3}
-=
-\frac{1\,200}{1.06}
-\approx
-1\,132.08.
+=\frac{1\,200}{1.06}
+\approx 1\,132.08.
 $$
 
-Entonces, la ecuación de valor en $t=2$ es
+Al sumar los dos valores en la fecha focal obtenemos
 
 $$
-X
-=
-800(1.06)
-+
-\frac{1\,200}{1.06}.
+X=800(1.06)+\frac{1\,200}{1.06}.
 $$
 
-De aquí,
+Por tanto,
 
 $$
-\boxed{X\approx1\,980.08}.
+\boxed{X\approx 1\,980.08}.
 $$
 
-El nuevo pago no es $800+1\,200=2\,000$, porque las dos obligaciones originales quedan a lados diferentes de la fecha focal: una se acumula y la otra se descuenta.
+El aplazamiento del primer pago aumenta su valor en 48. El anticipo del segundo lo reduce en aproximadamente 67.92. La reducción supera al aumento en 19.92. Si Paola pagara 2 000, entregaría al acreedor aproximadamente 19.92 de más en el año 2.
 
 **Comprobación con otra fecha focal**
 
-La independencia de la fecha focal nos permite comprobar el resultado con $t=0$.
-
-El valor presente de las obligaciones originales es
+Conservemos el valor de $X$ sin redondear. Para llevar la igualdad del año 2 al año 0, dividimos ambos miembros por $(1.06)^2$. Así obtenemos
 
 $$
-\frac{800}{1.06}
-+
-\frac{1\,200}{(1.06)^3}.
+\frac{800}{1.06}+\frac{1\,200}{(1.06)^3}
+=\frac{X}{(1.06)^2}.
 $$
 
-El pago sustituto se encuentra en $t=2$, por lo que su valor presente es
-
-$$
-\frac{X}{(1.06)^2}.
-$$
-
-La ecuación
-
-$$
-\frac{800}{1.06}
-+
-\frac{1\,200}{(1.06)^3}
-=
-\frac{X}{(1.06)^2}
-$$
-
-produce nuevamente
-
-$$
-X\approx1\,980.08.
-$$
-
-No es una segunda equivalencia: es la misma relación financiera expresada en otra fecha focal.
+Ambos contratos valen hoy aproximadamente 1 762.26. ¿Por qué descontamos los 1 200 durante tres años en esta comprobación y durante uno solo al calcular $X$?
 
 **Verificación con `tidyactuarial`**
 
-Las funciones `future_value()` y `present_value()` ya las conocemos del capítulo anterior; aquí las usamos para reproducir los dos traslados de la ecuación de valor.
+Las funciones `future_value()` y `present_value()` trasladan cada obligación al año 2. Luego usamos `pv_flow()` para valorar el contrato original en el año 0 y comparamos ese resultado con el valor presente del pago sustituto.
 
 ```{r}
 #| label: auditoria-sustitucion-obligaciones
 
-x_analitico <- 800 * 1.06 + 1200 / 1.06
-
-x_tidy <- future_value(
-  C = 800,            # monto de cada flujo
-  i = 0.06,           # tasa efectiva anual
-  t = 1               # tiempo, en años
-) +
-  present_value(
-    C = 1200,         # monto de cada flujo
-    i = 0.06,         # tasa efectiva anual
-    t = 1             # tiempo, en años
-  )
+tasa <- 0.06
+x_tidy <- future_value(C = 800, i = tasa, t = 1) +
+  present_value(C = 1200, i = tasa, t = 1)
 
 vp_original <- pv_flow(
-  cf = c(800, 1200),  # flujos, con signo
-  i = 0.06,           # tasa efectiva anual
-  t = c(1, 3)         # tiempos, en años
+  cf = c(800, 1200), t = c(1, 3), i = tasa
 )
-
-vp_sustituto <- present_value(
-  C = x_analitico,    # monto de cada flujo
-  i = 0.06,           # tasa efectiva anual
-  t = 2               # tiempo, en años
-)
+vp_sustituto <- present_value(C = x_tidy, i = tasa, t = 2)
 ```
-
-La primera comprobación reproduce directamente el valor del pago sustituto en $t=2$; la segunda lleva a $t=0$ tanto las obligaciones originales como el nuevo pago.
 
 ```{r}
 #| label: tabla-auditoria-sustitucion-obligaciones
 #| echo: false
 #| results: asis
 
+x_analitico <- 800 * 1.06 + 1200 / 1.06
+vp_analitico <- 800 / 1.06 + 1200 / 1.06^3
+stopifnot(
+  abs(x_analitico - x_tidy) < 1e-8,
+  abs(vp_analitico - vp_original) < 1e-8,
+  abs(vp_analitico - vp_sustituto) < 1e-8
+)
+
 tibble(
-  magnitud = c("Pago en t = 2", "Valor presente"),
-  analitico = c(x_analitico, vp_original),
-  tidyactuarial = c(x_tidy, vp_sustituto)
+  magnitud = c("Pago en t = 2", "VP original", "VP sustituto"),
+  analitico = c(x_analitico, vp_analitico, vp_analitico),
+  tidyactuarial = c(x_tidy, vp_original, vp_sustituto)
 ) |>
   tabla_comparacion(
-    titulo = "Sustitución de obligaciones: comprobación en dos fechas",
+    titulo = "Sustitución de obligaciones en los años 2 y 0",
     digits = 2
   )
 ```
@@ -1770,21 +1728,13 @@ La función detecta las raíces del $10\%$ y del $20\%$, en concordancia con la 
 El número de cambios de signo de los flujos es una señal de posible multiplicidad, pero no demuestra por sí solo cuántas tasas admisibles hay.
 :::
 
-Los casos de monto, fecha y tasa desconocidos se resumen ahora en una misma estructura:
+Cuando la incógnita sea un monto, una fecha o una tasa, guíese por estas cinco preguntas.
 
-$$
-\boxed{
-\text{construir la ecuación de valor}
-\;\longrightarrow\;
-\text{identificar la incógnita}
-\;\longrightarrow\;
-\text{estudiar su dominio}
-\;\longrightarrow\;
-\text{resolver}
-\;\longrightarrow\;
-\text{verificar}.
-}
-$$
+1. ¿Qué conjuntos de pagos deben valer lo mismo y en qué fecha?
+2. ¿Qué cantidad se desconoce?
+3. ¿Qué valores admite la incógnita según el contrato y la ley financiera?
+4. ¿Qué soluciones de la ecuación pertenecen a ese dominio?
+5. ¿Cada solución satisface la ecuación original? Si la búsqueda fue numérica, ¿qué parte del dominio se exploró?
 
 El software entra en las últimas etapas; la formulación financiera sigue siendo el punto de partida.
 
