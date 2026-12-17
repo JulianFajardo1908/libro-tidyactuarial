@@ -34,15 +34,11 @@ Cada propuesta identifica capítulo, sección, cambio y evidencia. Julián puede
 | 10 a 13 | Del seguimiento de perros asegurados al precio del amparo. | Distinguir los datos observados, la estimación de supervivencia, el valor del beneficio y la prima. |
 | 11 a 14 | Seguro temporal del cliente de 40 años. | Conservar capital, plazo y periodicidad. Al volver al año 5, precisar si la prima de ese instante ya se pagó. |
 
-### Propuesta de apertura del capítulo 2 · Pendiente de lectura
+### Lectura de enlace entre los capítulos 1 y 2 · Pendiente de aprobación
 
-> En el capítulo anterior aprendimos a trasladar un capital de una fecha a otra. Veamos ahora qué ocurre cuando Paola quiere reunir dos pagos en uno solo.
->
-> Al terminar el primer año debe pagar 800 y al terminar el tercero, 1 200. Paola propone hacer un solo pago al finalizar el segundo año. Si sumamos los dos montos, obtenemos 2 000. ¿Aceptaría usted esa suma si fuera el acreedor?
->
-> Antes de hacer cuentas, fíjese en las fechas. Por los primeros 800 tendría que esperar un año más. En cambio, recibiría los 1 200 un año antes. A una tasa efectiva anual del 6 %, ¿cuál de los dos cambios pesa más?
+El cierre del capítulo 1 plantea el problema. Al abrir el 2, Paola anota 2 000 y se detiene a considerar al acreedor. Al cerrar el ejemplo vuelve a la hoja con 1 980.08 y explica la diferencia. Revisar si este gesto y la pregunta al lector suenan naturales. Es una escena didáctica propuesta para el libro.
 
-Si Julián aprueba esta apertura, retomar la pregunta en el ejemplo de sustitución sin repetir todo el planteamiento. Mantener la definición formal de fecha focal después de la pregunta.
+**Revisión matemática independiente.** En la anticipación del capítulo 1, la renta unitaria y el valor de las primas se distinguen por el factor P. Para un capital unitario pagadero al cierre del año de fallecimiento y primas anuales anticipadas mientras viva el asegurado, el principio de equivalencia de primas netas da P × äₓ = Aₓ. Pendiente de aprobación independiente de la narrativa.
 
 ## Seguimiento del manuscrito
 
@@ -50,7 +46,7 @@ La primera inspección de estructura no equivale a una revisión de contenido. N
 
 | Capítulo | Estado editorial | Aprobación |
 |---|---|---|
-| [1. Tasas de interés y valor del dinero](01-tasas-interes.qmd) | Por revisar | Pendiente |
+| [1. Tasas de interés y valor del dinero](01-tasas-interes.qmd) | Cierre en revisión | Pendiente |
 | [2. Ecuaciones de valor](02-ecuaciones-valor.qmd) | Muestra parcial en revisión | Pendiente |
 | [3. Anualidades ciertas de nivel](03-anualidades-ciertas.qmd) | Por revisar | Pendiente |
 | [4. Anualidades ciertas variables y continuas](04-anualidades-variables-continuas.qmd) | Por revisar | Pendiente |
@@ -65,7 +61,7 @@ La primera inspección de estructura no equivale a una revisión de contenido. N
 | [13. Primas de seguros de vida](13-primas-seguros-vida.qmd) | Por revisar | Pendiente |
 | [14. Reservas de seguros de vida](14-reservas-seguros-vida.qmd) | Por revisar | Pendiente |
 
-## Primera lectura · Capítulo 2 · Revisión 13d53a9
+## Primera lectura · Capítulo 2 · Base 13d53a9 y enlace narrativo
 
 **Alcance.** Definición de ecuación de valor, ejemplo de sustitución de obligaciones y guía de cinco preguntas. El resto del capítulo queda pendiente.
 
@@ -82,7 +78,7 @@ La primera inspección de estructura no equivale a una revisión de contenido. N
 
 Con factor anual 53/50, la igualdad en el año 2 da X = 848 + 60000/53 = 104944/53. Al descontar al año 0, ambos calendarios valen 262360000/148877. Se muestran 1 980.08 y 1 762.26. A tasa cero el pago es 2 000. La diferencia con 2 000 depende de los importes y de la tasa, no solo de que haya pagos a ambos lados de la fecha focal.
 
-La tabla compara el cálculo algebraico y el paquete por separado en las dos fechas. Las pruebas usan tolerancia absoluta de 0.00000001 antes de redondear. Falta la inspección visual de las salidas compiladas.
+La tabla compara el cálculo algebraico y el paquete por separado en las dos fechas. Las pruebas usan tolerancia absoluta de 0.00000001 antes de redondear. La [compilación previa al enlace narrativo](https://github.com/JulianFajardo1908/libro-tidyactuarial/actions/runs/50108167866) pasó en HTML y PDF. Verificar la nueva compilación y revisar visualmente ambas salidas.
 
 ## Decisiones del autor
 
