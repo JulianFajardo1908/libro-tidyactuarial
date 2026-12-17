@@ -17,6 +17,33 @@ Cada propuesta identifica capítulo, sección, cambio y evidencia. Julián puede
 - **R.** Mostrar las operaciones que enseñan el método. Ocultar el formato y las pruebas internas. Ejecutar con la versión documentada del paquete y comparar antes de redondear.
 - **Composición.** Revisar web a 360, 768 y 1280 px y PDF a tamaño real cuando corresponda. Comprobar márgenes, fórmulas, tablas, gráficos, texto alternativo y legibilidad en escala de grises.
 
+## Voz del autor y continuidad de Paola
+
+**Criterio del autor.** Paola es la protagonista de la obra. Su historia debe avanzar con las decisiones que toma. Para revisar una escena, identificar qué sabe al entrar, qué debe decidir y qué podrá hacer después. Cuando el desarrollo formal se entiende por sí solo, dejarlo respirar.
+
+**Voz pendiente de contrastar con el autor.** Del libro anterior interesa cómo presenta un problema, justifica un paso delicado y cierra el ejemplo. De una explicación oral interesa cuándo anticipa una objeción del estudiante, se detiene o cambia de perspectiva. Distinguir rasgos actuales de hábitos que Julián prefiera dejar atrás. Validar una muestra antes de extenderla a los demás capítulos. Conservar fuera del repositorio las grabaciones y los textos de referencia personales.
+
+**Datos establecidos en el capítulo 1.** Paola vive en Bogotá, es contadora, trabaja en el área actuarial de una aseguradora, cursa un posgrado en actuaría y prepara el examen FM de la SOA. Aprovechar su formación contable al interpretar los resultados. Consultar al autor antes de añadir hechos biográficos.
+
+| Capítulos | Hilo existente | Qué verificar al editar |
+|---|---|---|
+| 1 y 2 | De mover un capital a renegociar dos pagos. | Abrir con la decisión de Paola y volver al mismo dilema al comprobar la equivalencia. |
+| 3 a 5 | El crédito del carro, las cuotas y los pagos que varían con el tiempo. | Recuperar en el 5 la oferta que escogió en el ejercicio del 3. Recordar los datos esenciales para quien no resolvió el ejercicio. |
+| 6 a 8 | Bonos, comité de inversiones y obligaciones del seguro educativo. | Distinguir valorar la cartera de decidir si protege los compromisos de la compañía. |
+| 9 y 12 | Dos solicitudes de renta vitalicia. | Mantener edades y supuestos. Anunciar en el 9 qué pregunta sobre la mesada espera hasta el 12. |
+| 10 a 13 | Del seguimiento de perros asegurados al precio del amparo. | Distinguir los datos observados, la estimación de supervivencia, el valor del beneficio y la prima. |
+| 11 a 14 | Seguro temporal del cliente de 40 años. | Conservar capital, plazo y periodicidad. Al volver al año 5, precisar si la prima de ese instante ya se pagó. |
+
+### Propuesta de apertura del capítulo 2 · Pendiente de lectura
+
+> En el capítulo anterior aprendimos a trasladar un capital de una fecha a otra. Veamos ahora qué ocurre cuando Paola quiere reunir dos pagos en uno solo.
+>
+> Al terminar el primer año debe pagar 800 y al terminar el tercero, 1 200. Paola propone hacer un solo pago al finalizar el segundo año. Si sumamos los dos montos, obtenemos 2 000. ¿Aceptaría usted esa suma si fuera el acreedor?
+>
+> Antes de hacer cuentas, fíjese en las fechas. Por los primeros 800 tendría que esperar un año más. En cambio, recibiría los 1 200 un año antes. A una tasa efectiva anual del 6 %, ¿cuál de los dos cambios pesa más?
+
+Si Julián aprueba esta apertura, retomar la pregunta en el ejemplo de sustitución sin repetir todo el planteamiento. Mantener la definición formal de fecha focal después de la pregunta.
+
 ## Seguimiento del manuscrito
 
 La primera inspección de estructura no equivale a una revisión de contenido. Ningún capítulo tiene aprobación del autor en esta edición.
