@@ -27,7 +27,7 @@ En la muestra escrita, el autor dirige la atención a un detalle de la gráfica,
 
 **Prueba de lectura pendiente.** Capítulo 2, sustitución de obligaciones. Tras el diagrama, señalar la posición de los dos pagos respecto de la fecha focal antes de justificar la acumulación y el descuento. Conservar la escena inicial y el desenlace. Evaluar este ajuste antes de extenderlo.
 
-**Datos establecidos en el capítulo 1.** Paola vive en Bogotá, es contadora, trabaja en el área actuarial de una aseguradora, cursa un posgrado en actuaría y prepara el examen FM de la SOA. Aprovechar su formación contable al interpretar los resultados. Consultar al autor antes de añadir hechos biográficos.
+**Datos establecidos en el capítulo 1.** Paola tiene 40 años, vive en Bogotá, es contadora, trabaja en el área actuarial de una aseguradora, cursa un posgrado en actuaría y prepara el examen FM de la SOA. Aprovechar su formación contable al interpretar los resultados. Consultar al autor antes de añadir hechos biográficos.
 
 | Capítulos | Hilo existente | Qué verificar al editar |
 |---|---|---|
@@ -46,11 +46,11 @@ El cierre del capítulo 1 plantea el problema. Al abrir el 2, Paola anota 2 000 
 
 ## Seguimiento del manuscrito
 
-La primera inspección de estructura no equivale a una revisión de contenido. Ningún capítulo tiene aprobación del autor en esta edición.
+La primera inspección de estructura no equivale a una revisión de contenido. Ningún capítulo cuenta aún con aprobación integral. Las aprobaciones parciales se detallan al final.
 
 | Capítulo | Estado editorial | Aprobación |
 |---|---|---|
-| [1. Tasas de interés y valor del dinero](01-tasas-interes.qmd) | Cierre en revisión | Pendiente |
+| [1. Tasas de interés y valor del dinero](01-tasas-interes.qmd) | §1.1 aprobada · Sigue §1.2 · Cierre en revisión | Parcial |
 | [2. Ecuaciones de valor](02-ecuaciones-valor.qmd) | Muestra parcial en revisión | Pendiente |
 | [3. Anualidades ciertas de nivel](03-anualidades-ciertas.qmd) | Por revisar | Pendiente |
 | [4. Anualidades ciertas variables y continuas](04-anualidades-variables-continuas.qmd) | Por revisar | Pendiente |
@@ -86,4 +86,15 @@ La tabla compara el cálculo algebraico y el paquete por separado en las dos fec
 
 ## Decisiones del autor
 
-Sin decisiones de contenido registradas. La creación de la rama y del borrador solo inicia la revisión.
+### 17 de diciembre de 2026 · Capítulo 1 · §1.1 aprobada íntegramente
+
+Julián Mauricio Fajardo aprobó la propuesta completa de «Propósito del capítulo» en la revisión por secciones del [PR #9](https://github.com/JulianFajardo1908/libro-tidyactuarial/pull/9), sobre la [versión c4fc92a](https://github.com/JulianFajardo1908/libro-tidyactuarial/blob/c4fc92a55e71e0b53f07010d880db7613a71ec0c/01-tasas-interes.qmd#L19).
+
+- 1.1-A. Abrir con las dos cotizaciones del primer ejercicio analítico.
+- 1.1-B. Presentar la función de acumulación como eje del capítulo.
+- 1.1-C. Plantear primero el problema matemático y después usar R y `tidyactuarial` para calcular y verificar.
+- 1.1-D. Presentar a Paola a sus 40 años y explicar su motivación académica.
+- 1.1-E. Retomar la pregunta en la síntesis (§1.18). La tasa efectiva de la segunda opción es (1 + 0.10/12)^12 − 1 ≈ 10.4713 %, superior al 10.40 % de la primera. Se aprobó el retorno a la pregunta. La redacción de la síntesis se revisará en su turno.
+- 1.1-F. Mantener una apertura sobria, sin recuadros, código ni ilustraciones adicionales.
+
+Siguiente lectura de autor: §1.2, «Perspectiva histórica». Las demás secciones, la composición final y el enlace con el capítulo 2 siguen pendientes.

@@ -18,13 +18,23 @@ $$
 
 ## Propósito del capítulo
 
-Antes de valorar anualidades, préstamos, bonos o, más adelante, pagos sujetos a contingencias de vida, hay que entender bien cómo se acumula y cómo se descuenta un pago cierto. De eso se encarga la teoría del interés: nos da el lenguaje financiero básico de todo lo que sigue.
+Suponga que le ofrecen dos alternativas de inversión. La primera reconoce una tasa efectiva anual del $10.40\%$, mientras que la segunda ofrece una tasa nominal anual del $10\%$, convertible mensualmente. ¿Cuál de las dos elegiría? ¿Es suficiente comparar los porcentajes anunciados para tomar una decisión?
 
-Esta base también sirve para prepararse para el examen FM de la Society of Actuaries (SOA). La acumulación, el descuento, las tasas equivalentes, las anualidades, los préstamos, los bonos y la inmunización son el lenguaje necesario para enfrentarse a la inmensa teoría actuarial. No se trata de memorizar fórmulas, sino de identificar fechas, reconocer la convención de la tasa, construir los factores y comprobar que el resultado tenga sentido.[^soa-fm]
+Antes de valorar anualidades, préstamos, bonos o, más adelante, pagos sujetos a contingencias de vida, es necesario comprender cómo se acumula y cómo se descuenta un pago cierto. La teoría del interés proporciona los fundamentos matemáticos que nos permiten trasladar capitales entre diferentes fechas y establecer las condiciones bajo las cuales dos operaciones financieras son equivalentes.
 
-Primero va la matemática y después el código. R y `tidyactuarial` entran cuando el cálculo lo justifica: para verificar equivalencias, comparar escenarios y auditar resultados.
+A lo largo de este capítulo estudiaremos las distintas formas de expresar una tasa de interés y la relación que existe entre ellas. Veremos cómo la **función de acumulación** permite reunir, bajo una misma estructura matemática, el interés simple, el interés compuesto, las tasas de descuento y la fuerza de interés.
 
-En los ejemplos aplicados nos acompañará **Paola**, una contadora de formación que vive en Bogotá, trabaja en el área actuarial de una aseguradora, cursa un posgrado en actuaría y se prepara para los exámenes de la SOA, empezando por el FM. Por su formación, las preguntas le llegan por dos lados: el del cálculo financiero y el de los estados financieros. Sus decisiones (dónde colocar los excedentes de tesorería de la compañía, qué CDT escoger, cómo leer el extracto de su cooperativa o qué hacer con una bonificación) son el tipo de preguntas que este capítulo enseña a responder.
+Estos conceptos constituyen, además, una parte fundamental de la preparación para el examen FM (*Financial Mathematics*) de la Society of Actuaries (SOA). Más importante que memorizar una colección de fórmulas será aprender a identificar las fechas que intervienen en una operación financiera, reconocer la convención bajo la cual se expresa una tasa, construir los factores de acumulación y descuento correspondientes e interpretar los resultados obtenidos.[^soa-fm]
+
+En el desarrollo de los ejemplos abordaremos inicialmente el problema desde el punto de vista matemático. Una vez comprendido el procedimiento, utilizaremos R y las funciones del paquete `tidyactuarial` para efectuar los cálculos, verificar equivalencias, comparar escenarios y evaluar la coherencia de los resultados.
+
+En los ejemplos aplicados nos acompañará **Paola**, una contadora de 40 años que vive en Bogotá, trabaja en el área actuarial de una compañía de seguros y cursa un posgrado en actuaría. Actualmente se prepara para presentar el primero de sus exámenes de la SOA, el examen FM.
+
+Su formación como contadora le ha permitido familiarizarse con muchas de las operaciones financieras que estudiaremos. Sin embargo, ahora desea comprender con mayor profundidad los fundamentos matemáticos que las sustentan.
+
+¿Qué alternativa de inversión debería recomendar para los excedentes de tesorería de la compañía? ¿Cómo puede determinar la tasa de interés que le reconoce su cooperativa a partir de los saldos que aparecen en sus extractos? ¿Cuál de varios certificados de depósito a término (CDT) le ofrece el mayor rendimiento?
+
+Estas son algunas de las preguntas que aprenderemos a responder a lo largo del capítulo.
 
 ## Perspectiva histórica
 
@@ -4080,6 +4090,14 @@ El valor del dinero en el tiempo es la base financiera de buena parte de la mate
 La función de acumulación nos permitió reunir en una sola estructura el interés simple, el interés compuesto, las tasas efectivas y nominales, las tasas de descuento y la fuerza de interés. Con los factores $a(s,t)$ y $v(s,t)$ vimos además que una operación financiera no siempre depende solo de la longitud del intervalo: cuando la ley de acumulación varía con el tiempo, también importa dónde está ubicada.
 
 Esto pesa mucho en la práctica. Una tasa efectiva anual, una nominal convertible mensualmente, una fuerza de interés y una tasa de descuento bancario pueden tener porcentajes parecidos y, sin embargo, representar operaciones distintas. Para compararlas hay que identificar primero la convención y, si es necesario, expresarlas sobre una base común. En Colombia esto se ve a diario: un CDT en E.A., un crédito en N.M.V., una tasa anticipada en N.T.A. o un crédito atado al IBR hablan de la misma ley financiera con acentos distintos.
+
+Volvamos a la pregunta que nos hicimos al comenzar el capítulo. ¿Cuál de las dos alternativas produce el mayor monto al cabo de un año? La tasa nominal anual del $10\%$ convertible mensualmente equivale a una tasa efectiva anual de
+
+$$
+\left(1+\frac{0.10}{12}\right)^{12}-1\approx 10.4713\%.
+$$
+
+Observe que, aunque el porcentaje anunciado es menor, la segunda alternativa supera el $10.40\%$ efectivo anual de la primera. Para un mismo capital inicial y en igualdad de las demás condiciones, elegiríamos la segunda.
 
 También vimos que los aportes y retiros obligan a precisar qué entendemos por rendimiento. El TWR mide el desempeño de la inversión eliminando el efecto de los flujos externos; el MWRR incorpora su monto y su momento; y el DWR del Exam FM es una aproximación con interés simple. Es un buen ejemplo de una regla que repetiremos a lo largo del libro: **antes de calcular, hay que identificar exactamente qué magnitud financiera se está midiendo**.
 
