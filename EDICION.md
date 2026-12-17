@@ -21,7 +21,11 @@ Cada propuesta identifica capítulo, sección, cambio y evidencia. Julián puede
 
 **Criterio del autor.** Paola es la protagonista de la obra. Su historia debe avanzar con las decisiones que toma. Para revisar una escena, identificar qué sabe al entrar, qué debe decidir y qué podrá hacer después. Cuando el desarrollo formal se entiende por sí solo, dejarlo respirar.
 
-**Voz pendiente de contrastar con el autor.** Del libro anterior interesa cómo presenta un problema, justifica un paso delicado y cierra el ejemplo. De una explicación oral interesa cuándo anticipa una objeción del estudiante, se detiene o cambia de perspectiva. Distinguir rasgos actuales de hábitos que Julián prefiera dejar atrás. Validar una muestra antes de extenderla a los demás capítulos. Conservar fuera del repositorio las grabaciones y los textos de referencia personales.
+**Voz del autor · Edición de intervención mínima.** Conservar la narración del manuscrito, el registro universitario y la continuidad de Paola. Ajustar solo cuando se pueda identificar una mejora de claridad, precisión o lectura. Evitar añadir escenas para ilustrar un rasgo personal. Mantener los materiales de referencia fuera del repositorio.
+
+En la muestra escrita, el autor dirige la atención a un detalle de la gráfica, explica por qué escoge un procedimiento y recupera situaciones conocidas para formular otra pregunta matemática. Aplicar estos recursos donde aporten algo. Evitar repetir fórmulas de tratamiento al lector de manera mecánica.
+
+**Prueba de lectura pendiente.** Capítulo 2, sustitución de obligaciones. Tras el diagrama, señalar la posición de los dos pagos respecto de la fecha focal antes de justificar la acumulación y el descuento. Conservar la escena inicial y el desenlace. Evaluar este ajuste antes de extenderlo.
 
 **Datos establecidos en el capítulo 1.** Paola vive en Bogotá, es contadora, trabaja en el área actuarial de una aseguradora, cursa un posgrado en actuaría y prepara el examen FM de la SOA. Aprovechar su formación contable al interpretar los resultados. Consultar al autor antes de añadir hechos biográficos.
 
