@@ -17,11 +17,15 @@ $$
 
 ## Propósito del capítulo
 
-En el capítulo anterior vimos cómo trasladar un capital entre fechas mediante factores de acumulación y de descuento. El paso siguiente es comparar **conjuntos de pagos** que ocurren en momentos diferentes.
+Paola anotó en una hoja los dos pagos que tenía pendientes. Debía entregar 800 al finalizar el primer año y 1 200 al finalizar el tercero. Quería hacer un solo pago al terminar el segundo año.
 
-Este problema aparece cuando una deuda se sustituye por otra, cuando varias obligaciones se reemplazan por un único pago, cuando se modifica el calendario de un préstamo o cuando se comparan los ingresos y egresos de una inversión. En todos estos casos, sumar directamente cantidades ubicadas en fechas diferentes ignora el valor temporal del dinero.
+Sumó los dos montos y escribió 2 000. Antes de proponerle esa suma al acreedor, volvió a mirar las fechas.
 
-Nuestra herramienta fundamental será la **ecuación de valor**: una igualdad financiera que se obtiene después de expresar todos los flujos en una fecha común, llamada **fecha focal** o **fecha de valoración**.
+Póngase usted por un momento en el lugar de quien va a recibir el dinero. Por los 800 tendría que esperar un año más. En cambio, los 1 200 los recibiría un año antes. Si en ambos casos la diferencia es de un año, ¿se compensan los dos efectos?
+
+Paola decidió hacer las cuentas con la tasa que habían pactado, el $6\%$ efectivo anual. Al terminar el ejemplo de sustitución de obligaciones veremos qué suma conserva el valor de ambos compromisos.
+
+En el capítulo anterior aprendimos a trasladar un capital entre fechas. Ahora usaremos esa misma herramienta para comparar **conjuntos de pagos**. Llamaremos **fecha focal** o **fecha de valoración** a la fecha común en la que hacemos la comparación. Al igualar los valores de ambos conjuntos en esa fecha obtenemos una **ecuación de valor**.
 
 ## Perspectiva histórica
 
@@ -536,11 +540,9 @@ La sustitución no exige que los montos nominales de las obligaciones originales
 ### Monto desconocido
 
 ::: {.callout-tip title="Ejemplo. Sustitución de obligaciones" icon=false}
-Paola debe pagar 800 al finalizar el primer año y 1 200 al finalizar el tercero. El acreedor acepta sustituir ambas obligaciones por un solo pago al finalizar el segundo año. La tasa efectiva anual pactada es del $6\%$.
+Volvamos a los 2 000 que Paola anotó al comienzo del capítulo. Para averiguar si el año de espera se compensa con el año de anticipo, comparemos los dos calendarios desde la perspectiva del acreedor.
 
-**¿Sería justo para ambas partes acordar un pago de 2 000?**
-
-Desde la perspectiva del acreedor, comparemos dos alternativas. Con el contrato original recibe 800 en $t=1$ y 1 200 en $t=3$. Con el nuevo contrato solo recibe $X$ en $t=2$. Tomemos como fecha focal el momento en que Paola hará el pago sustituto.
+El contrato original le da derecho a recibir 800 en $t=1$ y 1 200 en $t=3$. Con el cambio recibiría únicamente $X$ en $t=2$. Tomemos el año 2 como fecha focal y usemos la tasa efectiva anual pactada del $6\%$.
 
 ```{r}
 #| label: flujo-obligaciones-originales
@@ -650,6 +652,8 @@ tibble(
     digits = 2
   )
 ```
+
+Paola volvió a la hoja y, al lado de los 2 000, escribió 1 980.08. Esta vez podía explicar la diferencia. Los dos plazos eran iguales, pero el interés que compensaba la espera se calculaba sobre 800 y el descuento por el anticipo se aplicaba a un pago de 1 200.
 
 La equivalencia se estableció con la tasa contractual del $6\%$. Si después cambian las tasas de mercado, el acuerdo sigue cumpliendo la ecuación de valor con la tasa pactada, aunque su valor económico de mercado sí puede cambiar para alguna de las partes.
 :::
