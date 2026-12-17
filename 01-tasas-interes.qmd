@@ -4093,17 +4093,18 @@ Por eso, conocer las equivalencias entre tasas no significa que se puedan sustit
 
 ### Anticipación: el interés técnico en seguros de vida
 
-La misma lógica reaparecerá cuando estudiemos contingencias de vida. Considere, por ejemplo, una prima neta nivelada $P$ para un seguro de vida entera:
+La misma lógica reaparecerá cuando estudiemos contingencias de vida. Considere, por ejemplo, un seguro de vida entera con capital unitario, pagadero al final del año de fallecimiento, y prima neta anual nivelada $P$, pagadera al comienzo de cada año mientras viva el asegurado:
 
 $$
 P\ddot{a}_x=A_x.
 $$
 
-Aquí $\ddot{a}_x$ representa el valor actuarial presente de las primas y $A_x$ el valor actuarial presente del beneficio por muerte. Ambos dependen de la ley financiera utilizada para descontar pagos futuros, además de las probabilidades de supervivencia y muerte.
+Aquí $\ddot{a}_x$ es el valor actuarial presente de una renta vitalicia anticipada de una unidad por año. Al multiplicarlo por $P$ obtenemos el valor actuarial presente de las primas. Por el principio de equivalencia, este valor coincide con $A_x$, el valor actuarial presente del beneficio por muerte. Ambos dependen de la ley financiera utilizada para descontar pagos futuros, además de las probabilidades de supervivencia y muerte.
 
 Así, cuando incorporemos la mortalidad, el componente financiero de este capítulo no desaparece; lo que cambia es la naturaleza de los flujos, que dejan de ser ciertos y pasan a depender también de eventos contingentes.
 
 ## Transición al capítulo siguiente
 
-Pero antes de llegar ahí necesitamos una herramienta más. Hasta ahora hemos trasladado sobre todo capitales individuales entre fechas. En el siguiente capítulo estudiaremos las **ecuaciones de valor**, que nos permiten reunir varios flujos en una fecha focal y plantear relaciones de equivalencia entre obligaciones financieras.
+Volvamos por un momento a los pagos ciertos. Paola tiene dos obligaciones y quisiera saldarlas con un solo pago. Ya sabe cómo trasladar cada monto de una fecha a otra. Le queda una pregunta. Si cambia las fechas de pago, ¿cuánto debería entregar para que el acuerdo conserve su valor para ambas partes?
 
+En el próximo capítulo formularemos esa pregunta mediante una **ecuación de valor**.
