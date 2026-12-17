@@ -213,7 +213,7 @@ local({
       if (any(matematicas)) partes[matematicas] <- formula(partes[matematicas])
       paste0(partes, collapse = "")
     }
-    cat('\n\n<style>
+    cat('\n\n~~~{=html}\n<style>
 #simbolos-interes {width:100%;line-height:1.35}
 #simbolos-interes th, #simbolos-interes td {padding:.34em .55em;border:0;text-align:left}
 #simbolos-interes th:first-child:not([colspan]) {width:18%;text-align:center}
@@ -228,7 +228,7 @@ local({
                  vapply(filas, significado, character(1)), '</td></tr>\n'), sep = "")
       cat('</tbody>\n')
     }
-    cat('</table>\n\n')
+    cat('</table>\n~~~\n\n')
   }
 })
 ```
