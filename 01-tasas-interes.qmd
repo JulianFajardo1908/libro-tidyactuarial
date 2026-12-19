@@ -18,73 +18,309 @@ $$
 
 ## Propósito del capítulo
 
-Antes de valorar anualidades, préstamos, bonos o, más adelante, pagos sujetos a contingencias de vida, hay que entender bien cómo se acumula y cómo se descuenta un pago cierto. De eso se encarga la teoría del interés: nos da el lenguaje financiero básico de todo lo que sigue.
+Suponga que le ofrecen dos alternativas de inversión. La primera reconoce una tasa efectiva anual del $10.40\%$, mientras que la segunda ofrece una tasa nominal anual del $10\%$, convertible mensualmente. ¿Cuál de las dos elegiría? ¿Es suficiente comparar los porcentajes anunciados para tomar una decisión?
 
-Esta base también sirve para prepararse para el examen FM de la Society of Actuaries (SOA). La acumulación, el descuento, las tasas equivalentes, las anualidades, los préstamos, los bonos y la inmunización son el lenguaje necesario para enfrentarse a la inmensa teoría actuarial. No se trata de memorizar fórmulas, sino de identificar fechas, reconocer la convención de la tasa, construir los factores y comprobar que el resultado tenga sentido.[^soa-fm]
+Antes de valorar anualidades, préstamos, bonos o, más adelante, pagos sujetos a contingencias de vida, es necesario comprender cómo se acumula y cómo se descuenta un pago cierto. La teoría del interés proporciona los fundamentos matemáticos que nos permiten trasladar capitales entre diferentes fechas y establecer las condiciones bajo las cuales dos operaciones financieras son equivalentes.
 
-Primero va la matemática y después el código. R y `tidyactuarial` entran cuando el cálculo lo justifica: para verificar equivalencias, comparar escenarios y auditar resultados.
+A lo largo de este capítulo estudiaremos las distintas formas de expresar una tasa de interés y la relación que existe entre ellas. Veremos cómo la **función de acumulación** permite reunir, bajo una misma estructura matemática, el interés simple, el interés compuesto, las tasas de descuento y la fuerza de interés.
 
-En los ejemplos aplicados nos acompañará **Paola**, una contadora de formación que vive en Bogotá, trabaja en el área actuarial de una aseguradora, cursa un posgrado en actuaría y se prepara para los exámenes de la SOA, empezando por el FM. Por su formación, las preguntas le llegan por dos lados: el del cálculo financiero y el de los estados financieros. Sus decisiones (dónde colocar los excedentes de tesorería de la compañía, qué CDT escoger, cómo leer el extracto de su cooperativa o qué hacer con una bonificación) son el tipo de preguntas que este capítulo enseña a responder.
+Estos conceptos constituyen, además, una parte fundamental de la preparación para el examen FM (*Financial Mathematics*) de la Society of Actuaries (SOA). Más importante que memorizar una colección de fórmulas será aprender a identificar las fechas que intervienen en una operación financiera, reconocer la convención bajo la cual se expresa una tasa, construir los factores de acumulación y descuento correspondientes e interpretar los resultados obtenidos.[^soa-fm-capitulo-01]
+
+En el desarrollo de los ejemplos abordaremos inicialmente el problema desde el punto de vista matemático. Una vez comprendido el procedimiento, utilizaremos R y las funciones del paquete `tidyactuarial` para efectuar los cálculos, verificar equivalencias, comparar escenarios y evaluar la coherencia de los resultados.
+
+En los ejemplos aplicados nos acompañará **Paola**, una contadora de 40 años que vive en Bogotá, trabaja en el área actuarial de una compañía de seguros y cursa un posgrado en actuaría. Actualmente se prepara para presentar el primero de sus exámenes de la SOA, el examen FM.
+
+Su formación como contadora le ha permitido familiarizarse con muchas de las operaciones financieras que estudiaremos. Sin embargo, ahora desea comprender con mayor profundidad los fundamentos matemáticos que las sustentan.
+
+¿Qué alternativa de inversión debería recomendar para los excedentes de tesorería de la compañía? ¿Cómo puede determinar la tasa de interés que le reconoce su cooperativa a partir de los saldos que aparecen en sus extractos? ¿Cuál de varios certificados de depósito a término (CDT) le ofrece el mayor rendimiento?
+
+Estas son algunas de las preguntas que aprenderemos a responder a lo largo del capítulo.
 
 ## Perspectiva histórica
 
-Una unidad monetaria disponible hoy no vale lo mismo que esa misma unidad en una fecha futura. Entre un momento y otro intervienen el tiempo, la posibilidad de invertir, la inflación, el riesgo y la incertidumbre, y la tasa de interés es la forma de reunir todo eso en una sola medida para comparar capitales ubicados en fechas distintas.
+Una unidad monetaria disponible hoy puede adquirir un valor diferente al que tendrá esa misma unidad en una fecha futura. La posibilidad de invertirla, el tiempo durante el cual permanecerá invertida, la inflación y los riesgos asociados a la operación son algunos de los elementos que intervienen en su valoración.
 
-La necesidad de valorar el uso del dinero es mucho más antigua que la matemática actuarial. En la Grecia clásica ya existían préstamos para financiar expediciones marítimas: el prestamista aportaba el capital para comprar mercancías o preparar el viaje; si la nave regresaba con éxito, el préstamo se devolvía junto con el interés acordado, pero si el barco o la carga se perdían bajo las condiciones previstas en el contrato, el prestamista podía perder parte o la totalidad de su dinero. Algunos de estos acuerdos aparecen en discursos judiciales atenienses, como *Contra Lácrito*, atribuido a Demóstenes.[^demostenes]
+La necesidad de asignar un valor al uso del dinero es mucho más antigua que la matemática actuarial.
 
-Estos préstamos marítimos nos sirven para entender el origen de ciertas ideas actuariales. El interés no pagaba solamente el uso del dinero durante la travesía: también cubría el riesgo de naufragio, captura o pérdida de la mercancía. En una misma operación convivían el financiamiento, el rendimiento y una forma elemental de transferencia del riesgo. Todavía no era un seguro en el sentido moderno, pero sí un antecedente claro de los contratos marítimos posteriores.[^prestamos-maritimos]
+En la Grecia clásica ya se celebraban contratos de préstamo destinados a financiar expediciones marítimas. El prestamista proporcionaba el capital necesario para adquirir mercancías o preparar el viaje y, dependiendo de las condiciones pactadas, podía perder parte o la totalidad de su dinero si la expedición fracasaba.
 
-El interés también ha despertado preguntas morales. La Biblia no formula una teoría financiera, pero deja ver una preocupación clara por evitar que el préstamo se vuelva un instrumento de explotación: la ley mosaica prohibía cobrar interés al israelita pobre que necesitaba ayuda (Éxodo 22:25) y distinguía ese préstamo de auxilio de otras relaciones económicas mencionadas en Deuteronomio 23:19-20.[^biblia-interes] La discusión histórica no era solo cuánto cobrar, sino en qué circunstancias era justo hacerlo.
+![Embarcación mercante griega. Recreación artística.](imagenes/mercante-griego.png){width=39% fig-align="center" fig-alt="Mercante griego de vela cuadrada con ánforas a bordo. Recreación artística."}
 
-Con el crecimiento del comercio europeo, los cálculos financieros empezaron a sistematizarse. Entre los siglos XVI y XVII, autores como Jean Trenchant, Simon Stevin y Richard Witt elaboraron tablas y procedimientos para trabajar con interés compuesto y anualidades. La obra de Witt, publicada en 1613, contiene uno de los primeros tratamientos extensos en lengua inglesa sobre la valoración de anualidades con interés compuesto.[^lewin]
+Uno de estos contratos aparece en el discurso *Contra Lácrito*, atribuido a Demóstenes. En él se registra un préstamo de 3 000 dracmas, por el cual se reconocían 225 dracmas de interés por cada 1 000 prestadas. Sin embargo, si la embarcación emprendía el viaje de regreso después de cierta fecha, el interés ascendía a 300 dracmas por cada 1 000.[^historia-01-2]
 
-Con los años, estas ideas dejaron de ser simples procedimientos comerciales y se volvieron una estructura matemática para trasladar capitales entre fechas. Acumular un capital hacia el futuro, descontar un pago hacia una fecha anterior y hallar tasas financieramente equivalentes son tres caras del mismo problema: comparar dinero ubicado en momentos distintos.
+En el primer caso, la tasa de interés correspondiente al viaje era
 
-[^demostenes]: Demóstenes, *Contra Lácrito*, discurso 35, contiene un contrato marítimo ateniense en el que el pago depende de las condiciones del viaje: <https://topostext.org/work/435>.
+$$
+\frac{225}{1\,000}=0.225=22.5\%,
+$$
 
-[^prestamos-maritimos]: Para una discusión histórica reciente de los préstamos marítimos griegos y su función económica, véase la reseña académica de *The Historical and Legal Context of the Athenian Maritime Loan*: <https://bmcr.brynmawr.edu/2026/2026.02.05/>.
+mientras que, en el segundo,
 
-[^biblia-interes]: Éxodo 22:25 y Deuteronomio 23:19-20. Véase también la explicación contextual en <https://www.jw.org/es/biblioteca/biblia/biblia-estudio/libros/exodo/22/>.
+$$
+\frac{300}{1\,000}=0.30=30\%.
+$$
 
-[^lewin]: C. G. Lewin, “An Early Book on Compound Interest”, disponible en <https://www.actuaries.org.uk/system/files/documents/pdf/0121-0132.pdf>.
+Observe que ambas tasas corresponden a la operación que se estaba financiando. ¿Podríamos afirmar, a partir de esta información, que el prestamista obtenía una rentabilidad anual del $22.5\%$ o del $30\%$?
 
-[^soa-fm]: Society of Actuaries, «Financial Mathematics Exam—December 2026», temario del examen FM, <https://www.soa.org/globalassets/assets/files/edu/2026/fall/syllabi/2026-12-exam-fm-syllabus.pdf>, consultado en noviembre de 2026.
+Para responder esta pregunta necesitaríamos conocer, entre otros aspectos, la duración de la operación.
+
+Estos préstamos marítimos resultan particularmente interesantes desde el punto de vista actuarial. En una misma operación económica confluían el financiamiento, la remuneración del capital y la transferencia de ciertos riesgos asociados a la navegación. Su estudio permite reconocer algunos de los antecedentes históricos de los contratos de seguro marítimo.[^historia-01-3]
+
+El cobro de intereses también ha suscitado, desde la antigüedad, importantes consideraciones de carácter ético. En la ley mosaica, por ejemplo, se prohibía cobrar intereses al israelita pobre que necesitaba ayuda (Éxodo 22:25). Por su parte, Deuteronomio 23:19-20 establecía una distinción entre los préstamos concedidos a otros israelitas y aquellos otorgados a extranjeros. Estas disposiciones muestran que la discusión acerca del interés comprendía también las circunstancias en las que se efectuaba el préstamo y la relación existente entre las partes.[^historia-01-4]
+
+Con el desarrollo del comercio europeo, los procedimientos empleados para realizar cálculos financieros comenzaron a sistematizarse. Durante los siglos XVI y XVII, autores como Jean Trenchant, Simon Stevin y Richard Witt contribuyeron al desarrollo de tablas y procedimientos para el cálculo del interés compuesto y la valoración de anualidades.
+
+En 1582, Simon Stevin publicó una obra dedicada al estudio del interés, en la que incluyó ejemplos y tablas de interés compuesto. Posteriormente, en 1613, Richard Witt publicó *Arithmeticall Questions*, considerada una obra fundamental en la historia del interés compuesto en lengua inglesa.[^historia-01-5]
+
+```{r}
+#| label: cronologia-interes-capitulo-01
+#| echo: false
+#| results: asis
+#| fig-width: 5
+#| fig-height: 1.45
+#| out-width: "100%"
+#| fig-alt: "Antigüedad, ética del préstamo. Siglo IV a. e. c., préstamos marítimos. Tablas de Jean Trenchant en 1558, Simon Stevin en 1582 y Richard Witt en 1613."
+local({
+  titulo <- "De los préstamos a las tablas de interés"
+  nota <- "Secuencia cronológica sin escala temporal."
+  fechas <- c("Antigüedad", "Siglo IV a. e. c.", "1558", "1582", "1613")
+  hitos <- c("Ética del\npréstamo", "Préstamos\nmarítimos",
+             "Jean\nTrenchant", "Simon\nStevin", "Richard\nWitt")
+  tonos <- rep(c("#93601e", "#1f4e79"), c(2, 3))
+  if (knitr::is_html_output()) {
+    cat('
+<style>
+.historia-interes {margin:1.4em 0; container-type:inline-size}
+.historia-interes ol {padding:0; margin:1em 0; display:flex; list-style:none}
+.historia-interes li {flex:1; text-align:center; margin:0; font-size:.9em}
+.historia-interes time {display:block; font-weight:bold}
+.historia-interes time::after {content:"";display:block; height:10px; margin:.6em 0;
+background:radial-gradient(circle,currentColor 4px,transparent 5px),linear-gradient(#7997ab,#7997ab) center/100% 1px no-repeat}
+@container (max-width: 36rem) {
+  .historia-interes ol {display:block; border-left:1px solid #7997ab; margin-left:6px}
+  .historia-interes li {display:grid;grid-template-columns:44% 56%;text-align:left;padding:.5em 0 .5em 1em;position:relative}
+  .historia-interes time::after {position:absolute;left:-5px;top:50%;margin:-5px 0 0;width:10px}
+}
+</style>
+<div class="historia-interes"><strong>', titulo, '</strong><ol>', sep = "")
+    for (k in seq_along(hitos)) {
+      cat('<li><time style="color:', tonos[k], '">', fechas[k],
+          '</time><span>', sub("\n", " ", hitos[k]), '</span></li>', sep = "")
+    }
+    cat('</ol><small><em>', nota, '</em></small></div>' , "\n\n", sep = "")
+  } else {
+    x <- seq(.1, .9, length.out = 5)
+    estilo <- function(tam, color, cara = "plain") {
+      grid::gpar(fontsize = tam, col = color, fontface = cara, lineheight = 1.05)
+    }
+    grid::grid.newpage()
+    grid::grid.text(titulo, .01, .91, just = "left",
+                    gp = estilo(9.5, "#1f4e79", "bold"))
+    grid::grid.lines(c(.1, .9), c(.57, .57), gp = grid::gpar(col = "#7997ab"))
+    grid::grid.circle(x, .57, r = grid::unit(2.8, "pt"),
+                      gp = grid::gpar(fill = tonos, col = NA))
+    grid::grid.text(fechas, x, .71, gp = estilo(7.8, tonos, "bold"))
+    grid::grid.text(hitos, x, .35, gp = estilo(8, "#141919"))
+    grid::grid.text(nota, .5, .08, gp = estilo(7.2, "#43576a", "italic"))
+  }
+})
+```
+
+Con el paso del tiempo, estos procedimientos dieron lugar a una estructura matemática que permite estudiar la evolución del valor del dinero.
+
+Acumular un capital hasta una fecha futura, descontar un pago hasta una fecha anterior y determinar tasas financieramente equivalentes son distintas manifestaciones de un mismo problema matemático que estudiaremos a lo largo de este capítulo.
+
+[^historia-01-2]: Demóstenes (atrib.), [*Contra Lácrito*, discurso 35, apartados 10–13](https://topostext.org/work/435).
+
+[^historia-01-3]: P. O’Connell, [reseña de P. Candy, *Ancient Maritime Loan Contracts*](https://bmcr.brynmawr.edu/2026/2026.02.05/), *BMCR* 2026.02.05.
+
+[^historia-01-4]: *Traducción del Nuevo Mundo*, edición de estudio, [Éxodo 22:25](https://www.jw.org/es/biblioteca/biblia/biblia-estudio/libros/exodo/22/) y [Deuteronomio 23:19-20](https://www.jw.org/es/biblioteca/biblia/biblia-estudio/libros/deuteronomio/23/).
+
+[^historia-01-5]: C. G. Lewin, [«The emergence of compound interest»](https://www.cambridge.org/core/journals/british-actuarial-journal/article/emergence-of-compound-interest/799CB1D40CDD46F3010767BFC60F24DB), *British Actuarial Journal*.
+
+[^soa-fm-capitulo-01]: Society of Actuaries, «Financial Mathematics Exam—December 2026», temario del examen FM, <https://www.soa.org/globalassets/assets/files/edu/2026/fall/syllabi/2026-12-exam-fm-syllabus.pdf>, consultado en noviembre de 2026.
+
+```{=latex}
+\clearpage
+```
 
 ## Notación y convenciones
 
-Usaremos esta notación en el capítulo y reaparecerá a lo largo del libro.
+Antes de comenzar nuestro estudio, conviene establecer algunas convenciones y familiarizarnos con la notación que utilizaremos a lo largo de este capítulo. Buena parte de ella nos acompañará también en los capítulos siguientes.
 
-| Símbolo | Significado | Símbolo | Significado |
-|---|---|---|---|
-| $C$ | Capital inicial | $A(t)$ | Monto acumulado en $t$ |
-| $a(t)$ | Función de acumulación | $a(s,t)$ | Factor de acumulación de $s$ a $t$ |
-| $I_{[s,t]}$ | Interés en $[s,t]$ | $i_{[s,t]}$ | Tasa efectiva en $[s,t]$ |
-| $i$ | Tasa efectiva por periodo | $j_m$ | Tasa efectiva del subperiodo $1/m$ |
-| $d$ | Tasa efectiva de descuento | $d_m$ | Descuento efectivo del subperiodo $1/m$ |
-| $v$ | Factor de descuento | $v(s,t)$ | Factor de descuento de $t$ a $s$ |
-| $\delta$ | Fuerza de interés | $i^{(m)}$ | Tasa nominal de interés convertible $m$ veces |
-| $d^{(m)}$ | Tasa nominal de descuento | $VP$, $VF$ | Valor presente y valor futuro |
-| $t$ | Tiempo, en años salvo indicación | $m$ | Conversiones por año |
+```{r}
+#| label: notacion-capitulo-01
+#| echo: false
+#| results: asis
+local({
+  # Una sola lista de símbolos para la web y el tomo impreso.
+  grupos <- list(
+    "Capitales y factores financieros" = c(
+      "C" = "Capital inicial.",
+      "A(t)" = "Monto acumulado en el instante $t$.",
+      "a(t)" = "Función de acumulación.",
+      "a(s,t)" = "Factor de acumulación entre los instantes $s$ y $t$.",
+      "v" = "Factor de descuento de un periodo.",
+      "v(s,t)" = "Factor de descuento desde el instante $t$ hasta el instante $s$.",
+      "VP" = "Valor presente.",
+      "VF" = "Valor futuro."
+    ),
+    "Interés y tasas de interés" = c(
+      "I_{[s,t]}" = "Interés generado durante el intervalo $[s,t]$.",
+      "i_{[s,t]}" = "Tasa efectiva de interés del intervalo $[s,t]$.",
+      "i" = "Tasa efectiva de interés por periodo.",
+      "j_m" = "Tasa efectiva de interés de un subperiodo de $1/m$ de año.",
+      "i^{(m)}" = "Tasa nominal anual de interés convertible $m$ veces al año.",
+      "\\delta" = "Fuerza de interés constante.",
+      "\\delta(t)" = "Fuerza de interés en el instante $t$."
+    ),
+    "Tasas de descuento" = c(
+      "d" = "Tasa efectiva de descuento por periodo.",
+      "d_m" = "Tasa efectiva de descuento de un subperiodo de $1/m$ de año.",
+      "d^{(m)}" = "Tasa nominal anual de descuento convertible $m$ veces al año.",
+      "d_b" = "Tasa anual de descuento bancario simple."
+    ),
+    "Tiempo y frecuencia de conversión" = c(
+      "s,t" = "Instantes de tiempo, expresados en años, salvo indicación contraria.",
+      "n" = "Número de periodos.",
+      "m" = "Número de conversiones por año, con $m\\in\\mathbb{N}^{+}$."
+    )
+  )
 
-La coherencia entre tasa y tiempo es una regla que nos acompañará todo el libro: si la tasa es anual, el tiempo va en años; si la tasa es mensual, el tiempo va en meses, o se convierte explícitamente.
+  if (knitr::is_latex_output()) {
+    cat("\n\n~~~{=latex}\n")
+    cat(r"(\begingroup
+\small\sffamily
+\renewcommand{\arraystretch}{1.16}
+\noindent\begin{tabular}{@{}c@{\hspace{5mm}}p{\dimexpr\linewidth-25mm\relax}@{}}
+\toprule
+\makebox[20mm]{\textbf{Símbolo}} & \textbf{Significado}\\
+\midrule
+)")
+    for (grupo in names(grupos)) {
+      filas <- grupos[[grupo]]
+      cat("\\addlinespace[3pt]\\multicolumn{2}{@{}l}{\\color{libroazul}\\bfseries ",
+          grupo, "}\\\\[1pt]\n", sep = "")
+      cat(paste0("$", names(filas), "$ & ", filas, "\\\\\n"), sep = "")
+    }
+    cat("\\bottomrule\n\\end{tabular}\\par\n\\endgroup\n~~~\n\n")
+  } else {
+    # Marcar las fórmulas para MathJax también dentro del HTML sin procesar.
+    formula <- function(tex) paste0('<span class="math inline">\\(', tex, '\\)</span>')
+    significado <- function(texto) {
+      partes <- strsplit(texto, "$", fixed = TRUE)[[1]]
+      matematicas <- seq_along(partes) %% 2 == 0
+      if (any(matematicas)) partes[matematicas] <- formula(partes[matematicas])
+      paste0(partes, collapse = "")
+    }
+    cat('\n\n~~~{=html}\n<style>
+#simbolos-interes {width:100%;line-height:1.35}
+#simbolos-interes th, #simbolos-interes td {padding:.34em .55em;border:0;text-align:left}
+#simbolos-interes th:first-child:not([colspan]) {width:18%;text-align:center}
+#simbolos-interes th[colspan] {color:#1f4e79;border-top:1px solid #aac0d2;padding-top:.7em}
+</style>
+<table id="simbolos-interes" aria-label="Notación del capítulo 1">
+<thead><tr><th scope="col">Símbolo</th><th scope="col">Significado</th></tr></thead>\n')
+    for (grupo in names(grupos)) {
+      filas <- grupos[[grupo]]
+      cat('<tbody><tr><th colspan="2" scope="rowgroup">', grupo, '</th></tr>\n', sep = "")
+      cat(paste0('<tr><th scope="row">', formula(names(filas)), '</th><td>',
+                 vapply(filas, significado, character(1)), '</td></tr>\n'), sep = "")
+      cat('</tbody>\n')
+    }
+    cat('</table>\n~~~\n\n')
+  }
+})
+```
 
-Ojo: una tasa siempre viene acompañada de una convención (efectiva, nominal, de descuento o fuerza de interés), de una periodicidad y de una unidad de tiempo. Decir que una tasa es del $12\%$ sin más es como anunciar un precio sin decir en qué moneda está. Pasar por alto cualquiera de estos elementos es una de las fuentes de error más comunes en teoría del interés.
+No es necesario que memorice en este momento todos estos símbolos. A medida que avancemos en el capítulo, definiremos cada uno de ellos y estudiaremos las relaciones que existen entre las cantidades que representan.
+
+Hay, sin embargo, una consideración que debemos tener presente desde el comienzo.
+
+Suponga que una entidad financiera le ofrece una tasa del $12\%$. ¿Dispone usted de suficiente información para determinar cuánto dinero recibirá al cabo de un año por una inversión de COP 10 000 000?
+
+Antes de efectuar cualquier cálculo, tendríamos que preguntarnos si la tasa anunciada es efectiva o nominal, si corresponde a una tasa de interés o de descuento, cuál es su periodicidad y, cuando corresponda, con qué frecuencia se realizan las conversiones.
+
+Anunciar una tasa del $12\%$ sin precisar estas condiciones es, en cierto sentido, como indicar el precio de un artículo sin especificar la moneda en la que está expresado.
+
+::: {.callout-important title="Convención fundamental" icon=false}
+La tasa utilizada en una operación financiera y el tiempo durante el cual se aplica deben expresarse en unidades compatibles. Si trabajamos con una tasa efectiva anual, expresaremos el tiempo en años. Si utilizamos una tasa efectiva mensual, lo expresaremos en meses.
+:::
 
 ## Pagos ciertos y valor del dinero en el tiempo
 
-En este capítulo trabajaremos con **pagos ciertos**: pagos cuyo monto y fecha se conocen de antemano. Todavía no dependen de la muerte, la supervivencia, la invalidez, el retiro ni de ningún otro evento aleatorio.
+En este capítulo trabajaremos con **pagos ciertos**, es decir, pagos cuyo importe y fecha de realización se conocen de antemano. Más adelante estudiaremos situaciones en las que la realización de un pago dependerá de acontecimientos como la supervivencia, el fallecimiento o la invalidez de una persona.
 
-Que un pago sea cierto no quiere decir que valorarlo sea trivial. Un pago de USD 1000 hoy no es financieramente equivalente al mismo pago dentro de cinco años: el dinero de hoy se puede invertir, y el dinero futuro hay que descontarlo para compararlo con valores actuales.
+Suponga que a Paola le ofrecen dos alternativas para recibir una bonificación de USD 1 000. Puede recibirla hoy o dentro de cinco años.
 
-A esto se le llama **valor del dinero en el tiempo**. En su forma más simple dice que los pagos ubicados en fechas distintas no se comparan ni se suman directamente; primero hay que llevarlos a una fecha común, acumulando o descontando.
+¿Cuál de las dos alternativas elegiría usted?
 
-Esta idea reaparecerá en ecuaciones de valor, anualidades, amortización, bonos, duración e inmunización, y también, en el bloque de contingencias de vida, dentro de valores actuariales presentes, primas y reservas.
+En principio, podría pensarse que ambas son equivalentes, puesto que en cualquiera de los dos casos Paola recibirá exactamente la misma cantidad de dinero. Sin embargo, si recibe hoy la bonificación, tendrá la posibilidad de invertirla durante los próximos cinco años.
 
-::: {.callout-tip title="Idea clave" icon=false}
-La valoración financiera no compara montos nominales aislados; compara montos expresados en una misma fecha de valoración.
+Observe que, aunque los importes coinciden, los pagos se encuentran ubicados en instantes de tiempo diferentes.
+
+```{r}
+#| label: fig-bonificacion-paola
+#| echo: false
+#| fig-width: 5
+#| fig-height: 2.05
+#| out-width: "100%"
+#| fig-cap: "Paola recibe una sola bonificación. $X$ representa el valor en el año 5 de los USD 1 000 de la opción A."
+#| fig-alt: "La opción A paga USD 1 000 hoy y la opción B paga USD 1 000 al cabo de cinco años. La flecha inferior traslada el pago de A al año 5. X es su valor equivalente en esa fecha."
+local({
+  azul <- "#1F4E79"
+  verde <- "#196653"
+  oro <- "#885A0C"
+  gris <- "#43576A"
+  fechas <- seq(0.33, 0.88, length.out = 6)
+  texto <- function(x, y, etiqueta, color, tam = 10, cara = "plain", ajuste = "centre") {
+    grid::grid.text(etiqueta, x, y, just = ajuste,
+                    gp = grid::gpar(col = color, fontsize = tam, fontface = cara))
+  }
+  grid::grid.newpage()
+  texto(fechas, 0.93, c("Hoy", 1:4, "Año 5"), gris, 9, "bold")
+  # Las dos filas son alternativas mutuamente excluyentes.
+  for (k in 1:2) {
+    y <- c(0.69, 0.44)[k]
+    color <- c(azul, verde)[k]
+    x <- fechas[c(1, 6)[k]]
+    texto(0.015, y, c("Opción A", "Opción B")[k], color, 10, "bold", "left")
+    grid::grid.lines(range(fechas), c(y, y), gp = grid::gpar(col = "#95A9BA"))
+    grid::grid.segments(fechas, y - 0.025, fechas, y + 0.025,
+                        gp = grid::gpar(col = "#70899C"))
+    grid::grid.circle(x, y, r = grid::unit(3.5, "pt"),
+                      gp = grid::gpar(fill = color, col = NA))
+    texto(x, y + 0.105, "USD 1 000", color, 10, "bold")
+  }
+  # La tercera línea representa una valoración, no un flujo adicional.
+  grid::grid.lines(c(0.015, 0.985), c(0.325, 0.325), gp = grid::gpar(col = "#D7DFE5"))
+  texto(0.015, 0.155, "Valor de A", oro, 10, "bold", "left")
+  texto(fechas[1], 0.155, "USD 1 000", azul, 10, "bold")
+  grid::grid.lines(c(0.43, 0.835), c(0.155, 0.155),
+                   arrow = grid::arrow(length = grid::unit(2, "mm"), type = "closed"),
+                   gp = grid::gpar(col = oro, fill = oro, lwd = 1.5))
+  texto(0.63, 0.235, "5 años", oro, 9)
+  texto(fechas[6], 0.155, expression(italic(X)), oro, 13)
+})
+```
+
+Si durante esos cinco años Paola puede invertir su dinero a una tasa de interés positiva, ¿qué cantidad debería recibir al finalizar dicho periodo para que las dos alternativas fueran financieramente equivalentes?
+
+Para responder esta pregunta necesitamos conocer la ley financiera bajo la cual evoluciona el capital.
+
+Esta consideración constituye el fundamento del **valor del dinero en el tiempo**. Para comparar o sumar cantidades monetarias ubicadas en fechas diferentes, debemos expresarlas previamente en una misma fecha de valoración.
+
+Este principio nos acompañará en el estudio de las ecuaciones de valor, las anualidades, la amortización de préstamos, los bonos, la duración y la inmunización. Posteriormente, al incorporar las contingencias de vida, lo utilizaremos también en el cálculo de valores actuariales presentes, primas y reservas.
+
+::: {.callout-tip title="Idea fundamental" icon=false}
+La equivalencia financiera entre dos o más pagos depende de sus importes, de las fechas en que se realizan y de la ley financiera utilizada para valorarlos.
 :::
 
 ## Interés y tasa de interés
+
+Retomemos la bonificación de Paola. Si invierte hoy los USD 1 000 durante cinco años, ¿cuánto habrá ganado al finalizar el plazo? ¿Qué proporción del capital invertido representa esa ganancia?
+
+Para distinguir ambas cantidades, consideremos una inversión sin aportes ni retiros intermedios.
 
 Sea $C>0$ el capital inicial de una inversión realizada en el tiempo $0$. El monto acumulado se modela mediante una función
 
@@ -125,7 +361,15 @@ i_{[s,t]}
 \frac{A(t)-A(s)}{A(s)}.
 $$
 
-Cuando el intervalo corresponde a un periodo completo, por ejemplo de $0$ a $1$, se escribe simplemente
+De aquí se deduce que
+
+$$
+A(t)=A(s)(1+i_{[s,t]}).
+$$
+
+Para el primer periodo escribiremos $i=i_{[0,1]}$. Por tanto,
+
+
 
 $$
 i
@@ -141,35 +385,24 @@ A(1)
 A(0)(1+i).
 $$
 
-Veamos la diferencia con un ejemplo. Ganar USD 100 no dice nada, por sí solo, sobre si la inversión fue buena o mala. Si esos USD 100 se ganaron sobre un capital de USD 1000, la tasa efectiva es
+Supongamos que dos inversiones generan USD 100 durante el mismo periodo. ¿Podemos afirmar que ambas ofrecen el mismo rendimiento?
 
-$$
-\frac{100}{1000}
-=
-0.10
-=
-10\%.
-$$
+| Concepto (USD) | Inversión A | Inversión B |
+|---|---:|---:|
+| Capital inicial | 1 000 | 10 000 |
+| Interés generado | 100 | 100 |
+| Monto acumulado | 1 100 | 10 100 |
+| Tasa efectiva | 10 % | 1 % |
 
-Pero si se ganaron sobre un capital de USD 10000, la tasa es
+En efecto, $i_A=100/1\,000=0.10$ e $i_B=100/10\,000=0.01$. Aunque el interés generado es el mismo, la tasa de la primera inversión es diez veces la de la segunda.
 
-$$
-\frac{100}{10000}
-=
-0.01
-=
-1\%.
-$$
-
-El interés en dinero es el mismo en los dos casos; el rendimiento, en cambio, es diez veces distinto.
-
-::: {.callout-warning title="Advertencia" icon=false}
-No hay que confundir el interés con la tasa de interés: el interés es una cantidad de dinero; la tasa de interés es una proporción respecto al capital expuesto y suele expresarse como porcentaje.
+::: {.callout-tip title="Idea fundamental" icon=false}
+El interés es una cantidad de dinero. La tasa de interés expresa la proporción que representa esa cantidad respecto del capital disponible al comienzo del intervalo.
 :::
 
 ## Función de acumulación
 
-La función de acumulación es uno de los objetos centrales de la matemática financiera actuarial. Describe cómo evoluciona una unidad monetaria invertida en una fecha inicial, y de ella salen los factores de acumulación y de descuento, las tasas equivalentes y, más adelante, la valoración de flujos de caja, anualidades, préstamos, bonos, primas y reservas.
+Si Paola decidiera invertir USD 2 000 en lugar de USD 1 000, ¿tendríamos que realizar nuevamente todos los cálculos? Siempre que se mantengan las condiciones financieras y el monto acumulado sea proporcional al capital inicial, bastará con conocer cómo evoluciona una unidad monetaria.
 
 ::: {.callout-note title="Definición. Función de acumulación" icon=false}
 Una **función de acumulación** es una función positiva
@@ -232,13 +465,35 @@ $$
 Hay saltos en los tiempos enteros, pero la función es continua por la derecha: una vez se acredita el interés en el instante $t$, ese nuevo valor es el que rige inmediatamente después.
 :::
 
-Si un capital inicial $C>0$ se invierte en el tiempo $0$, el monto acumulado al tiempo $t$ se obtiene como
+Bajo este supuesto de proporcionalidad, para un capital inicial $C>0$ se tiene
 
 $$
 A(t)=C\,a(t).
 $$
 
-Entonces $a(t)$ recoge la ley financiera de acumulación, y el capital $C$ solo fija la escala monetaria de la operación.
+Equivalentemente, $a(t)=A(t)/A(0)$. El monto que recibirá Paola al cabo de cinco años será $A(5)=1\,000a(5)$.
+
+¿Basta conocer la tasa efectiva anual para determinar el saldo a los dos años y medio? Comparemos el modelo escalonado anterior con la acumulación exponencial al 10 % anual.
+
+```{r}
+#| label: fig-c01-saltos
+#| echo: false
+#| fig-cap: "Dos leyes que coinciden en cada aniversario. Los círculos abiertos excluyen el extremo derecho del escalón."
+#| fig-alt: "Al cabo de dos años y medio una unidad vale 1.21 o 1.269059 según la ley."
+local({
+  x <- 0:3
+  plot(0:4, 1.1^(0:4), type = "n", xlab = "Tiempo (años)", ylab = "a(t)")
+  curve(1.1^x, 0, 4, add = TRUE, col = "#196653", lwd = 2, lty = 2)
+  segments(x, 1.1^x, x+1, 1.1^x, col = "#1F4E79", lwd = 2)
+  points(x+1, 1.1^x, pch = 21, bg = "white")
+  points(0:4, 1.1^(0:4), pch = 16)
+  abline(v = 2.5, lty = 3)
+  legend("topleft", c("Anual por escalones", "Exponencial"),
+         col = c("#1F4E79", "#196653"), lty = 1:2, bty = "n")
+})
+```
+
+Por cada USD 1 000 invertidos, la diferencia a los dos años y medio es $1\,000(1.10^{2.5}-1.10^2)\approx 59.06$ dólares. De ahí la importancia de precisar cómo se reconocen los intereses entre aniversarios.
 
 ::: {.callout-tip title="Tasas negativas" icon=false}
 La palabra *acumulación* no implica necesariamente crecimiento. Si se admite una tasa efectiva negativa $-1<i<0$, bajo interés compuesto se tiene
@@ -253,7 +508,7 @@ $$
 a(t)=(0.98)^t.
 $$
 
-Aquí, para $s<t$ puede pasar que $a(t)<a(s)$ y, por tanto, que el factor financiero entre ambas fechas sea menor que uno.
+En este caso $a(t)<a(s)$ para todo $0\le s<t$. Por consiguiente, el factor de acumulación entre ambas fechas es menor que uno.
 :::
 
 ### Factor de acumulación entre dos tiempos
@@ -336,7 +591,7 @@ i_{\mathrm{eq},[s,t]}
 a(s,t)^{1/(t-s)}-1.
 $$
 
-Así, $i_{[s,t]}$ mide el crecimiento de todo el intervalo, mientras que $i_{\mathrm{eq},[s,t]}$ expresa ese mismo crecimiento sobre una base anual compuesta. Solo coinciden cuando el intervalo dura un año.
+Si el tiempo se mide en años, ambas tasas coinciden cuando el intervalo dura un año o cuando su rendimiento es nulo. En efecto, para $x=a(s,t)>0$, la igualdad equivale a $(1-1/(t-s))\ln x=0$.
 
 El factor general cumple tres propiedades básicas:
 
@@ -357,6 +612,12 @@ a(r,s)a(s,t).
 $$
 
 La última identidad es la **consistencia temporal**: llevar un capital directamente de $r$ a $t$ debe dar lo mismo que llevarlo primero de $r$ a $s$ y luego de $s$ a $t$.
+
+En efecto, los dos primeros resultados se siguen de $a(t)/a(t)=1$ y $a(0)=1$. Para el tercero,
+
+$$
+a(r,s)a(s,t)=\frac{a(s)}{a(r)}\frac{a(t)}{a(s)}=\frac{a(t)}{a(r)}=a(r,t).
+$$
 
 Bajo interés compuesto con tasa efectiva constante $i$,
 
@@ -424,6 +685,18 @@ No se debe sustituir automáticamente $a(s,t)$ por $a(t-s)$. Esa igualdad vale e
 Antes de trasladar un pago, identifique si está continuando una ley financiera existente o si comienza una nueva operación con su propio origen temporal.
 :::
 
+::: {.callout-tip title="¿Continuar la inversión o reinvertir?" icon=false}
+Para COP 10 000 000 al 10 % simple anual, el saldo a los dos años es COP 12 000 000. Compare lo que sucede durante los tres años siguientes.
+
+| Concepto | Continuar | Reinvertir |
+|---|---:|---:|
+| Factor | $1.50/1.20=1.25$ | $1+0.10(3)=1.30$ |
+| Rendimiento | 25 % | 30 % |
+| Saldo final (COP) | 15 000 000 | 15 600 000 |
+
+¿De dónde provienen los COP 600 000 adicionales? Al reinvertir, los dos millones de intereses de los primeros años pasan a formar parte del capital que devenga intereses.
+:::
+
 La forma concreta de $a(t)$ depende del modelo financiero. Veamos primero los dos clásicos: interés simple e interés compuesto.
 
 ## Interés simple
@@ -447,14 +720,16 @@ y la función de acumulación bajo interés simple es
 
 $$
 a(t):=1+it,
-\qquad t\ge 0.
+\qquad t\ge0,\quad 1+it>0.
 $$
 :::
+
+Para $i<0$ restringimos la ley al horizonte $0\le t<-1/i$ a fin de conservar la positividad del monto.
 
 Veamos el interés simple en una operación concreta de la tesorería de la aseguradora.
 
 ::: {.callout-tip title="Ejemplo. Una inversión de corto plazo" icon=false}
-La aseguradora donde trabaja Paola tiene COP 120 000 000 de excedentes de tesorería que no necesitará durante 270 días. Paola los coloca en una operación a una tasa de interés simple anual del $10.50\%$, con un año comercial de 360 días.
+La aseguradora dispone de COP 120 000 000 de excedentes de tesorería durante los próximos 270 días. Paola debe evaluar una inversión al 10.50 % simple anual bajo la convención Actual/360. ¿Cuánto recibirá la aseguradora al vencimiento?
 
 El plazo expresado en años es
 
@@ -504,7 +779,7 @@ Este es un uso natural del interés simple: una operación de corto plazo en la 
 
 El interés simple aparece en operaciones de corto plazo, en cálculos comerciales elementales y en contratos donde se pacta expresamente que los intereses no se capitalizan. En actuaría también sirve como convención auxiliar para aproximar intereses en fracciones cortas de año, siempre que la metodología lo indique.
 
-Su gran limitación es que no es multiplicativo en el tiempo. En general,
+Como vimos al comparar la continuación de una inversión con su reinversión, el interés simple conserva la consistencia temporal, pero en general carece de homogeneidad temporal. Para $s,t>0$ con $s+t$ en el dominio e $i\ne0$,
 
 $$
 a(s+t)\ne a(s)a(t).
@@ -528,29 +803,7 @@ $$
 
 La diferencia es el término $i^2st$. Por eso, con interés simple, partir una inversión en tramos y reinvertir el saldo puede dar un resultado distinto al de mantener la inversión original durante todo el horizonte.
 
-::: {.callout-tip title="Ejemplo. Reinversión bajo interés simple" icon=false}
-A Paola le ofrecen invertir USD 1000 al 10 % simple anual durante 2 años.
-
-Si mantiene la inversión durante los 2 años completos:
-
-$$
-A(2) = 1\,000(1 + 0.10 \cdot 2) = 1\,200.
-$$
-
-Si en cambio invierte durante 1 año, retira el monto acumulado y lo reinvierte durante 1 año adicional:
-
-$$
-A(1) = 1\,000(1.10) = 1\,100,
-$$
-
-$$
-A(2) = 1\,100(1.10) = 1\,210.
-$$
-:::
-
-La reinversión produce USD 10 adicionales: con interés simple, el inversionista gana más si fracciona el horizonte y reinvierte. Esto nos dice que, en plazos largos, el interés simple no es internamente consistente como modelo de acumulación, pues la misma tasa da resultados distintos según cómo se fraccione el plazo. Con interés compuesto ambas estrategias darían exactamente lo mismo, gracias a la propiedad multiplicativa.
-
-Hay otro detalle: aunque la tasa simple $i$ sea constante, la tasa efectiva del periodo $n$ no lo es. Para periodos anuales enteros,
+Retomemos los COP 10 000 000 al 10 % simple anual. Cada año se genera un millón de pesos. ¿Permanece constante la tasa efectiva anual? Para el año $n$, dividamos el interés por el saldo al comenzar ese año.
 
 $$
 i_n
@@ -560,7 +813,29 @@ i_n
 \frac{i}{1+i(n-1)}.
 $$
 
-Esta tasa efectiva por periodo disminuye a medida que $n$ crece, siempre que $i>0$, y por eso el interés simple no es la convención natural para valoraciones actuariales de largo plazo.
+| Año | Saldo inicial (COP) | Tasa efectiva |
+|---:|---:|---:|
+| 1 | 10 000 000 | 10.0000 % |
+| 2 | 11 000 000 | 9.0909 % |
+| 3 | 12 000 000 | 8.3333 % |
+| 4 | 13 000 000 | 7.6923 % |
+| 5 | 14 000 000 | 7.1429 % |
+
+Para $i>0$ el denominador aumenta mientras el numerador permanece constante. Por tanto, $\lim_{n\to\infty}i_n=0$.
+
+```{r}
+#| label: fig-c01-simple
+#| echo: false
+#| fig-cap: "Saldo e interés efectivo de cada año para una inversión al 10 % simple anual."
+#| fig-alt: "El saldo aumenta linealmente y la tasa anual disminuye."
+local({
+  op <- par(mfrow = c(1,2), mar = c(4,4,1,1))
+  n <- 1:20
+  plot(0:20, 10+0:20, type="l", xlab="Año", ylab="Millones de COP", col="#1F4E79", lwd=2)
+  plot(n, 10/(1+0.1*(n-1)), type="b", xlab="Año", ylab="Tasa efectiva (%)", col="#196653")
+  par(op)
+})
+```
 
 ::: {.callout-tip title="Idea clave" icon=false}
 El interés simple sirve como convención de corto plazo, pero no mantiene una misma tasa efectiva por periodo cuando el horizonte se alarga.
@@ -572,14 +847,16 @@ En la práctica, el tiempo $t$ de la fórmula de interés simple no es sin más 
 
 | Convención | Fracción de año |
 |---|---|
-| Actual/365 | $\dfrac{\text{días reales}}{365}$ |
+| Actual/365 Fixed | $\dfrac{\text{días reales}}{365}$ |
 | Actual/360 | $\dfrac{\text{días reales}}{360}$ |
-| 30/360, según la variante contractual | $\dfrac{360(Y_2-Y_1)+30(M_2-M_1)+(D_2-D_1)}{360}$, con los ajustes de días que correspondan |
+| 30/360 | $d_{30/360}/360$ |
+
+Para la familia 30/360, $d_{30/360}=360(Y_2-Y_1)+30(M_2-M_1)+D_2-D_1$, donde $Y$, $M$ y $D$ representan año, mes y día tras los ajustes contractuales.
 
 La convención Actual/360 se usa en diversos instrumentos del mercado monetario; las convenciones de la familia 30/360, en muchos bonos corporativos; y Actual/365 es común en mercados del Reino Unido y en algunos cálculos actuariales. En 30/360 existen variantes contractuales, por ejemplo 30/360 US y 30E/360, que difieren en las reglas utilizadas para ajustar los días inicial y final; por ello, la fórmula debe interpretarse junto con la convención específica del instrumento.
 
 ::: {.callout-note title="En Colombia: DTF e IBR" icon=false}
-Las dos tasas de referencia más conocidas del mercado colombiano usan convenciones distintas. La **DTF**, que el Banco de la República calcula cada semana como el promedio ponderado de las tasas de captación de los CDT a 90 días, se publica como tasa efectiva anual con base 365.[^dtf] El **IBR**, la tasa de referencia de corto plazo del mercado interbancario, se cotiza en términos nominales con base 360 y se liquida con los días calendario reales del periodo, es decir, en Actual/360.[^ibr]
+La DTF se calcula semanalmente como promedio ponderado por monto de las tasas de captación de los CDT a 90 días. Se expresa como tasa efectiva anual, base 365.[^dtf] Para el IBR, las cotizaciones se realizan en términos nominales con base 360. El Banco de la República publica tasas nominales, tasas efectivas y días calendario reales de cada plazo.[^ibr]
 
 Un crédito atado al IBR y un CDT atado a la DTF no se pueden comparar sin antes llevar las dos tasas a la misma convención.
 :::
@@ -597,7 +874,7 @@ $$
 ::: {.callout-note title="Interpretación actuarial. Interés acumulado de bonos" icon=false}
 Uno de los usos más importantes del interés simple en las finanzas modernas está en la valoración de bonos entre fechas de cupón. Cuando un actuario calcula el **interés acumulado** (*accrued interest*) desde la última fecha de cupón hasta la fecha de liquidación, la convención de conteo de días es determinante: el mismo bono puede arrojar valores distintos según la convención que se use.
 
-El interés acumulado se calcula con interés simple sobre el cupón del periodo:
+En un bono con cupón regular cuyo contrato prevé prorrateo lineal, el interés acumulado es
 
 $$
 \text{Interés acumulado} = C_{\text{cupón}} \times \frac{t}{T},
@@ -605,7 +882,7 @@ $$
 
 donde $t$ es el tiempo transcurrido desde el último cupón y $T$ es la duración total del periodo de cupón. El **precio sucio** (*dirty price*) que el comprador paga es la suma del precio limpio (*clean price*) y el interés acumulado.
 
-Volveremos sobre esto en el capítulo de bonos. Se usa interés simple para esta fracción de periodo por una razón contractual: el mercado de renta fija adoptó la convención por simplicidad operativa, y quien valora portafolios de bonos tiene que respetarla.
+Al estudiar bonos precisaremos las convenciones de cada instrumento.
 :::
 
 Veamos ahora el problema al revés: conocemos el capital y el monto recibido, y la incógnita es la tasa.
@@ -718,10 +995,12 @@ $$
 
 ## Interés compuesto
 
+Si al finalizar cada periodo incorporamos al capital los intereses generados, ¿sobre qué cantidad calcularemos los intereses siguientes?
+
 ::: {.callout-note title="Definición. Interés compuesto" icon=false}
 Con interés compuesto, los intereses generados se incorporan al capital y empiezan a producir nuevos intereses; por eso la base sobre la cual se calcula el interés cambia en cada periodo.
 
-Si $C$ es el capital inicial e $i$ es la tasa efectiva por periodo, la evolución del monto satisface la relación recursiva
+Si $C$ es el capital inicial e $i>-1$ es la tasa efectiva constante por periodo, la evolución del monto satisface la relación recursiva
 
 $$
 A(n+1)=A(n)(1+i),
@@ -754,7 +1033,15 @@ $$
 A(n)=C(1+i)^n.
 $$
 
-Esta fórmula vale cuando el número de periodos es entero, pero en la práctica también hay que valorar operaciones con plazos que no lo son.
+Para $n=0$ se cumple $A(0)=C$. Si $A(k)=C(1+i)^k$, entonces $A(k+1)=A(k)(1+i)=C(1+i)^{k+1}$. Por inducción, la fórmula vale para todo entero $n\ge0$.
+
+¿Y para dos años y tres meses? La recurrencia deja abierta la elección de la ley entre aniversarios. Supongamos $i>-1$ y homogeneidad temporal. Al dividir el año en $m$ partes iguales obtenemos $1+i=a(1/m)^m$. Como $a$ es positiva,
+
+$$
+a(k/m)=a(1/m)^k=(1+i)^{k/m}.
+$$
+
+Aproximemos $t$ por números racionales por la derecha. Por la continuidad por la derecha de $a$ y la continuidad de la exponencial, la igualdad se conserva en el límite.
 
 ::: {.callout-important title="Resultado. Modelo compuesto para tiempos reales" icon=false}
 Para $1+i>0$, el modelo compuesto se extiende a tiempos reales mediante
@@ -837,7 +1124,13 @@ $$
 
 El monto final es **COP 12 597 120** y el interés acumulado es **COP 2 597 120**.
 
-Aquí se ve lo esencial del interés compuesto: al final de cada periodo los intereses se suman al capital y pasan a ser parte de la base sobre la cual se generan los intereses del periodo siguiente.
+| Año | Saldo inicial | Interés | Saldo final |
+|---:|---:|---:|---:|
+| 1 | 10 000 000 | 800 000 | 10 800 000 |
+| 2 | 10 800 000 | 864 000 | 11 664 000 |
+| 3 | 11 664 000 | 933 120 | 12 597 120 |
+
+¿Cuánto proviene de la capitalización? El capital inicial habría generado $10\,000\,000(0.08)(3)=2\,400\,000$ pesos a interés simple. Los COP 197 120 adicionales provienen de los intereses generados por los intereses anteriores.
 :::
 
 Con interés compuesto se cumple la propiedad multiplicativa, y se verifica directamente:
@@ -854,7 +1147,43 @@ $$
 a(s+t)=a(s)a(t).
 $$
 
-Por esta propiedad el interés compuesto será la convención principal del libro, salvo que se indique lo contrario.
+¿Es siempre mayor el monto a interés compuesto?
+
+::: {.callout-note title="Profundización. La recta secante" icon=false}
+Para $i>0$, la función $f(t)=(1+i)^t$ satisface $f''(t)=(1+i)^t[\ln(1+i)]^2>0$. Por convexidad estricta, su gráfica queda por debajo de la secante $1+it$ entre $0$ y $1$, y por encima de su prolongación para $t>1$. En los extremos los dos montos coinciden.
+:::
+
+| Propiedad | Simple | Compuesto constante |
+|---|---|---|
+| Interés del año $n$ | $Ci$ | $Ci(1+i)^{n-1}$ |
+| Tasa del año $n$ | $i/[1+i(n-1)]$ | $i$ |
+| Consistencia temporal | Sí | Sí |
+| Homogeneidad temporal | Solo si $i=0$ | Sí |
+| Capitalización | No | Sí |
+
+```{r}
+#| label: fig-c01-compuesto
+#| echo: false
+#| fig-height: 3.3
+#| fig-cap: "Interés simple y compuesto al 8 % anual."
+#| fig-alt: "En el primer año el simple supera al compuesto entre aniversarios. El segundo panel amplía los dos primeros años."
+local({
+  op <- par(mar=c(4,4,1,1), mgp=c(2.4,0.7,0))
+  azul <- "#1F4E79"
+  verde <- "#196653"
+  oro <- "#885A0C"
+  par(mfrow=c(1,2))
+  for (plazo in c(30,2)) {
+    x <- seq(0,plazo,length.out=301)
+    plot(x,1.08^x,type="l",xlab="Años",ylab="a(t)",col=verde,lwd=2)
+    lines(x,1+0.08*x,col=azul,lty=2,lwd=2)
+    legend("topleft",c("Simple","Compuesto"),lty=c(2,1),
+           col=c(azul,verde),bty="n",cex=0.75)
+  }
+  par(op)
+})
+```
+
 
 ::: {.callout-important title="Convención del libro" icon=false}
 Salvo que se diga lo contrario, las tasas de interés son efectivas bajo interés compuesto. Cuando usemos interés simple, tasa nominal, tasa de descuento o fuerza de interés, lo indicaremos expresamente.
@@ -866,6 +1195,31 @@ Veamos un caso en el que la tasa no se conoce y hay que deducirla de dos saldos 
 Hace unos años Paola abrió una cuenta en una cooperativa de ahorro que reconoce una tasa efectiva anual constante, y desde la apertura no ha hecho depósitos ni retiros. En el extracto del segundo año el saldo era de COP 4 800 000 y en el del quinto año, de COP 5 399 347.20.
 
 Paola quiere saber qué tasa efectiva anual le está reconociendo la cooperativa y cuánto interés le generará la cuenta, en conjunto, durante el octavo y el noveno años posteriores a la apertura.
+
+```{r}
+#| label: fig-c01-extracto
+#| echo: false
+#| fig-height: 1.4
+#| fig-cap: "Saldos observados e intervalo de interés."
+#| fig-alt: "Los saldos se conocen en los años 2 y 5. El octavo y noveno años van de 7 a 9."
+local({
+  op <- par(mar=c(4,4,1,1), mgp=c(2.4,0.7,0))
+  azul <- "#1F4E79"
+  verde <- "#196653"
+  oro <- "#885A0C"
+  par(mar=rep(.2,4))
+  plot.new()
+  plot.window(c(0,10),c(-1,1))
+  segments(0,0,9,0)
+  segments(c(2,7),0,c(5,9),0,lwd=4,col=c(azul,verde))
+  text(c(3.5,8),.55,c("Saldos observados","Interés solicitado"),cex=.85)
+  x <- c(0,2,5,7,8,9)
+  points(x,rep(0,6),pch=16)
+  text(x,-.45,x)
+  par(op)
+})
+```
+
 
 Entre los tiempos $2$ y $5$ transcurren tres años. Entonces,
 
@@ -982,7 +1336,7 @@ Los parámetros restantes tienen el mismo significado en ambas funciones:
 2. `i` (obligatorio): valor de la tasa suministrada.
 3. `t` (obligatorio): distancia temporal, expresada en años, entre la fecha inicial y la fecha final.
 4. `i_type` (opcional): tipo de tasa: `"effective"`, `"nominal_interest"`, `"nominal_discount"` o `"force"`. Por defecto, `"effective"`.
-5. `m` (opcional): frecuencia de conversión de las tasas nominales. Por defecto, `1`; se ignora para tasas efectivas y fuerzas de interés.
+5. `m` (opcional) es la frecuencia de conversión. Su valor predeterminado es 1. Se valida como entero positivo y solo interviene numéricamente en las conversiones nominales.
 6. `tidy` (opcional): controla si la salida es un vector numérico o una tibble con información intermedia del cálculo.
 
 **Vectorización.** `C`, `i`, `i_type`, `m` y `t` pueden tener longitud $1$ o una longitud común. Los argumentos escalares se reciclan sobre los demás escenarios y los valores faltantes se propagan.
@@ -1038,7 +1392,35 @@ La auditoría pone lado a lado el desarrollo matemático y los valores de `tidya
 
 ## Factor de descuento y valor presente
 
-La acumulación responde a la pregunta ¿cuánto valdrá en el futuro un capital que tengo en una fecha anterior? El descuento responde la inversa: ¿qué valor le asigno, en una fecha anterior, a un pago que ocurre después?
+Retomemos la bonificación de Paola. ¿Cuánto tendría que invertir hoy al 6 % efectivo anual para disponer de USD 1 000 dentro de cinco años? Al despejar $C$ en $1\,000=C(1.06)^5$, obtenemos
+
+$$
+C=1\,000(1.06)^{-5}\approx747.26.
+$$
+
+Estos USD 747.26 representan, aproximadamente, el **valor presente** del pago. Para recorrer el camino inverso a la acumulación, despejemos $A(s)$ en $A(t)=A(s)a(s,t)$. Como $a(s,t)>0$, resulta $A(s)=A(t)/a(s,t)$.
+
+```{r}
+#| label: fig-c01-bonificacion
+#| echo: false
+#| fig-height: 1.6
+#| fig-cap: "Dos valoraciones de la bonificación."
+#| fig-alt: "Acumular USD 747.26 durante cinco años al 6 % equivale aproximadamente a USD 1 000."
+local({
+  op <- par(mar=c(4,4,1,1), mgp=c(2.4,0.7,0))
+  azul <- "#1F4E79"
+  verde <- "#196653"
+  oro <- "#885A0C"
+  par(mar=rep(.2,4))
+  plot.new()
+  text(c(.14,.86),.5,c("Hoy\nUSD 747.26","Año 5\nUSD 1 000"))
+  arrows(c(.28,.72),c(.6,.4),c(.72,.28),c(.6,.4),
+         length=.10,col=c(azul,verde),lwd=2)
+  text(.5,c(.8,.19),c("Acumular","Descontar"))
+  par(op)
+})
+```
+
 
 ::: {.callout-note title="Definición. Factor de descuento" icon=false}
 Si $a(s,t)$ es el factor de acumulación entre los tiempos $s$ y $t$, el **factor de descuento desde $t$ hasta $s$** se define como
@@ -1075,6 +1457,8 @@ v(r,s)v(s,t).
 $$
 
 Gracias a esta propiedad podemos descontar directamente desde $t$ hasta $r$ o hacerlo por etapas, sin alterar el valor equivalente.
+
+En efecto, $v(r,s)v(s,t)=[a(r)/a(s)][a(s)/a(t)]=a(r)/a(t)$.
 
 **Con interés compuesto de tasa efectiva constante $i$**, el factor de acumulación depende solo de la longitud del intervalo:
 
@@ -1118,10 +1502,21 @@ $$
 VF=VP(1+i)^t.
 $$
 
-Este principio nos acompañará todo el libro: en los capítulos siguientes no descontaremos solo pagos únicos, sino flujos de caja completos y beneficios contingentes.
+¿Es siempre menor el valor presente? Para un pago de COP 1 000 000 a cinco años, compare los siguientes resultados.
+
+| Tasa efectiva anual | Valor presente (COP) |
+|---:|---:|
+| −5 % | 1 292 355.43 |
+| −2 % | 1 106 291.62 |
+| 0 % | 1 000 000.00 |
+| 2 % | 905 730.81 |
+| 5 % | 783 526.17 |
+| 10 % | 620 921.32 |
+
+Para $t>0$ y $-1<i<0$ se tiene $v^t>1$. Descontar significa valorar en una fecha anterior, incluso cuando aumenta el importe equivalente.
 
 ::: {.callout-note title="Interpretación de mercado" icon=false}
-El factor de descuento $v^t$ es también un precio: el precio hoy de un instrumento financiero que paga exactamente 1 unidad monetaria en el tiempo $t$ y nada antes. A ese instrumento se le llama **bono cupón cero** (*zero-coupon bond*). Si la tasa efectiva anual es $i$, el precio hoy del bono cupón cero con vencimiento en $t$ es
+Un **bono cupón cero** que paga una unidad monetaria en $t$ y nada antes, libre de incumplimiento y bajo una estructura plana de tasas de interés, tiene como precio teórico actual
 
 $$
 v^t=(1+i)^{-t}.
@@ -1129,7 +1524,10 @@ $$
 
 Cuando las tasas dependen del plazo, cada vencimiento tiene su propio precio, que en el capítulo 8 escribiremos $v(t)$. La colección de esos precios es la **curva de descuento**, y de ella salen las tasas spot y la estructura temporal de tasas de interés.
 
-En contingencias de vida, el factor de descuento financiero $v^t$ se combinará con una probabilidad de supervivencia ${}_tp_x$ para obtener cantidades de la forma
+:::
+
+::: {.callout-note title="Una primera mirada a las contingencias de vida" icon=false}
+Suponga que la aseguradora pagará una unidad dentro de $t$ años si la persona de edad $x$ sigue viva. Si la probabilidad de supervivencia es ${}_tp_x$ y la tasa es constante y determinista, el valor actuarial presente es
 
 $$
 v^t\,{}_tp_x.
@@ -1182,18 +1580,14 @@ Su diferencia fundamental está en la dirección del traslado financiero:
 | `accumulation_factor()` | $a(s,t)$ | Factor que traslada una unidad monetaria desde $s$ hasta $t$ |
 | `discount_factor()` | $v(s,t)$ | Factor que traslada una unidad monetaria desde $t$ hasta $s$ |
 
-Los parámetros tienen el mismo significado en ambas funciones:
-
-1. `s` (opcional): tiempo inicial del intervalo. Por defecto, `0`. Debe cumplirse $0\le s\le t$.
-2. `t` (obligatorio): tiempo final del intervalo, expresado en años.
-3. `i` (condicional): tasa convencional utilizada para especificar la ley financiera.
-4. `i_type` (opcional): tipo de tasa: `"effective"`, `"nominal_interest"`, `"nominal_discount"` o `"force"`. Solo se utiliza cuando se suministra `i`.
-5. `m` (opcional): frecuencia de conversión para tasas nominales. Solo se utiliza cuando se suministra `i`.
-6. `a` (condicional): función de acumulación $a(t)$ definida por el usuario. Debe producir valores positivos y finitos.
-7. `delta` (condicional): función de fuerza de interés $\delta(t)$.
-8. `subdivisions` (opcional): número máximo de subintervalos utilizados por `stats::integrate()` cuando se suministra `delta`.
-9. `rel.tol` (opcional): tolerancia relativa utilizada por `stats::integrate()` cuando se suministra `delta`.
-10. `tidy` (opcional): controla si la salida es un vector numérico o una tibble con información intermedia del cálculo.
+| Argumentos | Finalidad |
+|---|---|
+| `s`, `t` | Inicio y fin en años, $0\le s\le t$. El inicio predeterminado es cero. |
+| `i`, `i_type`, `m` | Tasa, convención y frecuencia nominal, como en `future_value()`. |
+| `a` | Función de acumulación positiva y finita. |
+| `delta` | Función de fuerza de interés. |
+| `subdivisions`, `rel.tol` | Máximo de subdivisiones y tolerancia relativa de integración. |
+| `tidy` | Vector por defecto o tabla detallada con `TRUE`. |
 
 Debe suministrarse **exactamente uno** de los argumentos `i`, `a` o `delta`. Estas tres opciones representan formas alternativas de especificar una misma ley financiera:
 
@@ -1201,7 +1595,7 @@ Debe suministrarse **exactamente uno** de los argumentos `i`, `a` o `delta`. Est
 - `a` proporciona directamente la función de acumulación;
 - `delta` describe la ley mediante una fuerza de interés que puede variar con el tiempo.
 
-Según la representación elegida, `accumulation_factor()` calcula
+En las fórmulas siguientes, $i$ representa la tasa efectiva anual después de convertir, si procede, la cotización suministrada. Según la representación elegida, `accumulation_factor()` calcula
 
 $$
 a(s,t)
@@ -1345,6 +1739,10 @@ factor_descuento_paquete <- discount_factor(
   t = 4,
   a = funcion_acumulacion
 )
+
+producto <- factor_acumulacion_paquete *
+  factor_descuento_paquete   # Producto de los factores
+all.equal(producto, 1)       # Reciprocidad con tolerancia numérica
 ```
 
 ```{r}
@@ -1388,6 +1786,8 @@ Veamos la ley completa en una gráfica. La franja sombreada es el intervalo $[1,
 
 ```{r}
 #| label: fig-ley-acumulacion-capitulo-01
+#| echo: false
+#| fig-alt: "Las alturas de la curva en los años 1 y 4 determinan los dos factores recíprocos."
 #| fig-cap: >-
 #|   Ley de acumulación $a(t)=\exp(0.025t+0.0015t^2)$ y los puntos
 #|   que definen $a(1,4)$.
@@ -1412,6 +1812,10 @@ ggplot2::ggplot(curva_acumulacion, ggplot2::aes(x = t, y = a_t)) +
     ymin = -Inf, ymax = Inf,
     fill = colores_libro[["azul"]], alpha = 0.08
   ) +
+  ggplot2::geom_segment(
+    data = extremos_intervalo,
+    ggplot2::aes(xend = t, yend = 1), linetype = 3
+  ) +
   ggplot2::geom_line(linewidth = 0.9, colour = colores_libro[["azul"]]) +
   ggplot2::geom_point(
     data = extremos_intervalo, size = 2.6, colour = colores_libro[["oro"]]
@@ -1419,7 +1823,7 @@ ggplot2::ggplot(curva_acumulacion, ggplot2::aes(x = t, y = a_t)) +
   ggplot2::geom_text(
     data = extremos_intervalo,
     ggplot2::aes(label = etiqueta),
-    nudge_x = -0.15, vjust = -0.9, hjust = 1, size = 3.4
+    nudge_x = 0.06, vjust = -0.9, hjust = 0, size = 3.1
   ) +
   ggplot2::labs(
     x = "Tiempo t (años)",
@@ -1441,7 +1845,18 @@ Esta distinción evita confundir la ley financiera con el capital al que se apli
 
 ## Tasa efectiva de descuento
 
-La tasa efectiva de interés compara el interés del periodo con el valor inicial; la tasa efectiva de descuento compara ese mismo cambio con el valor final. Por esa diferencia de base las dos tasas no coinciden numéricamente, aunque describan la misma operación.
+Paola invierte COP 900 000 y recibe COP 1 000 000 al finalizar el año. ¿Qué proporción representan los COP 100 000 de interés respecto del capital inicial? ¿Y respecto del monto al vencimiento?
+
+| Base de comparación | Cociente | Tasa |
+|---|---:|---:|
+| Inicial | $100\,000/900\,000$ | 11.1111 % |
+| Final | $100\,000/1\,000\,000$ | 10 % |
+
+Para $0\le s<t$, la segunda comparación conduce a
+
+$$
+d_{[s,t]}=\frac{A(t)-A(s)}{A(t)}=1-v(s,t).
+$$
 
 ::: {.callout-note title="Definición. Tasa efectiva de descuento" icon=false}
 Si $A(0)$ es el valor al inicio de un periodo y $A(1)$ su valor al final, la **tasa efectiva de descuento** del periodo es
@@ -1472,7 +1887,7 @@ v=1-d.
 $$
 
 ::: {.callout-important title="Identidades fundamentales" icon=false}
-Para una tasa efectiva de interés $i>0$, su tasa efectiva de descuento equivalente $d$ y el factor de descuento $v$ satisfacen
+Para $i>-1$, su tasa efectiva de descuento equivalente $d<1$ y el factor $v$ satisfacen las dos primeras relaciones. La tercera requiere además $i\ne0$.
 
 $$
 d=iv,
@@ -1497,7 +1912,36 @@ i-\frac{i}{1+i}
 id.
 $$
 
-Si dividimos esta igualdad entre $id$ obtenemos la tercera identidad. En problemas tipo FM, estas relaciones sirven para detectar de inmediato una conversión inconsistente.
+Si $i\ne0$, dividimos entre $id$ para obtener la tercera identidad. Observe además que $(1+i)(1-d)=1$ y que $i-d=i^2/(1+i)\ge0$, aun para tasas negativas. Solo hay igualdad cuando $i=d=0$.
+
+| Magnitud | En función de $i$ | En función de $d$ | En función de $v$ |
+|---|---|---|---|
+| $i$ | $i$ | $d/(1-d)$ | $(1-v)/v$ |
+| $d$ | $i/(1+i)$ | $d$ | $1-v$ |
+| $v$ | $1/(1+i)$ | $1-d$ | $v$ |
+
+```{r}
+#| label: fig-c01-descuento
+#| echo: false
+#| fig-height: 3.3
+#| fig-cap: "Tasas de interés y descuento equivalentes."
+#| fig-alt: "El descuento queda bajo la identidad, salvo en cero."
+local({
+  op <- par(mar=c(4,4,1,1), mgp=c(2.4,0.7,0))
+  azul <- "#1F4E79"
+  verde <- "#196653"
+  oro <- "#885A0C"
+  x <- seq(-.25,.5,length.out=301)
+  plot(100*x,100*x,type="n",ylim=c(-35,50),xlab="Interés (%)",ylab="Tasa (%)")
+  polygon(100*c(x,rev(x)),100*c(x,rev(x/(1+x))),col="#E7F0F5",border=NA)
+  lines(100*x,100*x,col=azul,lty=2)
+  lines(100*x,100*x/(1+x),col=verde,lwd=2)
+  points(c(0,20),c(0,20/1.2),pch=16)
+  legend("topleft",c("Interés","Descuento"),lty=2:1,col=c(azul,verde),bty="n")
+  par(op)
+})
+```
+
 
 ### Descuento bancario simple
 
@@ -1517,24 +1961,14 @@ $$
 
 se calcula sobre el **valor nominal o valor al vencimiento**. Por eso $d_b$ es una convención de cotización comercial y no debe sustituirse directamente por la tasa efectiva de descuento $d$.
 
-::: {.callout-warning title="Advertencia. No confundir d con d_b" icon=false}
-La tasa efectiva de descuento $d$ pertenece a la teoría de tasas equivalentes y satisface
+Para que $P>0$ exigimos $d_bt<1$. Al dividir el descuento entre el valor nominal y entre el precio, respectivamente, obtenemos
 
 $$
-d=\frac{i}{1+i}.
+d_{[0,t]}=d_bt,\qquad i_{[0,t]}=\frac{F-P}{P}=\frac{d_bt}{1-d_bt}.
 $$
-
-La tasa de descuento bancario simple $d_b$ aparece en expresiones de la forma
-
-$$
-P=F(1-d_b t).
-$$
-
-Aunque ambas usan como referencia un valor futuro, corresponden a convenciones financieras distintas.
-:::
 
 ::: {.callout-tip title="Ejemplo. Valoración de una letra del Tesoro" icon=false}
-Una **letra del Tesoro** (*Treasury bill*) es un título de deuda de corto plazo que emite un gobierno y que no paga intereses periódicos. Su **valor nominal** es el monto fijo que el emisor se compromete a pagar en la fecha de vencimiento. El inversionista compra la letra hoy por un precio menor que ese valor nominal, y su ganancia es la diferencia entre lo que recibe al vencimiento y lo que pagó; por eso se dice que la letra se negocia *a descuento*.
+Una **letra del Tesoro** (*Treasury bill*) es un título de deuda de corto plazo que emite un gobierno y que no paga intereses periódicos. Su **valor nominal** es el monto fijo que el emisor se compromete a pagar en la fecha de vencimiento. En este ejemplo, el inversionista compra la letra hoy por un precio menor que ese valor nominal, y su ganancia es la diferencia entre lo que recibe al vencimiento y lo que pagó; por eso se dice que la letra se negocia *a descuento*.
 
 Para el portafolio en dólares de la aseguradora, Paola analiza una letra del Tesoro de Estados Unidos con valor nominal de USD 10 000, plazo de 180 días y tasa de descuento bancario del $4.80\%$, con la convención Actual/360. Si llamamos $d_b$ a esta tasa,
 
@@ -1590,12 +2024,14 @@ Por eso no se puede comparar directamente la tasa anual de descuento bancario $d
 ::: {.callout-note title="En Colombia: los TES de corto plazo" icon=false}
 El análogo colombiano de las letras del Tesoro son los **TES de corto plazo (TCO)** que subasta el Ministerio de Hacienda y Crédito Público. Son títulos en pesos emitidos a descuento, conformados únicamente por el principal, que se paga al final del plazo, y con vencimientos entre 30 días y un año.[^tco]
 
-La lógica es la del ejemplo: se paga hoy menos que el valor nominal y se recibe el valor nominal al vencimiento. Eso sí, la convención con la que se anuncia la tasa no tiene por qué ser el descuento bancario, así que antes de comparar hay que leer en qué términos está expresada.
+Para estos títulos, el precio por cada cien unidades de valor nominal es $P=100/(1+i_e)^{n/365}$, donde $i_e$ es la tasa de rendimiento efectiva anual de corte y $n$ los días entre el cumplimiento y el vencimiento. En la letra estadounidense del ejemplo se utiliza descuento bancario simple con base 360. ¿Qué información necesitaría antes de comparar ambos rendimientos?
 :::
 
-[^tco]: Ministerio de Hacienda y Crédito Público, Resolución 3609 de 2022, artículo 2, que define los TES de corto plazo: <https://vlex.com.co/vid/resolucion-numero-3609-2022-918145829>.
+[^tco]: Ministerio de Hacienda y Crédito Público, [Resolución 1002 del 14 de mayo de 2026](https://www.banrep.gov.co/sites/default/files/reglamentacion/archivos/resolucion_1002_mayo_14_2026.pdf), TES de corto plazo, numerales 5 y 9, pp. 4–5.
 
 ## Tasas equivalentes
+
+Volvamos al 10.40 % efectivo anual y al 10 % nominal convertible mensualmente del comienzo del capítulo. ¿Qué cantidad deberíamos comparar antes de elegir?
 
 ::: {.callout-note title="Definición. Equivalencia financiera de tasas" icon=false}
 Sean $a_1(t)$ y $a_2(t)$ las funciones de acumulación asociadas a dos tasas expresadas, posiblemente, bajo convenciones diferentes. Las tasas son **financieramente equivalentes en el horizonte** $T>0$ si
@@ -1615,6 +2051,8 @@ Si la igualdad se cumple para todo $t\ge 0$, ambas expresiones son la misma ley 
 
 La equivalencia no depende del porcentaje anunciado ni del capital invertido, sino del efecto financiero en un horizonte común. Todas las fórmulas de conversión que siguen salen de imponer la igualdad entre factores de acumulación.
 
+Por ejemplo, $1+0.10t$ y $(1.10)^t$ coinciden al cabo de un año. A los cinco años producen 1.50 y 1.61051 por unidad invertida. La equivalencia en una fecha no garantiza la igualdad de ambas leyes en las demás.
+
 ### Tasa efectiva del subperiodo
 
 Sea $i$ una tasa efectiva anual y dividamos el año en $m$ subperiodos iguales. Si $j_m$ es la tasa efectiva de un subperiodo y consideramos interés compuesto, la equivalencia exige
@@ -1630,6 +2068,19 @@ j_m=(1+i)^{1/m}-1.
 $$
 
 La tasa $j_m$ es la tasa **efectiva del subperiodo**. Por ejemplo, si $m=12$, $j_{12}$ es la tasa efectiva mensual equivalente a la efectiva anual $i$.
+
+Para el 12 % efectivo anual obtenemos las siguientes tasas.
+
+| Subperiodo | $m$ | $j_m$ |
+|---|---:|---:|
+| Año | 1 | 12.0000 % |
+| Semestre | 2 | 5.8301 % |
+| Cuatrimestre | 3 | 3.8499 % |
+| Trimestre | 4 | 2.8737 % |
+| Bimestre | 6 | 1.9068 % |
+| Mes | 12 | 0.9489 % |
+
+¿Por qué no dividir entre doce? Al capitalizar el 1 % mensual obtendríamos $(1.01)^{12}-1\approx12.6825\%$ anual.
 
 ### Tasa nominal anual de interés convertible $m$ veces
 
@@ -1663,6 +2114,29 @@ $$
 Una tasa nominal anual convertible $m$ veces no se usa directamente como tasa efectiva anual. Antes de acumular o descontar hay que identificar la frecuencia de conversión y recuperar la tasa efectiva del periodo de trabajo.
 :::
 
+```{r}
+#| label: fig-c01-conversion
+#| echo: false
+#| fig-height: 1.7
+#| fig-cap: "De la tasa anual a la tasa de subperiodo y a la nominal."
+#| fig-alt: "La efectiva del subperiodo se obtiene por radicación y se multiplica por m para hallar la nominal."
+local({
+  op <- par(mar=c(4,4,1,1), mgp=c(2.4,0.7,0))
+  azul <- "#1F4E79"
+  verde <- "#196653"
+  oro <- "#885A0C"
+  par(mar=rep(.2,4))
+  plot.new()
+  text(c(.07,.5,.93),.5,expression(i,j[m],i^{(m)}),cex=1.4)
+  arrows(c(.12,.56),.55,c(.44,.87),.55,length=.08,col=azul)
+  arrows(c(.44,.87),.45,c(.12,.56),.45,length=.08,col=verde)
+  text(c(.28,.72),.8,expression((1+i)^{1/m}-1,m*j[m]))
+  text(c(.28,.72),.17,expression((1+j[m])^m-1,i^{(m)}/m))
+  par(op)
+})
+```
+
+
 Veamos qué tasa efectiva se esconde detrás de una APR.
 
 ::: {.callout-tip title="Ejemplo. Una APR con capitalización mensual" icon=false}
@@ -1690,15 +2164,27 @@ i
 \end{aligned}
 $$
 
-El costo efectivo anual es entonces de aproximadamente $26.82\%$, no $24\%$; la diferencia viene de la capitalización mensual.
+En este modelo, un saldo de USD 1 000 sin abonos, comisiones ni compras adicionales ascendería a USD 1 268.24 al cabo de un año. La tasa efectiva anual equivalente es aproximadamente 26.82 %.
 
 La interpretación de una APR depende de la regulación y de las condiciones contractuales. Antes de comparar productos financieros hay que identificar cómo está definida la tasa anunciada y con qué frecuencia se capitaliza.
 :::
 
 ::: {.callout-note title="En Colombia: E.A., N.M.V. y la tasa de usura" icon=false}
-En el mercado colombiano la tasa efectiva anual (E.A.) es la referencia común para comparar productos. Las tasas nominales se identifican con siglas que dicen la frecuencia y si los intereses se liquidan al final o al inicio del periodo: N.M.V. (nominal mes vencido, nuestra $i^{(12)}$), N.T.V. (trimestre vencido, $i^{(4)}$), N.S.V. (semestre vencido, $i^{(2)}$) y sus versiones anticipadas, que veremos enseguida.
+| Convención | Periodicidad | Símbolo |
+|---|---|---|
+| E.A. | Efectiva anual | $i$ |
+| M.V. | Efectiva mensual vencida | $j_{12}$ |
+| N.M.V. | Nominal anual mes vencido | $i^{(12)}$ |
+| N.B.V. | Nominal anual bimestre vencido | $i^{(6)}$ |
+| N.T.V. | Nominal anual trimestre vencido | $i^{(4)}$ |
+| N.S.V. | Nominal anual semestre vencido | $i^{(2)}$ |
+| N.M.A. | Nominal anual mes anticipado | $d^{(12)}$ |
+| N.T.A. | Nominal anual trimestre anticipado | $d^{(4)}$ |
+| N.S.A. | Nominal anual semestre anticipado | $d^{(2)}$ |
 
-La Superintendencia Financiera certifica el **interés bancario corriente** como tasa efectiva anual, y la **tasa de usura** (el máximo legal para los intereses remuneratorios o de mora) es $1.5$ veces ese interés bancario corriente.[^usura] El Banco de la República ilustra el cálculo con un interés bancario corriente de $19.16\%$ E.A., que lleva a una tasa de usura de $28.74\%$ E.A. Con ese límite, un crédito anunciado al $2.2\%$ mes vencido equivale a
+En el siguiente ejemplo ilustrativo, los límites dependen de la modalidad de crédito y del periodo de vigencia.
+
+La Superintendencia Financiera certifica el **interés bancario corriente** como tasa efectiva anual, y la **tasa de usura** (el máximo legal para los intereses remuneratorios o de mora) es $1.5$ veces ese interés bancario corriente.[^usura] Para crédito de consumo y ordinario, el Banco de la República ilustra el cálculo con un interés bancario corriente de $19.16\%$ E.A., que lleva a una tasa de usura de $28.74\%$ E.A. Con ese límite, un crédito anunciado al $2.2\%$ mes vencido equivale a
 
 $$
 (1.022)^{12}-1\approx 0.2984,
@@ -1760,6 +2246,15 @@ $$
 
 Con esta identidad podemos convertir directamente entre ambas tasas nominales, sin pasar por la efectiva anual.
 
+Al despejar cada tasa,
+
+$$
+d^{(m)}=\frac{mi^{(m)}}{m+i^{(m)}},\qquad
+i^{(m)}=\frac{md^{(m)}}{m-d^{(m)}}.
+$$
+
+Para $m=1$ recuperamos las relaciones entre $d$ e $i$. Antes de continuar, resuelva la pregunta inicial del capítulo.
+
 ::: {.callout-note title="En Colombia: tasas anticipadas" icon=false}
 Algunos créditos y títulos se pactan con intereses anticipados, que se liquidan al inicio de cada periodo. Una tasa del $12\%$ N.T.A. (nominal trimestre anticipado) es exactamente $d^{(4)}=0.12$: cada trimestre se descuenta el $3\%$ al comienzo. Su equivalente efectivo anual es
 
@@ -1769,6 +2264,23 @@ $$
 
 mientras que un $12\%$ N.T.V. equivale a $(1.03)^4-1\approx 0.1255$. Con el mismo porcentaje anunciado, la tasa anticipada cuesta más (o rinde más, según el lado de la operación) porque el interés se paga antes.
 :::
+
+Podemos convertir ambas cotizaciones mediante `standardize_interest()`. Su resultado se expresa como tasa efectiva anual.
+
+```{r}
+#| label: c01-conversion-trimestral
+tasa_vencida <- standardize_interest(
+  i_type = "nominal_interest",  # Interés vencido
+  i = 0.12,                     # Tasa nominal anual
+  m = 4                         # Conversión trimestral
+)
+tasa_anticipada <- standardize_interest(
+  i_type = "nominal_discount",  # Descuento anticipado
+  i = 0.12,                     # Tasa nominal anual
+  m = 4                         # Conversión trimestral
+)
+c(tasa_vencida, tasa_anticipada) # Tasas efectivas anuales
+```
 
 ### Tasas reales e inflación
 
@@ -1788,13 +2300,16 @@ r
 \frac{1+i_{\mathrm{nom}}}{1+\pi}-1.
 $$
 
-La distinción pesa mucho en pensiones y seguros de largo plazo: los flujos indexados a la inflación deben valorarse con tasas reales, mientras que los flujos nominales fijos requieren tasas nominales.
+Si Paola obtuvo un 10 % efectivo anual y la inflación del mismo año fue del 6 %, el rendimiento real fue $1.10/1.06-1\approx3.7736\%$. Restar los porcentajes solo da una aproximación.
+
+Los flujos en poder adquisitivo constante se descuentan con tasas reales. También podemos proyectar los importes nominales y descontarlos con tasas nominales. Bajo hipótesis coherentes de inflación y descuento, ambas valoraciones coinciden.
 
 ::: {.callout-note title="En Colombia: la UVR" icon=false}
 La **unidad de valor real (UVR)** es una unidad de cuenta que certifica el Banco de la República y que refleja el poder adquisitivo según la variación del índice de precios al consumidor (IPC).[^uvr] En un crédito de vivienda pactado en UVR, el saldo se reajusta con la inflación y la tasa pactada es una tasa real: en el lenguaje de la ecuación de Fisher, esa tasa hace el papel de $r$ y la variación de la UVR, el de $\pi$. El Gobierno también emite TES denominados en UVR, que son la referencia natural para descontar flujos indexados a la inflación.
+Para un intervalo dado, el ajuste exacto del saldo en pesos se calcula con la razón entre los valores de la UVR de las dos fechas. Su metodología emplea la variación del IPC del mes anterior al inicio del periodo de cálculo, de modo que el ajuste puede diferir de la inflación contemporánea.
 :::
 
-[^uvr]: Banco de la República, glosario «Unidad de valor real (UVR)»: <https://www.banrep.gov.co/glosario/uvr>.
+[^uvr]: Banco de la República, [Ficha metodológica de la UVR](https://www.banrep.gov.co/sites/default/files/SCE_GT_UVR_Ficha_metodologica_V3.pdf), p. 6.
 
 ::: {.callout-warning title="Advertencia. Dos significados de «nominal»" icon=false}
 En $i^{(m)}$ y $d^{(m)}$, *nominal* se refiere a una **frecuencia de conversión**.
@@ -1804,7 +2319,7 @@ En economía financiera, *nominal* también puede significar que la tasa está e
 El contexto tiene que dejar claro cuál de las dos acepciones se está usando.
 :::
 
-Las tasas nominales de interés y de descuento representan una misma ley financiera mediante conversiones discretas. En la siguiente sección veremos la **fuerza de interés**, que representa esa misma ley de forma continua.
+Las tasas nominales equivalentes de interés y de descuento representan una misma ley financiera mediante conversiones discretas. En la siguiente sección veremos la **fuerza de interés**, que representa esa misma ley de forma continua.
 
 ## Fuerza de interés
 
@@ -1826,7 +2341,17 @@ $$
 (1+i)^{1/m}-1.
 $$
 
-Cuando la frecuencia de conversión crece, la tasa efectiva de cada subperiodo disminuye, pero la tasa nominal equivalente $i^{(m)}$ se acerca a un límite.
+La tasa del subperiodo tiende a cero. Para el 8 % E.A., Paola encuentra una regularidad al comparar las dos cotizaciones nominales.
+
+| $m$ | Interés nominal | Descuento nominal |
+|---:|---:|---:|
+| 1 | 8.000000 % | 7.407407 % |
+| 2 | 7.846097 % | 7.549910 % |
+| 4 | 7.770619 % | 7.622539 % |
+| 12 | 7.720836 % | 7.671478 % |
+| 365 | 7.696916 % | 7.695293 % |
+
+¿A qué valor común se aproximan estas tasas?
 
 ::: {.callout-note title="Definición. Fuerza de interés constante" icon=false}
 La **fuerza de interés constante** equivalente a una tasa efectiva anual $i$ se define por
@@ -1858,47 +2383,14 @@ $$
 \frac{(1+i)^{1/m}-1}{1/m}.
 $$
 
-Esta expresión es una forma indeterminada $0/0$. Para aplicar la regla de L'Hôpital tratamos $m$ como una variable real positiva y derivamos por separado el numerador y el denominador con respecto a $m$.
-
-Para el numerador, como $(1+i)^{1/m}=e^{\ln(1+i)/m}$, la regla de la cadena da
+Hagamos $h=1/m$ y consideremos la expresión para $h>0$. Aplicando la regla de L'Hôpital,
 
 $$
-\begin{aligned}
-\frac{d}{dm}\left[(1+i)^{1/m}-1\right]
-&=
-(1+i)^{1/m}\ln(1+i)\,\frac{d}{dm}\left(\frac{1}{m}\right)\\
-&=
--\frac{\ln(1+i)}{m^2}(1+i)^{1/m}.
-\end{aligned}
+\delta=\lim_{h\to0^+}\frac{(1+i)^h-1}{h}
+=\lim_{h\to0^+}(1+i)^h\ln(1+i)=\ln(1+i).
 $$
 
-Para el denominador,
-
-$$
-\frac{d}{dm}\left(\frac{1}{m}\right)
-=
--\frac{1}{m^2}.
-$$
-
-Con estas dos derivadas, la regla de L'Hôpital nos deja
-
-$$
-\begin{aligned}
-\delta
-&=
-\lim_{m\to\infty}
-\frac{
--\dfrac{\ln(1+i)}{m^2}(1+i)^{1/m}
-}{
--\dfrac{1}{m^2}
-}\\
-&=
-\lim_{m\to\infty}
-(1+i)^{1/m}\ln(1+i)\\
-&=
-\ln(1+i).
-\end{aligned}
-$$
+¿Reconoce el cociente incremental? Para $f(x)=(1+i)^x$ acabamos de calcular $f'(0)$, la pendiente de la recta tangente en el origen.
 
 Es decir,
 
@@ -1918,9 +2410,39 @@ $$
 
 Se debe tener presente un punto conceptual: dentro del límite hay que mantener la sucesión $i^{(m)}$ hasta evaluar su comportamiento. No es válido sustituir cada $i^{(m)}$ por su límite $\delta$ antes de tomar el límite.
 
+```{r}
+#| label: fig-c01-fuerza
+#| echo: false
+#| fig-height: 3.3
+#| fig-cap: "Convergencia de tasas nominales y tangente a la acumulación."
+#| fig-alt: "Las dos tasas nominales se acercan a la fuerza de interés. La tangente tiene esa pendiente en cero."
+local({
+  op <- par(mar=c(4,4,1,1), mgp=c(2.4,0.7,0))
+  azul <- "#1F4E79"
+  verde <- "#196653"
+  oro <- "#885A0C"
+  par(mfrow=c(1,2))
+  m <- c(1:12,24,52,120,365)
+  d <- log1p(.08)
+  plot(m,100*m*expm1(d/m),log="x",ylim=c(7.36,8.04),pch=16,
+       col=azul,xlab="Frecuencia (m)",ylab="Tasa (%)")
+  points(m,-100*m*expm1(-d/m),pch=2,col=verde)
+  abline(h=100*d,col=oro,lty=2)
+  legend("topright",c("Interés","Descuento","Fuerza"),pch=c(16,2,NA),
+         lty=c(0,0,2),col=c(azul,verde,oro),bty="n",cex=.72)
+  curve(exp(d*x),0,12,xlab="Años",ylab="a(t)",col=azul,lwd=2)
+  abline(1,d,col=verde,lty=2,lwd=2)
+  legend("topleft",c("Acumulación","Tangente"),lty=1:2,col=c(azul,verde),cex=.75,bty="n")
+  par(op)
+})
+```
+
+
+Así, si fijamos el 8 % efectivo anual, las tasas nominales convergen al 7.6961 %. Si, por el contrario, fijamos el 8 % nominal, las tasas efectivas anuales convergen a $e^{0.08}-1\approx8.3287\%$.
+
 ### Interpretación mediante capitalización continua
 
-Podemos mirar la relación anterior desde la otra dirección. Suponga que una tasa nominal anual $\delta$ se convierte $m$ veces por año. Durante $t$ años, el factor de acumulación es
+Hasta aquí mantuvimos fija la tasa efectiva anual. Ahora fijemos el valor numérico de la tasa nominal anual, que denotaremos por $\delta$, y variemos la frecuencia. Con $1+\delta/m>0$, durante $t$ años el factor es
 
 $$
 \left(1+\frac{\delta}{m}\right)^{mt}.
@@ -1980,9 +2502,9 @@ La frecuencia de capitalización tiende a infinito, mientras que el crecimiento 
 ::: {.callout-note title="La fuerza de interés en derivados financieros" icon=false}
 En la literatura de valoración de derivados es habitual trabajar con capitalización continua: la tasa libre de riesgo se denota con frecuencia por $r$ y el factor de acumulación se escribe $e^{rT}$, donde $T$ es el tiempo al vencimiento.
 
-La elección tiene una razón práctica: en estas transacciones los periodos que importan son muy cortos. Las posiciones se valoran y se liquidan a diario, las coberturas se ajustan con mucha frecuencia y los modelos de precios, como el de Black-Scholes, describen el activo en tiempo continuo. Cuando el intervalo entre una capitalización y la siguiente es tan pequeño, lo natural es pasar al límite $m\to\infty$, y ese límite es justamente la fuerza de interés. Además, con $e^{rT}$ los factores de periodos consecutivos se combinan sumando exponentes, lo que simplifica mucho el álgebra de estos modelos.
+En tiempo continuo, los factores de periodos consecutivos se combinan sumando exponentes. Esta propiedad simplifica la valoración tanto en horizontes cortos como largos.
 
-En este lenguaje, $r$ hace el papel de una fuerza de interés constante. Por ejemplo, el precio forward teórico de un activo que no paga dividendos se puede expresar como
+Aquí $r$ es la fuerza constante libre de riesgo. En ausencia de arbitraje, para un activo de inversión sin ingresos ni costos de mantenimiento, el precio de entrega pactado al inicio de un contrato a plazo (*forward*) es
 
 $$
 F=S_0e^{rT}.
@@ -2009,6 +2531,16 @@ d<d^{(m)}<\delta<i^{(m)}<i.
 $$
 
 Este ordenamiento funciona como regla de plausibilidad: una conversión que no la respete hay que revisarla antes de usarla en una valoración.
+:::
+
+::: {.callout-note title="Profundización. Orden de las tasas" icon=false}
+Como $e^x>1+x$ para $x\ne0$, al sustituir $x=\delta/m$ y $x=-\delta/m$ se obtiene
+
+$$
+m(1-e^{-\delta/m})<\delta<m(e^{\delta/m}-1).
+$$
+
+Por la desigualdad de Bernoulli estricta, $(1+i^{(m)}/m)^m>1+i^{(m)}$ y $(1-d^{(m)}/m)^m>1-d^{(m)}$. Los miembros izquierdos valen $1+i$ y $1-d$, respectivamente. Así se completan las dos desigualdades restantes.
 :::
 
 ::: {.callout-tip title="Ejemplo. Equivalencias de una tasa efectiva anual" icon=false}
@@ -2246,7 +2778,7 @@ equivalencias_auditoria <- dplyr::left_join(
 tabla_comparacion(
   equivalencias_auditoria,
   titulo = "Auditoría de equivalencias de tasas",
-  digits = 4
+  digits = 8
 )
 ```
 
@@ -2254,7 +2786,13 @@ La auditoría confirma que las distintas convenciones representan la misma ley f
 
 ### Interpretación instantánea de la fuerza de interés
 
-La fuerza de interés también se puede definir directamente desde la variación instantánea de la función de acumulación.
+Consideremos el rendimiento de un intervalo de amplitud $h$. Si $a$ es positiva y diferenciable, al dividir por la duración y tomar el límite obtenemos
+
+$$
+\lim_{h\to0^+}\frac{i_{[t,t+h]}}{h}
+=\frac{1}{a(t)}\lim_{h\to0^+}\frac{a(t+h)-a(t)}{h}
+=\frac{a'(t)}{a(t)}.
+$$
 
 ::: {.callout-note title="Definición. Fuerza de interés instantánea" icon=false}
 Suponga que la función de acumulación $a$ es diferenciable en $t$ y que $a(t)>0$. La **fuerza de interés instantánea** en el tiempo $t$ se define como
@@ -2341,6 +2879,8 @@ $$
 
 Esta segunda deducción muestra la capitalización continua desde otro ángulo. Además de ser el límite de una frecuencia de conversión creciente, es la solución natural de un modelo dinámico en el que el crecimiento instantáneo del capital es proporcional al monto acumulado.
 
+Retomemos $a(t)=\exp(0.025t+0.0015t^2)$. Derivando su logaritmo obtenemos $\delta(t)=0.025+0.003t$. Más adelante recuperaremos la función original mediante integración.
+
 ::: {.callout-tip title="Ejemplo. Retornos logarítmicos de un activo" icon=false}
 El retorno logarítmico de un activo cuyo precio pasa de $S_0$ a $S_t$ se define como
 
@@ -2418,7 +2958,7 @@ $$
 },
 $$
 
-y la función de supervivencia puede recuperarse mediante
+y, si la supervivencia es positiva y absolutamente continua en el intervalo, puede recuperarse mediante
 
 $$
 {}_tp_x
@@ -2437,7 +2977,7 @@ La analogía estructural es directa:
 | Fuerza de interés $\delta(t)$ | Fuerza de mortalidad $\mu_{x+t}$ |
 | $a(t)=\exp\left(\int_0^t\delta(s)\,ds\right)$ | ${}_tp_x=\exp\left(-\int_0^t\mu_{x+s}\,ds\right)$ |
 
-El signo negativo refleja que la acumulación financiera crece con el tiempo, mientras que la probabilidad de supervivencia decrece. Esta analogía nos servirá más adelante para dar el paso a las contingencias de vida.
+La supervivencia es no creciente. El signo negativo permite expresar su intensidad de mortalidad como una cantidad no negativa. La función de acumulación, en cambio, también admite rendimientos negativos. Las representaciones integrales de la tabla suponen funciones positivas y absolutamente continuas en cada intervalo considerado.
 :::
 
 
@@ -2445,11 +2985,14 @@ El signo negativo refleja que la acumulación financiera crece con el tiempo, mi
 
 Hasta aquí hemos visto varias convenciones para describir el crecimiento del dinero: interés simple, interés compuesto, tasas nominales, tasas de descuento y fuerza de interés. Todas se pueden expresar con un mismo objeto matemático: la función de acumulación.
 
-| Modelo | Función de acumulación |
-|---|---|
-| Interés simple | $a(t)=1+it$ |
-| Interés compuesto | $a(t)=(1+i)^t$ |
-| Fuerza constante | $a(t)=e^{\delta t}$ |
+| Ley | $a(t)$ | $v(0,t)$ | $\delta(t)$ |
+|---|---|---|---|
+| Simple | $1+it$ | $1/(1+it)$ | $i/(1+it)$ |
+| Compuesta | $(1+i)^t$ | $(1+i)^{-t}$ | $\ln(1+i)$ |
+| Fuerza constante | $e^{\delta t}$ | $e^{-\delta t}$ | $\delta$ |
+| Fuerza variable | $e^{D(t)}$ | $e^{-D(t)}$ | $\delta(t)$ |
+
+Aquí $D(t)=\int_0^t\delta(u)\,du$. Observe que para el interés simple positivo la fuerza $i/(1+it)$ decrece hasta cero, tal como lo hacía la tasa efectiva del año $n$.
 
 Estas convenciones no son modelos aislados: son distintas formas de especificar una ley de acumulación. Conocida $a(t)$, el factor de descuento desde $t$ hasta el origen es
 
@@ -2463,7 +3006,13 @@ $$
 \delta(t)=\frac{a'(t)}{a(t)}.
 $$
 
-Y al revés, si conocemos $\delta(t)$, la función de acumulación se recupera con
+Para recorrer el camino inverso, supongamos que $a$ es positiva y absolutamente continua en cada intervalo compacto, con $a(0)=1$. Entonces su derivada existe casi en todas partes y
+
+$$
+\int_0^t\delta(u)\,du=\ln a(t)-\ln a(0)=\ln a(t).
+$$
+
+Exponenciando,
 
 $$
 a(t)
@@ -2485,12 +3034,23 @@ $$
 
 y su recíproco es el factor de descuento $v(s,t)$.
 
+¿Por qué precisamos la regularidad? La ley escalonada $a(t)=(1+i)^{\lfloor t\rfloor}$ con $i>0$ tiene derivada cero fuera de los saltos. Integrar únicamente esa fuerza daría siempre uno y perderíamos los intereses acreditados en cada aniversario.
+
+En el ejemplo de la sección anterior, integrar $0.025+0.003u$ entre cero y $t$ devuelve $0.025t+0.0015t^2$. Entre 1 y 4 la integral vale $0.0975$. Recuperamos $a(1,4)=e^{0.0975}$ y $v(1,4)=e^{-0.0975}$.
+
+Para $s<t$, con el tiempo en años, la **fuerza media** y la tasa efectiva anual equivalente satisfacen
+
+$$
+\overline{\delta}_{[s,t]}=\frac{\int_s^t\delta(u)\,du}{t-s},
+\qquad i_{\mathrm{eq},[s,t]}=e^{\overline{\delta}_{[s,t]}}-1.
+$$
+
 ### Fuerza de interés variable
 
 Cuando $\delta(t)$ depende del tiempo, dos intervalos de igual longitud pueden producir acumulaciones distintas. No basta con conocer la duración de la inversión: también importa en qué parte del eje temporal ocurre.
 
 ::: {.callout-tip title="Ejemplo. Fondo de becas con fuerza de interés variable" icon=false}
-La universidad donde estudió Paola administra un fondo para financiar becas, y le pide a Paola que lo valore. El fondo utiliza una ley de acumulación cuya fuerza de interés anual depende del tiempo según
+La universidad donde Paola cursó sus estudios de contaduría administra un fondo de becas. Paola acepta evaluar una inversión de COP 20 000 000 a seis años. ¿Cuánto acumulará el fondo y qué tasa anual constante produciría ese monto? La fuerza de interés es
 
 $$
 \delta(t)=0.030+0.002t,
@@ -2680,6 +3240,30 @@ $$
 La tasa efectiva anual equivalente es aproximadamente $4.29\%$.
 :::
 
+
+```{r}
+#| label: fig-c01-regimenes
+#| echo: false
+#| fig-height: 3.3
+#| fig-cap: "Fuerza por tramos y acumulación continua."
+#| fig-alt: "El área entre 1 y 6 es 0.210. El capital cambia de pendiente sin saltos."
+local({
+  op <- par(mar=c(4,4,1,1), mgp=c(2.4,0.7,0))
+  azul <- "#1F4E79"
+  verde <- "#196653"
+  oro <- "#885A0C"
+  par(mfrow=c(1,2))
+  plot(0:6,rep(0,7),type="n",ylim=c(0,5),xlab="Años",ylab="Fuerza (%)")
+  rect(c(1,2,5),0,c(2,5,6),c(3.5,4.5,4),col=c("#D9E7EF","#DCECE4","#F6E6CE"))
+  segments(c(0,2,5),c(3.5,4.5,4),c(2,5,6),c(3.5,4.5,4),lwd=2,col=c(azul,verde,oro))
+  x <- seq(0,6,by=.01)
+  plot(x,exp(.035*x+.01*pmax(x-2,0)-.005*pmax(x-5,0)),
+       type="l",xlab="Años",ylab="a(t)",col=azul,lwd=2)
+  abline(v=c(2,5),lty=3)
+  par(op)
+})
+```
+
 ::: {.callout-warning title="Advertencia. El horizonte forma parte de la tasa" icon=false}
 El valor $0.210$ es la fuerza acumulada durante cinco años, no una tasa efectiva anual. La tasa efectiva de todo el intervalo es $e^{0.210}-1$, y la tasa efectiva anual equivalente es $e^{0.210/5}-1$; no son magnitudes intercambiables.
 :::
@@ -2725,17 +3309,16 @@ descuento_becas_0_6 <- discount_factor(
 ```{r}
 #| label: auditoria-fuerzas-tramos-tidyactuarial-capitulo-01
 
-factor_tramos_1_6 <- accumulation_factor(
-  s = 1,                 # el intervalo cruza los tres regímenes
-  t = 6,
-  delta = delta_tramos   # la integral se evalúa tramo a tramo
-)
-
-descuento_tramos_1_6 <- discount_factor(
-  s = 1,
-  t = 6,
-  delta = delta_tramos
-)
+inicio <- c(1, 2, 5)          # Inicio de cada tramo
+fin <- c(2, 5, 6)             # Fechas de cambio y vencimiento
+factor_tramos_1_6 <- prod(accumulation_factor(
+  s = inicio, t = fin,        # Intervalos consecutivos
+  delta = delta_tramos        # Una integral por intervalo
+))
+descuento_tramos_1_6 <- prod(discount_factor(
+  s = inicio, t = fin,        # Mismos puntos de corte
+  delta = delta_tramos        # Fuerza contractual
+))
 ```
 
 ```{r}
@@ -2807,7 +3390,7 @@ $$
 El MWRR da más peso a los periodos en que hubo más capital realmente invertido.
 
 ::: {.callout-note title="Convención de SOA Exam FM" icon=false}
-En parte de la literatura financiera, *dollar-weighted return* y *money-weighted return* se usan casi como sinónimos. En el contexto del **Exam FM de la SOA**, sin embargo, el **dollar-weighted rate of return (DWR)** es la aproximación con interés simple al rendimiento ponderado por dinero.
+La SOA, en [*Notation and terminology used for Exam FM/2*, p. 2](https://www.soa.org/globalassets/assets/Files/Edu/2018/exam-fm-notation-terminology-3.pdf), llama *dollar-weighted rate of return* (DWR) a la aproximación con interés simple a la tasa de rendimiento. En otras fuentes este término también puede designar la TIR.
 
 En este libro se distinguirá:
 
@@ -2819,6 +3402,8 @@ Veamos los dos criterios en una misma cuenta, para comparar lo que mide cada uno
 
 ::: {.callout-tip title="Ejemplo. Una cuenta con un aporte intermedio" icon=false}
 La cuenta de inversión de Paola inicia con USD 1000. Al final del primer año, antes de efectuar un nuevo aporte, su saldo es USD 1200. En ese momento Paola deposita USD 500 y el saldo pasa a USD 1700. Al final del segundo año la cuenta vale USD 1760.
+
+Denotaremos los saldos inmediatamente anterior y posterior al aporte por $A(1^-)=1\,200$ y $A(1^+)=1\,700$.
 
 #### Rendimiento ponderado por tiempo
 
@@ -2906,7 +3491,7 @@ $$
 1000x^2+500x-1760=0.
 $$
 
-La raíz financiera es
+La raíz $x=-1.60$ no es admisible porque $1+i$ debe ser positivo. La raíz financiera es
 
 $$
 x=1.10.
@@ -2973,12 +3558,21 @@ Las tres medidas producen:
 El aporte adicional de USD 500 quedó expuesto solo al segundo año, cuyo rendimiento fue menor que el del primero. Por eso la experiencia de Paola, ponderada por dinero, resulta inferior al TWR anualizado: la estrategia rindió bien, pero Paola aportó más dinero justo antes del año de menor rendimiento.
 :::
 
-El MWRR exacto lo auditamos con `future_value()`. La función no resuelve aquí la tasa: solo comprueba que el $10\%$ que obtuvimos analíticamente acumula los dos aportes hasta el saldo final observado.
+Podemos resolver también la ecuación en R. Con flujos de signos alternantes conviene estudiar la existencia y unicidad de la tasa antes de interpretar una raíz.
 
 ```{r}
 #| label: twr-mwrr-tidyactuarial-capitulo-01
 
-tasa_mwrr <- 0.10   # tasa que resolvimos analíticamente
+ecuacion_valor <- function(i) {
+  1000 * (1 + i)^2 +          # Aporte inicial acumulado
+    500 * (1 + i) -           # Segundo aporte acumulado
+    1760                      # Saldo observado
+}
+tasa_mwrr <- uniroot(
+  ecuacion_valor,             # Ecuación de valor
+  interval = c(0, 1),         # Intervalo de búsqueda
+  tol = 1e-12                 # Tolerancia numérica
+)$root
 
 saldo_mwrr_paquete <-
   future_value(
@@ -3025,18 +3619,28 @@ Toda valoración financiera o actuarial parte de una pregunta: ¿cómo evolucion
 
 ## Ejemplo integrador: comparación de alternativas de inversión
 
-La aseguradora le reconoció a Paola una bonificación de USD 25 000. No la necesitará durante seis años: quiere reservarla para financiar una maestría en Ciencia Actuarial. Compara cuatro alternativas de inversión, y cada institución anuncia su rentabilidad con una convención distinta:
+Desde que inició sus estudios de actuaría, Paola ha pensado en cursar una maestría en Ciencia Actuarial. Aunque a veces se pregunta si cuenta con la preparación matemática suficiente, ha comenzado a planear cómo financiarla. Dispone de una bonificación de USD 25 000 que puede invertir durante seis años. Al revisar las ofertas observa que dos instituciones anuncian el mismo porcentaje. ¿Recibirá la misma cantidad en ambas?
 
-- **Banco Horizonte:** tasa efectiva anual del $6.20\%$ (6.20 % E.A.).
-- **Banco Capital:** tasa nominal anual de interés del $6.05\%$, convertible mensualmente (6.05 % N.M.V.).
-- **Fondo Alpha:** fuerza de interés constante $\delta=0.0605$.
-- **Cooperativa Futuro:** tasa nominal anual de descuento del $5.90\%$, convertible trimestralmente (5.90 % N.T.A., nominal trimestre anticipado).
+| Institución | Cotización | Convención |
+|---|---:|---|
+| Banco Horizonte | 6.20 % | Efectiva anual |
+| Banco Capital | 6.05 % | Nominal anual mes vencido |
+| Fondo Alpha | 6.05 % | Fuerza constante anual |
+| Cooperativa Futuro | 5.90 % | Nominal anual trimestre anticipado |
 
 Comparar directamente los porcentajes anunciados sería un error: antes de decidir hay que expresar todas las cotizaciones bajo una misma convención.
 
-El criterio será deliberadamente único: **determinar qué alternativa produce el mayor valor futuro al cabo de seis años**. No consideramos riesgo, liquidez, impuestos, costos de transacción ni restricciones contractuales.
+El criterio será deliberadamente único: **determinar qué alternativa produce el mayor valor futuro al cabo de seis años**. Inicialmente omitimos riesgo, liquidez, impuestos, costos de transacción ni restricciones contractuales.
 
 ### Desarrollo analítico
+
+Supongamos que las condiciones permanecen constantes y que los intereses se reinvierten. Para un capital $C>0$ y un plazo $t>0$, observe que
+
+$$
+\frac{\partial}{\partial i}\left[C(1+i)^t\right]=Ct(1+i)^{t-1}>0,\qquad i>-1.
+$$
+
+Por tanto, bajo estas hipótesis, la mayor tasa efectiva anual proporciona el mayor monto acumulado. Conserve la precisión de cada tasa hasta terminar los cálculos.
 
 Para Banco Horizonte no se requiere conversión:
 
@@ -3094,14 +3698,14 @@ Los resultados son:
 
 | Alternativa | Tasa efectiva anual | Valor futuro en 6 años |
 |---|---:|---:|
-| Banco Horizonte | $6.2000\%$ | USD 35 866.34 |
-| Banco Capital | $6.2206\%$ | USD 35 908.13 |
 | Fondo Alpha | $6.2368\%$ | USD 35 940.90 |
+| Banco Capital | $6.2206\%$ | USD 35 908.13 |
+| Banco Horizonte | $6.2000\%$ | USD 35 866.34 |
 | Cooperativa Futuro | $6.1242\%$ | USD 35 712.92 |
 
 Con el único criterio que fijamos, **Fondo Alpha** produce el mayor valor futuro. La diferencia frente a Banco Capital es pequeña; una decisión real tendría que incorporar otros elementos además de la tasa.
 
-Fíjese en la Cooperativa Futuro: su tasa anunciada es la más baja de las cuatro y, aun así, una tasa anticipada rinde más que una vencida con el mismo porcentaje. Si Paola hubiera descartado la cooperativa solo por el $5.90\%$, habría acertado por la razón equivocada.
+¿Por qué difieren las ofertas al 6.05 %? Como $(1+0.0605/12)^{12}<e^{0.0605}$, la tasa efectiva del Banco Capital es inferior a la del Fondo Alpha.
 
 ::: {.callout-important title="Idea central del caso" icon=false}
 Las tasas anunciadas no son comparables mientras estén expresadas bajo convenciones diferentes. El procedimiento correcto es
@@ -3117,7 +3721,7 @@ $$
 
 ### Estandarización con `tidyactuarial`
 
-Este ejemplo nos sirve para presentar una función muy útil cuando varias tasas deben llevarse a una misma base.
+Retomemos la función de conversión de tasas estudiada anteriormente. Esta vez procesaremos simultáneamente las cuatro cotizaciones.
 
 ::: {.callout-note title="Función tidyactuarial: standardize_interest()" icon=false}
 `standardize_interest()` convierte una tasa expresada bajo una de las convenciones admitidas por `tidyactuarial` en su **tasa efectiva anual equivalente**.
@@ -3179,34 +3783,13 @@ Aquí podemos estandarizar las cuatro cotizaciones al mismo tiempo.
 capital_inicial <- 25000   # bonificación de Paola (USD)
 plazo_integrador <- 6      # horizonte, en años
 
-# Las cuatro cotizaciones tal como las anuncia cada institución
-alternativas <- tibble::tibble(
-  alternativa = c(
-    "Banco Horizonte",
-    "Banco Capital",
-    "Fondo Alpha",
-    "Cooperativa Futuro"
-  ),
-  tipo_tasa = c(
-    "effective",
-    "nominal_interest",
-    "force",
-    "nominal_discount"
-  ),
-  tasa_anunciada = c(
-    0.0620,
-    0.0605,
-    0.0605,
-    0.0590
-  ),
-  frecuencia = c(
-    1,
-    12,
-    1,
-    4
-  )
+alternativas <- tibble::tribble(
+  ~alternativa,         ~tipo_tasa,          ~tasa_anunciada, ~frecuencia,
+  "Banco Horizonte",    "effective",         0.0620,           1,
+  "Banco Capital",      "nominal_interest",  0.0605,          12,
+  "Fondo Alpha",        "force",             0.0605,           1,
+  "Cooperativa Futuro", "nominal_discount",  0.0590,           4
 )
-
 resultados_integrador <- alternativas |>
   dplyr::mutate(
     tasa_efectiva = standardize_interest(
@@ -3218,46 +3801,58 @@ resultados_integrador <- alternativas |>
       C = capital_inicial,       # mismo capital para las cuatro alternativas
       i = tasa_efectiva,         # ya estandarizada: efectiva anual
       t = plazo_integrador       # mismo horizonte
-    )
-  )
+    ),
+    diferencia = max(valor_futuro) - valor_futuro  # Brecha en USD
+  ) |>
+  dplyr::arrange(dplyr::desc(valor_futuro))        # Mayor a menor
 ```
 
 Fíjese que `standardize_interest()` está vectorizada: una sola llamada lleva las cuatro cotizaciones a una base comparable. Luego `future_value()` aplica esas tasas al mismo capital y al mismo horizonte.
+
+```{r}
+#| label: fig-c01-ofertas
+#| echo: false
+#| fig-height: 2.6
+#| fig-cap: "Tasas equivalentes y diferencia al vencimiento frente al Fondo Alpha."
+#| fig-alt: "Las ofertas se ordenan por rendimiento. Banco Capital queda a USD 32.76 del Fondo Alpha."
+local({
+  op <- par(mar=c(4,4,1,1), mgp=c(2.4,0.7,0))
+  azul <- "#1F4E79"
+  verde <- "#196653"
+  oro <- "#885A0C"
+  par(mfrow=c(1,2),mar=c(4,5,1,1))
+  etiquetas <- c("Alpha","Capital","Horizonte","Futuro")
+  for (j in 1:2) {
+    y <- if (j==1) 100*resultados_integrador$tasa_efectiva else resultados_integrador$diferencia
+    plot(y,4:1,yaxt="n",ylab="",xlab=c("Tasa E.A. (%)","Brecha (USD)")[j],
+         pch=c(17,16,16,16),col=c(verde,rep(azul,3)),cex=1.2)
+    axis(2,at=1:4,labels=rev(etiquetas),las=1,cex.axis=.75)
+  }
+  par(op)
+})
+```
+
 
 ```{r}
 #| label: auditoria-integrador-standardize-interest
 #| echo: false
 #| results: asis
 
+referencia <- tibble::tribble(
+  ~alternativa, ~anual,
+  "Banco Horizonte", 0.062,
+  "Banco Capital", (1 + 0.0605/12)^12 - 1,
+  "Fondo Alpha", exp(0.0605) - 1,
+  "Cooperativa Futuro", (1 - 0.059/4)^(-4) - 1
+)
+control <- dplyr::left_join(resultados_integrador, referencia, by = "alternativa")
+stopifnot(nrow(control) == 4L, all(abs(control$anual - control$tasa_efectiva) < 1e-10))
 auditoria_integrador <- dplyr::bind_rows(
-  resultados_integrador |>
-    dplyr::transmute(
-      magnitud = paste(
-        alternativa,
-        "(tasa efectiva anual)"
-      ),
-      analitico = c(
-        0.0620,
-        (1 + 0.0605 / 12)^12 - 1,
-        exp(0.0605) - 1,
-        (1 - 0.059 / 4)^(-4) - 1
-      ),
-      tidyactuarial = tasa_efectiva
-    ),
-  resultados_integrador |>
-    dplyr::transmute(
-      magnitud = paste(
-        alternativa,
-        "(valor futuro)"
-      ),
-      analitico = capital_inicial * c(
-        (1 + 0.0620)^plazo_integrador,
-        (1 + ((1 + 0.0605 / 12)^12 - 1))^plazo_integrador,
-        (1 + (exp(0.0605) - 1))^plazo_integrador,
-        (1 + ((1 - 0.059 / 4)^(-4) - 1))^plazo_integrador
-      ),
-      tidyactuarial = valor_futuro
-    )
+  dplyr::transmute(control, magnitud = paste(alternativa,"(E.A. en %)"),
+                   analitico = 100 * anual, tidyactuarial = 100 * tasa_efectiva),
+  dplyr::transmute(control, magnitud = paste(alternativa,"(USD)"),
+                   analitico = capital_inicial * (1+anual)^plazo_integrador,
+                   tidyactuarial = valor_futuro)
 )
 
 tabla_comparacion(
@@ -3278,15 +3873,30 @@ Fondo Alpha es la mejor alternativa **dentro del criterio de este ejemplo**: may
 En una decisión profesional también habría que examinar riesgo de crédito, liquidez, costos, impuestos, garantías y restricciones contractuales: una diferencia pequeña en rentabilidad puede dejar de ser decisiva al incorporar estas dimensiones.
 :::
 
+### ¿Cuánto cambia la decisión con una comisión inicial?
+
+Suponga que únicamente el Fondo Alpha cobra una comisión $K$ que descuenta al comienzo. Para que Paola reciba el mismo importe en ambas instituciones debe cumplirse
+
+$$
+(25\,000-K)e^{0.363}=25\,000(1+0.0605/12)^{72}.
+$$
+
+Despejando, $K=25\,000[1-(1+0.0605/12)^{72}e^{-0.363}]\approx22.79$ dólares. Con una comisión inicial de USD 25, el Fondo Alpha entregaría USD 35 904.96 y el Banco Capital, USD 35 908.13. Una comisión del 0.10 % del capital inicial invierte el orden.
+
+Antes de decidir, Paola solicita las condiciones de retiro, las comisiones y las garantías. Ahora puede explicar cuánto tendría que cambiar una condición para modificar su elección.
+
 
 ## Errores frecuentes
 
-Estos son los errores que más se repiten en este capítulo; léalos con calma, porque casi todos nacen antes de empezar a calcular:
+¿Alguna vez ha obtenido un resultado inesperado a pesar de haber revisado cada operación algebraica? Examine primero las fechas, la convención y la ley que ha elegido. Veamos cómo detectar algunos errores frecuentes.
 
 1. **Comparar tasas expresadas bajo convenciones diferentes.**  
-   Una tasa efectiva anual del $6\%$ no se puede comparar directamente con una tasa nominal anual del $6\%$ convertible mensualmente, con una fuerza de interés del $6\%$ ni con una tasa nominal de descuento del $6\%$. Primero hay que expresarlas sobre una base común.
+   Para un 6 % anunciado, las tasas anuales efectivas son 6.0000 % si la tasa ya es efectiva, 6.1678 % si es nominal mes vencido, 6.1837 % si es fuerza constante y 6.1996 % si es nominal mes anticipado.
 
 2. **Confundir la tasa nominal con la tasa efectiva del subperiodo.**  
+
+   Para el 12 % E.A., $j_{12}=(1.12)^{1/12}-1\approx0.9489\%$. Dividir entre doce daría 1 % mensual y alteraría la tasa anual.
+
    Si $i^{(m)}$ es una tasa nominal anual convertible $m$ veces, la tasa efectiva aplicada en cada subperiodo es
 
    $$
@@ -3301,6 +3911,7 @@ Estos son los errores que más se repiten en este capítulo; léalos con calma, 
 
 3. **Mezclar unidades de tiempo.**  
    Una tasa anual no se puede usar tal cual con un plazo en meses o en días: hay que respetar la unidad de tiempo y, cuando corresponda, la convención de conteo de días.
+   Para seis meses al 10 % E.A., el exponente correcto de $1.10$ es $6/12$. Usar 6 equivale a valorar seis años.
 
 4. **Confundir tasa nominal de interés y tasa nominal de descuento.**  
    Las cantidades $i^{(m)}$ y $d^{(m)}$ se construyen sobre bases distintas, así que no son intercambiables; lo que las relaciona es
@@ -3333,7 +3944,7 @@ Estos son los errores que más se repiten en este capítulo; léalos con calma, 
    i=e^\delta-1,
    $$
 
-   no a $i=\delta$.
+   que para $\delta=0.08$ da 8.3287 % E.A. Solo en cero coinciden ambas cantidades.
 
 7. **Confundir una tasa del intervalo con su equivalente anual.**  
    Si
@@ -3342,7 +3953,7 @@ Estos son los errores que más se repiten en este capítulo; léalos con calma, 
    a(s,t)=1+i_{[s,t]},
    $$
 
-   entonces $i_{[s,t]}$ describe el crecimiento de todo el intervalo. Cuando $t-s\neq1$, su tasa efectiva anual equivalente es
+   entonces $i_{[s,t]}$ describe el crecimiento de todo el intervalo. Para $t>s$ medidos en años, su tasa efectiva anual equivalente es
 
    $$
    i_{\mathrm{eq},[s,t]}
@@ -3350,20 +3961,55 @@ Estos son los errores que más se repiten en este capítulo; léalos con calma, 
    a(s,t)^{1/(t-s)}-1.
    $$
 
+   Así, un 21 % en dos años equivale al 10 % E.A., pues $1.10^2=1.21$.
+
+
 8. **Confundir TWR, MWRR y DWR.**  
    El TWR elimina el efecto de los flujos externos; el MWRR es una TIR exacta ponderada por dinero; y en la convención del Exam FM de la SOA, el DWR es una aproximación con interés simple. Están relacionadas, pero no son equivalentes.
 
 9. **Elegir una alternativa por el porcentaje anunciado.**  
-   El porcentaje que parece mayor no siempre produce el mayor valor acumulado. Antes de comparar alternativas hay que estandarizar las tasas.
+   Una comisión de apenas USD 25 modificó la elección de Paola. Examine también riesgos, costos y condiciones de retiro.
 
-10. **Confiar en una salida computacional sin identificar el modelo financiero.**  
-    Una función puede ejecutar bien el cálculo y, aun así, haberse usado con una convención equivocada. Antes de interpretar el resultado, identifique la fecha, la tasa, su convención, su periodicidad y la magnitud que está calculando.
+10. **Redondear prematuramente.** Con el 6.24 % redondeado, $25\,000(1.0624)^6$ da USD 35 947.47. Conservando $25\,000e^{0.363}$ obtenemos USD 35 940.90. La diferencia antes del redondeo final es aproximadamente USD 6.58.
 
-Antes de calcular, identifique cuatro elementos: **la fecha de cada valor, la convención de tasa, la unidad de tiempo y la magnitud solicitada (tasa, factor o cantidad monetaria)**. Este control corto evita buena parte de los errores anteriores.
+11. **Presuponer homogeneidad temporal.** A interés simple del 10 %, $a(2,5)=1.50/1.20=1.25$, mientras que $a(3)=1.30$. ¿Continúa la operación original o comienza otra?
+
+12. **Aceptar un resultado computacional sin revisar el modelo.** Para COP 10 000 000 durante cinco años al 12 % nominal anual mes vencido, compare los siguientes procedimientos.
+
+**Interpretación incorrecta**
+
+```r
+future_value(
+  C = 10000000,     # Capital inicial
+  i = 0.12,         # Se interpreta como efectiva anual
+  t = 5             # Plazo en años
+)
+```
+
+**Interpretación correcta**
+
+```r
+future_value(
+  C = 10000000,                 # Capital inicial
+  i = 0.12,                     # Tasa nominal anual
+  i_type = "nominal_interest",  # Interés vencido
+  m = 12,                       # Conversión mensual
+  t = 5                         # Plazo en años
+)
+```
+
+El primer procedimiento arroja COP 17 623 416.83 y el segundo, COP 18 166 966.99. Ambos se ejecutan, pero solo el segundo representa la operación pactada.
+
+::: {.callout-tip title="Antes de calcular" icon=false}
+- ¿Qué magnitud se solicita y en qué fecha?
+- ¿Cuándo se realizan los pagos, aportes y retiros? ¿Hay costos adicionales?
+- ¿Qué ley, convención de tasa y unidad de tiempo corresponden al contrato?
+- ¿Son razonables las hipótesis y el resultado? ¿Cómo podría verificarlo por otro procedimiento?
+:::
 
 ## Caso integrador de cierre: un capital que atraviesa tres regímenes
 
-Hasta aquí hemos trabajado cada convención por separado. Para cerrar el capítulo veamos un caso en el que tres de ellas actúan sobre un mismo capital, una detrás de otra. La pregunta de fondo es la que nos ha acompañado desde el comienzo: qué factor de acumulación produce cada tasa y qué pasa cuando esos factores se encadenan.
+¿Qué ocurre cuando las condiciones de una misma inversión cambian varias veces? Para elaborar su informe, Paola deberá establecer si los recursos de la compañía son suficientes para atender un compromiso futuro.
 
 ::: {.callout-tip title="Enunciado" icon=false}
 La aseguradora donde trabaja Paola dispone hoy de COP 850 000 000, que permanecerán invertidos durante $7.5$ años. En ese horizonte se aplicarán tres regímenes consecutivos de interés:
@@ -3380,6 +4026,7 @@ Paola debe:
 4. hallar la tasa efectiva anual constante equivalente a toda la estructura;
 5. determinar cuánto debería invertirse hoy para disponer de COP 1 500 millones al final de los $7.5$ años;
 6. comparar el resultado con una alternativa que reconoce una tasa efectiva anual constante del $7.00\%$.
+7. establecer si el capital disponible es suficiente y, en caso contrario, cuantificar el faltante hoy y al vencimiento.
 :::
 
 Antes de calcular, ubiquemos el problema en el tiempo. El capital es uno solo; lo que cambia, tramo a tramo, es la ley financiera que lo hace crecer.
@@ -3391,8 +4038,8 @@ Antes de calcular, ubiquemos el problema en el tiempo. El capital es uno solo; l
 #|   regímenes consecutivos.
 #| fig-width: 7
 #| fig-height: 2.3
-#| code-fold: true
-#| code-summary: "Código de la línea de tiempo"
+#| echo: false
+#| fig-alt: "Un capital pasa por 30 meses de interés vencido, tres años de fuerza constante y ocho trimestres de descuento anticipado."
 
 tramos_cierre <- tibble::tibble(
   inicio = c(0, 2.5, 5.5),
@@ -3600,6 +4247,16 @@ $$
 (1+i_1)^{2.5/7.5}(1+i_2)^{3/7.5}(1+i_3)^{2/7.5}.
 $$
 
+
+También podemos trabajar con las fuerzas equivalentes $\delta_1=12\ln(1.006)$, $\delta_2=0.068$ y $\delta_3=-4\ln(0.984)$. Tomando logaritmos en el producto de factores,
+
+$$
+\overline\delta=\frac{2.5\delta_1+3\delta_2+2\delta_3}{7.5},
+\qquad i_{\mathrm{eq}}=e^{\overline\delta}-1.
+$$
+
+Al multiplicar los factores, sus logaritmos se suman.
+
 ### Cuánto invertir hoy
 
 Si la compañía necesita disponer de COP 1 500 000 000 al final del horizonte, el capital de hoy se obtiene deshaciendo la acumulación:
@@ -3642,9 +4299,23 @@ $$
 
 pesos más. En realidad no hacía falta calcular los dos montos para saber cuál ganaba: bastaba comparar $7.0722\%>7.0000\%$. Con el mismo capital y el mismo horizonte, la tasa efectiva anual equivalente ordena las alternativas.
 
+### ¿Son suficientes los recursos?
+
+| Concepto (COP) | Hoy | Año 7.5 |
+|---|---:|---:|
+| Disponible | 850 000 000.00 | 1 419 036 721.48 |
+| Requerido | 898 496 832.88 | 1 500 000 000.00 |
+| Faltante | 48 496 832.88 | 80 963 278.52 |
+
+Para recuperar el faltante actual, descuente el del vencimiento con $v(0,7.5)$. ¿Qué rentabilidad haría innecesario un aporte adicional?
+
+$$
+i_{\mathrm{requerida}}=(1\,500/850)^{1/7.5}-1\approx7.8673\%.
+$$
+
 ### Verificación con `tidyactuarial`
 
-En el examen solo hay lápiz, papel y calculadora. Fuera de él, `tidyactuarial` funciona como una calculadora actuarial profesional, y este caso muestra su ventaja principal: cada tasa se queda en su **convención contractual original**. No tenemos que convertir a mano las tres tasas antes de trabajar con ellas; basta con indicarle a la función cómo está expresada cada una.
+En R conservaremos la convención contractual de cada tasa. Compare los saldos que obtiene componiendo los factores con los que obtiene trasladando el capital de una etapa a la siguiente.
 
 #### Primer enfoque: factores de acumulación
 
@@ -3672,7 +4343,8 @@ regimenes <- regimenes |>
       i = tasa,             # tasa tal como aparece en el contrato
       i_type = tipo_tasa,   # convención de esa tasa
       m = frecuencia       # frecuencia de conversión (no cuenta en la fuerza)
-    )
+    ),
+    capital = capital_aseguradora * cumprod(factor)  # Saldo por etapa
   )
 
 factor_total <- prod(regimenes$factor)                    # a(7.5) = a1 a2 a3
@@ -3833,6 +4505,8 @@ Los tres caminos (factores, composición directa y tasa equivalente) llegan al m
 
 ### Cierre
 
+Paola explica en su informe que los tres regímenes producen COP 7 158 437.72 adicionales frente a la alternativa del 7 %. Aun así, ninguna de las propuestas alcanza la meta. Por eso incluye el aporte adicional y la rentabilidad requerida para prescindir de él.
+
 La tasa de interés es una forma de describir una ley de acumulación. Una tasa nominal mensual, una fuerza de interés y una tasa nominal de descuento trimestral pueden describir procesos financieros comparables, pero no se deben comparar a partir de sus porcentajes: el $7.20\%$, el $6.80\%$ y el $6.40\%$ de este caso no se pueden poner lado a lado hasta traducirlos en factores. Lo que sí se compara es el factor de acumulación que cada uno produce:
 
 $$
@@ -3861,32 +4535,40 @@ En este caso hubo un solo capital y un solo recorrido. En el próximo capítulo 
 
 Los ejercicios no buscan que repita de memoria las fórmulas del capítulo. En cada caso, antes de calcular, identifique la convención de tasa, la unidad de tiempo, la fecha en la que se valora el dinero y la magnitud que realmente se pide.
 
-### Ejercicios analíticos
+### A. Fundamentos y aplicaciones
 
-#### Dos formas de anunciar una tasa
+#### 1. Dos formas de anunciar una tasa
+
+*Básico*
 
 La aseguradora donde trabaja Paola dispone de COP 40 000 000 para invertir durante un año. Paola recibe dos ofertas:
 
 - un banco ofrece una tasa del $10.40\%$ E.A.;
 - una cooperativa financiera ofrece una tasa del $10.00\%$ N.M.V., es decir, nominal anual de interés convertible mensualmente.
 
-Sin realizar todavía el cálculo del monto:
+Proceda en el siguiente orden.
 
 1. explique por qué las dos tasas no pueden compararse directamente;
 2. determine la tasa efectiva anual equivalente de la segunda oferta;
-3. establezca cuál alternativa produce el mayor monto al cabo de un año;
+3. sin calcular todavía los montos, identifique la oferta más favorable;
 4. calcule la diferencia monetaria entre ambas alternativas.
+5. ¿Cambiaría su decisión para un capital de COP 100 000 000? Justifique.
+#### 2. Un CDT y un horizonte no entero
 
-#### Un CDT y un horizonte no entero
+*Básico*
 
 Paola invierte COP 28 000 000 de sus ahorros en un CDT que reconoce una tasa del $9.80\%$ E.A. y paga capital e intereses al vencimiento. El dinero permanecerá invertido durante $2.5$ años.
+
+Suponga que la ley de interés compuesto se aplica también a las fracciones de año.
 
 1. Calcule el monto acumulado al final del plazo.
 2. Determine el interés total ganado.
 3. Calcule el factor de acumulación y el factor de descuento correspondientes al intervalo.
 4. Explique por qué no es correcto multiplicar simplemente la tasa anual por $2.5$.
 
-#### Descuento de una factura
+#### 3. Descuento de una factura
+
+*Intermedio*
 
 Una empresa de Medellín, cliente de la aseguradora, le pide a Paola que revise una operación de *factoring*. La empresa tiene una cuenta por cobrar de COP 120 000 000 que vence dentro de 210 días, y una entidad financiera está dispuesta a anticipar el pago utilizando una tasa de descuento bancario simple del $12.40\%$ anual bajo la convención Actual/360.
 
@@ -3894,8 +4576,10 @@ Una empresa de Medellín, cliente de la aseguradora, le pide a Paola que revise 
 2. Calcule el descuento monetario aplicado por la entidad.
 3. Determine la tasa efectiva obtenida por la entidad financiera durante los 210 días.
 4. Explique por qué la tasa de descuento bancario utilizada en la operación no debe interpretarse como una tasa efectiva de descuento.
+5. Otra entidad ofrece anticipar la factura al 13 % E.A. bajo interés compuesto con la misma base temporal. ¿Qué oferta proporciona mayor liquidez inmediata?
+#### 4. Un fondo con fuerza de interés variable
 
-#### Un fondo con fuerza de interés variable
+*Intermedio*
 
 El fondo de empleados de la aseguradora, del que Paola es asociada, mantiene una reserva financiera cuya fuerza de interés se modela, durante los próximos seis años, mediante
 
@@ -3910,8 +4594,10 @@ Al finalizar el primer año, el fondo dispone de COP 85 000 000.
 2. Calcule el valor de la reserva en $t=5$ si no se realizan depósitos ni retiros durante ese intervalo.
 3. Obtenga la tasa efectiva anual equivalente para el periodo $[1,5]$.
 4. Compare esa tasa con $\delta(1)$ y $\delta(5)$ y explique por qué ninguna de estas dos fuerzas instantáneas coincide, en general, con la tasa efectiva anual equivalente del intervalo.
+5. Halle $c\in[1,5]$ tal que $\delta(c)$ coincida con la fuerza media. ¿Qué teorema garantiza su existencia?
+#### 5. Tres ofertas, tres leyes
 
-#### Tres ofertas, tres leyes
+*Intermedio*
 
 Paola debe invertir USD 10 000 durante tres años y recibe tres ofertas:
 
@@ -3923,8 +4609,10 @@ Paola debe invertir USD 10 000 durante tres años y recibe tres ofertas:
 2. Calcule el monto de cada opción al final del tercer año.
 3. Determine cuál produce el mayor monto. ¿Hacía falta convertir las tres tasas a una tasa efectiva anual para responder?
 4. Verifique los tres montos con `accumulation_factor()`, pasando cada ley en su forma original: `a`, `i` con `i_type`, o `delta`.
+5. ¿Cambiaría su decisión al extender las tres leyes a quince años? Justifique analítica y gráficamente.
+#### 6. Desafío tipo FM: dos etapas de acumulación
 
-#### Desafío tipo FM: dos etapas de acumulación
+*Avanzado*
 
 La tesorería de una empresa exportadora colombiana invierte COP 50 000 000 durante cuatro años. Durante los primeros 18 meses, el capital se acumula a una tasa nominal anual de interés del $9.60\%$, convertible trimestralmente. A partir de ese momento y hasta completar los cuatro años, el saldo se acumula con una fuerza de interés constante de
 
@@ -3938,7 +4626,7 @@ $$
 4. Resuelva primero el problema de forma analítica. Después audite el resultado con `standardize_interest()`, `accumulation_factor()` y `future_value()`.
 5. Explique qué parte del problema depende de reconocer correctamente la convención de tasa y qué parte depende únicamente de la multiplicación de factores de acumulación.
 
-### Ejercicios con R: `tidyactuarial` y el tidyverse
+### B. Laboratorio actuarial con R
 
 Estos ejercicios se resuelven en R. La idea es usar `tidyactuarial` para el cálculo financiero y el tidyverse (`dplyr`, `tidyr`, `purrr` y `ggplot2`) para organizar, comparar y graficar los resultados. Antes de escribir código, plantee la solución analítica: el código debe confirmarla, no reemplazarla.
 
@@ -3947,7 +4635,9 @@ library(tidyactuarial)
 library(tidyverse)
 ```
 
-#### El comparador de tasas de Paola
+#### 7. El comparador de tasas de Paola
+
+*Intermedio*
 
 Paola quiere dejar COP 15 000 000 durante tres años y reúne estas seis cotizaciones:
 
@@ -3992,33 +4682,42 @@ ofertas |>
 # Continúe: montos a tres años, ordenamiento y gráfica
 ```
 
-#### Una tabla de equivalencias para varias frecuencias
+#### 8. Una tabla de equivalencias para varias frecuencias
+
+*Avanzado*
 
 Tome una tasa del $10\%$ E.A.
 
 1. Con `purrr::map()` aplique `interest_equivalents()` para $m\in\{1,2,4,12,52,365\}$ y apile los resultados en una sola tabla con `list_rbind()`.
 2. Quédese con las familias `"nominal_interest"` y `"nominal_discount"` y use `pivot_wider()` para tener una fila por frecuencia, con $i^{(m)}$ y $d^{(m)}$ en columnas. Recuerde que en la salida del paquete $i^{(m)}$ aparece con la notación $j^{(m)}$.
 3. Grafique $i^{(m)}$ y $d^{(m)}$ contra $m$, con el eje horizontal en escala logarítmica, y agregue con `geom_hline()` una línea horizontal en $\delta=\ln(1.10)$.
-4. Compruebe con `summarise()` que $d^{(m)}<\delta<i^{(m)}$ para todo $m\ge 2$. ¿A cuántos puntos básicos de $\delta$ está $i^{(365)}$?
+4. Compruebe con `summarise()` que $d^{(m)}<\delta<i^{(m)}$ para las frecuencias seleccionadas con $m\ge2$. ¿A cuántos puntos básicos de $\delta$ está $i^{(365)}$?
 
-#### La meta de Paola para la cuota inicial
+#### 9. La meta de Paola para la cuota inicial
 
-Paola empieza a ahorrar para la cuota inicial de un apartamento (volveremos a su plan en el capítulo siguiente) y se pone una primera meta de COP 60 000 000. Todavía no ha decidido el plazo ni el producto.
+*Intermedio*
+
+Como primera etapa del plan de vivienda que retomaremos en el capítulo siguiente, Paola desea reunir COP 60 000 000, una parte de la cuota inicial y los gastos de compra. Evalúa distintos plazos y tasas.
 
 1. Con `expand_grid()` construya todos los escenarios con plazos $t=1,2,\dots,8$ años y tasas del $7\%$, $9\%$ y $11\%$ E.A.
 2. Con una sola llamada vectorizada a `present_value()`, calcule cuánto debería depositar hoy en cada escenario.
 3. Grafique el depósito requerido contra el plazo, con una línea por tasa.
-4. Para un plazo de cinco años, ¿cuánto más tendría que depositar hoy si la tasa fuera del $7\%$ en lugar del $11\%$? ¿Por qué la brecha entre las curvas crece con el plazo?
+4. Para cinco años, ¿cuánto más debería depositar hoy al 7 % que al 11 %?
+5. Amplíe el horizonte a treinta años. ¿Continúa creciendo la brecha? Considere ahora plazos reales y determine analíticamente cuándo es máxima. Compruebe el resultado en la gráfica.
 
-#### Interés simple contra compuesto con `accumulation_factor()`
+#### 10. Interés simple contra compuesto con `accumulation_factor()`
+
+*Intermedio*
 
 Tome $i=12\%$ y la malla de tiempos `t = seq(0, 5, by = 0.25)`.
 
 1. Calcule el factor de acumulación de interés simple con `accumulation_factor(s = 0, t = t, a = function(t) 1 + 0.12 * t)` y el de interés compuesto con `accumulation_factor(s = 0, t = t, i = 0.12)`.
 2. Lleve los dos factores a formato largo con `pivot_longer()` y grafíquelos en una sola figura.
 3. ¿En qué tiempos coinciden las dos leyes? ¿Cuál acumula más antes de un año y cuál después? Justifique la respuesta con la desigualdad de Bernoulli: $(1+i)^t\le 1+it$ si $0\le t\le 1$, y $(1+i)^t\ge 1+it$ si $t\ge 1$.
+4. Grafique la diferencia entre los factores compuesto y simple e interprete su signo.
+#### 11. Auditoría numérica de una fuerza periódica
 
-#### Auditoría numérica de una fuerza periódica
+*Avanzado*
 
 Considere la fuerza de interés
 
@@ -4034,8 +4733,10 @@ $$
    $$
 2. Para `t = seq(0.5, 6, by = 0.5)`, calcule $a(0,t)$ con `accumulation_factor(delta = ...)` y con la fórmula cerrada. Guarde los dos resultados en una `tibble`, agregue la diferencia absoluta con `mutate()` y obtenga el error máximo con `summarise()`.
 3. Calcule los factores anuales $a(s,s+1)$ para $s=0,1,2,3,4$ con una sola llamada, usando `s = 0:4` y `t = 1:5`. ¿Son todos iguales? Explique por qué, con una fuerza variable, importa dónde está ubicado el intervalo y no solo cuánto dura.
+4. Demuestre que todo intervalo de cuatro años produce el mismo factor, independientemente de su fecha inicial.
+#### 12. TWR, MWRR y DWR del fondo voluntario de Paola
 
-#### TWR, MWRR y DWR del fondo voluntario de Paola
+*Avanzado*
 
 Paola abrió un fondo voluntario de pensiones con COP 10 000 000 y siguió aportando cada trimestre. Estos fueron los saldos del primer año:
 
@@ -4064,8 +4765,116 @@ ecuacion_mwrr <- function(i) {
   sum(future_value(C = aportes$aporte, i = i, t = 1 - aportes$t)) - 17100000
 }
 
-uniroot(ecuacion_mwrr, interval = c(0, 1))$root
+uniroot(ecuacion_mwrr, interval = c(0, 1), tol = 1e-12)$root
 ```
+
+Para comprobar el resultado, conserve la perspectiva de Paola.
+
+```r
+resultado_tir <- irr_flow(
+  cf = c(-10000000,               # Inversión inicial
+         rep(-2000000, 3),        # Aportes trimestrales
+         17100000),               # Saldo al cierre
+  t = c(0, 0.25, 0.50, 0.75, 1)  # Tiempos en años
+)
+resultado_tir$irr                 # Rendimiento efectivo anual
+```
+
+### C. Profundización matemática y modelación
+
+#### 13. Caracterización de la equivalencia financiera
+
+*Intermedio*
+
+Para dos leyes positivas normalizadas y $T>0$, demuestre la equivalencia de las cuatro afirmaciones siguientes.
+
+1. Se obtiene el mismo monto en $T$ para todo capital inicial positivo.
+2. Los factores de acumulación desde el origen coinciden en $T$.
+3. Los factores de descuento desde $T$ hasta el origen coinciden.
+4. Las tasas efectivas anuales equivalentes para dicho horizonte coinciden.
+
+¿Deben coincidir las leyes en todas las fechas? Justifique.
+
+#### 14. Tasas negativas
+
+*Avanzado*
+
+Sea $-1<i<0$. Demuestre que $d<i<0$ y determine el signo de $\delta$. Para todo entero $m\ge2$ pruebe que $d<d^{(m)}<\delta<i^{(m)}<i$. Verifique el resultado con `interest_equivalents()` para $i=-0.03$ y conversión mensual.
+
+#### 15. Reconstrucción de una ley de acumulación
+
+*Avanzado*
+
+Considere $\delta(t)=0.08/(1+0.08t)$ para $t\ge0$. Recupere la función de acumulación e identifique el régimen financiero. Calcule $v(2,7)$ y estudie el límite de la fuerza cuando el tiempo crece indefinidamente.
+
+#### 16. El efecto de una comisión de administración
+
+*Intermedio*
+
+El fondo A reconoce el 8.5 % E.A. y deduce una comisión inicial del 1.5 % del depósito. El fondo B reconoce el 8 % E.A. sin comisión. Suponga capitalización compuesta para cualquier plazo real positivo.
+
+1. Exprese ambos valores futuros para un depósito $C>0$.
+2. Halle el plazo de indiferencia y determine qué fondo conviene antes y después.
+3. Represente ambos montos en R.
+
+#### 17. Homogeneidad temporal y función exponencial
+
+*Avanzado*
+
+Sea $a$ continua, positiva y normalizada en $[0,\infty)$, con $a(s+t)=a(s)a(t)$.
+
+1. Defina $g(t)=\ln a(t)$ y pruebe que $g(s+t)=g(s)+g(t)$.
+2. Deduzca que $g(t)=tg(1)$ para todo racional no negativo.
+3. Extienda la igualdad por continuidad y concluya que $a(t)=e^{\delta t}$ para alguna constante $\delta$.
+
+#### 18. Una fuerza de interés decreciente
+
+*Avanzado*
+
+Para $\delta(t)=0.09-0.006t$ en $[0,25]$, determine $a(t)$ y los intervalos de crecimiento y decrecimiento. ¿Cuándo se alcanza el máximo y a cuánto asciende para COP 30 000 000? Grafique la fuerza y la acumulación.
+
+#### 19. Auditoría de un modelo financiero en R
+
+*Intermedio*
+
+Un analista invierte COP 50 000 000 durante dieciocho meses al 12 % nominal anual mes vencido. Examina el siguiente cálculo.
+
+```r
+future_value(
+  C = 50000000,     # Capital inicial
+  i = 0.12,         # Tasa anunciada
+  t = 18            # Plazo escrito en el contrato
+)
+```
+
+Identifique los errores y explique por qué R puede ejecutar la llamada. Corríjala conservando la convención original. Verifique el resultado con la tasa efectiva anual equivalente y cuantifique la diferencia respecto del cálculo inicial.
+
+### D. Desafío actuarial
+
+#### 20. Suficiencia financiera
+
+*Desafío actuarial*
+
+Una aseguradora dispone hoy de COP 850 millones para cubrir una obligación de COP 2 000 millones dentro de diez años. Durante los primeros cuatro años invertirá los recursos al 9 % E.A. Entre los años 4 y 10 la fuerza anual será $\delta(t)=0.07+0.002(t-4)$.
+
+1. Construya la función de acumulación por tramos y determine el monto final.
+2. Halle la tasa efectiva anual equivalente.
+3. ¿Son suficientes los recursos? Determine el aporte adicional requerido hoy, si lo hay.
+4. Evalúe una reducción de 100 puntos básicos en la fuerza durante toda la segunda etapa.
+5. Verifique los dos escenarios con `tidyactuarial` y redacte una conclusión para la gerencia.
+
+### Respuestas seleccionadas
+
+| Ejercicio | Resultado de control |
+|---|---|
+| 1 | Diferencia de COP 28 522.70 a favor de la cooperativa. |
+| 3 | Anticipo de COP 111 320 000 con descuento bancario. |
+| 6 | Monto de COP 70 762 002.24. |
+| 8 | Aproximadamente 0.12445 puntos básicos. |
+| 9 | Diferencia máxima aproximadamente a los 11.808 años. |
+| 11 | $a(s,s+4)=e^{0.24}$. |
+| 12 | TWR 8.0149 %, MWRR 8.4948 %, DWR 8.4615 %. |
+| 18 | Máximo al finalizar el año 15. |
 
 ::: {.callout-note title="Práctica adicional" icon=false}
 Estos ejercicios están diseñados para revisar los conceptos centrales del capítulo y su implementación computacional. Para una práctica más extensa de teoría del interés y preparación para Exam FM pueden consultarse, entre otras referencias, Marcel B. Finan, *A Basic Course in the Theory of Interest and Derivatives Markets: A Preparation for the Actuarial Exam FM/2*; Stephen G. Kellison, *The Theory of Interest*; y Samuel A. Broverman, *Mathematics of Investment and Credit*.[^practica-adicional-interes]
@@ -4075,15 +4884,57 @@ Estos ejercicios están diseñados para revisar los conceptos centrales del cap�
 
 ## Síntesis del capítulo
 
-El valor del dinero en el tiempo es la base financiera de buena parte de la matemática actuarial. En este capítulo construimos ese lenguaje a partir de una idea central: **un capital solo puede compararse con otro cuando ambos se expresan en una fecha común y bajo una ley financiera claramente definida**.
+Comenzamos nuestro estudio de la matemática actuarial examinando el valor del dinero en el tiempo. En este capítulo construimos ese lenguaje a partir de una idea central: **un capital solo puede compararse con otro cuando ambos se expresan en una fecha común y bajo una ley financiera claramente definida**.
 
 La función de acumulación nos permitió reunir en una sola estructura el interés simple, el interés compuesto, las tasas efectivas y nominales, las tasas de descuento y la fuerza de interés. Con los factores $a(s,t)$ y $v(s,t)$ vimos además que una operación financiera no siempre depende solo de la longitud del intervalo: cuando la ley de acumulación varía con el tiempo, también importa dónde está ubicada.
 
-Esto pesa mucho en la práctica. Una tasa efectiva anual, una nominal convertible mensualmente, una fuerza de interés y una tasa de descuento bancario pueden tener porcentajes parecidos y, sin embargo, representar operaciones distintas. Para compararlas hay que identificar primero la convención y, si es necesario, expresarlas sobre una base común. En Colombia esto se ve a diario: un CDT en E.A., un crédito en N.M.V., una tasa anticipada en N.T.A. o un crédito atado al IBR hablan de la misma ley financiera con acentos distintos.
+Al comparar un CDT cotizado en E.A., un crédito en N.M.V. y una operación en N.T.A., identifique primero la base y la frecuencia de cada cotización. En una operación ligada al IBR también deberá precisar cómo y cuándo se actualiza la tasa.
+
+Volvamos a la pregunta que nos hicimos al comenzar el capítulo. ¿Cuál de las dos alternativas produce el mayor monto al cabo de un año? La tasa nominal anual del $10\%$ convertible mensualmente equivale a una tasa efectiva anual de
+
+$$
+\left(1+\frac{0.10}{12}\right)^{12}-1\approx 10.4713\%.
+$$
+
+Observe que, aunque el porcentaje anunciado es menor, la segunda alternativa supera el $10.40\%$ efectivo anual de la primera. Para un mismo capital inicial y en igualdad de las demás condiciones, elegiríamos la segunda.
 
 También vimos que los aportes y retiros obligan a precisar qué entendemos por rendimiento. El TWR mide el desempeño de la inversión eliminando el efecto de los flujos externos; el MWRR incorpora su monto y su momento; y el DWR del Exam FM es una aproximación con interés simple. Es un buen ejemplo de una regla que repetiremos a lo largo del libro: **antes de calcular, hay que identificar exactamente qué magnitud financiera se está midiendo**.
 
-Las herramientas de `tidyactuarial` que usamos (`future_value()`, `present_value()`, `standardize_interest()`, `interest_equivalents()`, `accumulation_factor()` y `discount_factor()`) sirven para verificar y sistematizar: reproducen computacionalmente lo que desarrollamos de forma analítica. El orden no cambia: primero se identifica la ley financiera y se plantea el problema; después se usa el software para calcular, comparar o auditar el resultado.
+### Hoja de referencia
+
+| Magnitud | Relación |
+|---|---|
+| Monto | $A(t)=Ca(t)$ |
+| Acumulación y descuento | $a(s,t)=a(t)/a(s)=1/v(s,t)$ |
+| Consistencia | $a(r,t)=a(r,s)a(s,t)$ |
+| Tasas del intervalo | $i_{[s,t]}=a(s,t)-1$, $d_{[s,t]}=1-v(s,t)$ |
+| Interés simple | $a(t)=1+it>0$ |
+| Interés compuesto | $a(t)=(1+i)^t=e^{\delta t}$ |
+| Fuerza instantánea | $\delta(t)=a'(t)/a(t)$ donde existe la derivada |
+| Fuerza variable | $a(t)=\exp(\int_0^t\delta(u)\,du)$ bajo las hipótesis de la §1.13 |
+
+Para tasas equivalentes, con $i>-1$ y $m$ entero positivo,
+
+$$
+1+i=\frac1v=\frac1{1-d}=e^\delta,
+$$
+
+$$
+1+i=\left(1+\frac{i^{(m)}}{m}\right)^m
+=\left(1-\frac{d^{(m)}}{m}\right)^{-m}.
+$$
+
+| Función | Aplicación |
+|---|---|
+| `future_value()` | Acumular un capital. |
+| `present_value()` | Descontar un pago. |
+| `standardize_interest()` | Obtener la efectiva anual. |
+| `interest_equivalents()` | Construir equivalencias. |
+| `accumulation_factor()` | Acumular una unidad. |
+| `discount_factor()` | Descontar una unidad. |
+| `irr_flow()` | Estimar la tasa interna de rendimiento. |
+
+Primero identifique la operación y establezca su modelo. Utilice R para calcular, comparar y verificar los resultados.
 
 ### La tasa de descuento en la práctica actuarial
 
@@ -4093,17 +4944,26 @@ Por eso, conocer las equivalencias entre tasas no significa que se puedan sustit
 
 ### Anticipación: el interés técnico en seguros de vida
 
-La misma lógica reaparecerá cuando estudiemos contingencias de vida. Considere, por ejemplo, una prima neta nivelada $P$ para un seguro de vida entera:
+La misma lógica reaparecerá cuando estudiemos contingencias de vida. Considere, por ejemplo, un seguro de vida entera con capital unitario, pagadero al final del año de fallecimiento, y prima neta anual nivelada $P$, pagadera al comienzo de cada año mientras viva el asegurado:
 
 $$
 P\ddot{a}_x=A_x.
 $$
 
-Aquí $\ddot{a}_x$ representa el valor actuarial presente de las primas y $A_x$ el valor actuarial presente del beneficio por muerte. Ambos dependen de la ley financiera utilizada para descontar pagos futuros, además de las probabilidades de supervivencia y muerte.
+Aquí $\ddot{a}_x$ es el valor actuarial presente de una renta vitalicia anticipada de una unidad por año. Al multiplicarlo por $P$ obtenemos el valor actuarial presente de las primas. Por el principio de equivalencia, este valor coincide con $A_x$, el valor actuarial presente del beneficio por muerte. Ambos dependen de la ley financiera utilizada para descontar pagos futuros, además de las probabilidades de supervivencia y muerte.
+
+De ahí que $P=A_x/\ddot a_x$. Justificar las hipótesis financieras y biométricas que sustentan ambos valores forma parte de la labor del actuario.
 
 Así, cuando incorporemos la mortalidad, el componente financiero de este capítulo no desaparece; lo que cambia es la naturaleza de los flujos, que dejan de ser ciertos y pasan a depender también de eventos contingentes.
 
 ## Transición al capítulo siguiente
 
-Pero antes de llegar ahí necesitamos una herramienta más. Hasta ahora hemos trasladado sobre todo capitales individuales entre fechas. En el siguiente capítulo estudiaremos las **ecuaciones de valor**, que nos permiten reunir varios flujos en una fecha focal y plantear relaciones de equivalencia entre obligaciones financieras.
+::: {.callout-tip title="Para reflexionar" icon=false}
+Antes de preguntarse qué fórmula debe utilizar, procure comprender qué representa cada cantidad, en qué momento está ubicada y bajo qué condiciones evoluciona. Una vez comprendida la operación financiera, las matemáticas adquieren sentido.
+:::
 
+Piense en las cuotas de un préstamo, los aportes a un fondo de pensiones o las primas de un seguro de vida. ¿Cómo establecer la equivalencia financiera entre dos conjuntos de pagos?
+
+Paola tiene dos obligaciones pendientes y desea sustituirlas por un único pago en una fecha intermedia. ¿Será suficiente sumar sus importes? ¿Cómo influirán las fechas originalmente pactadas?
+
+En el próximo capítulo responderemos estas preguntas mediante las **ecuaciones de valor**.
