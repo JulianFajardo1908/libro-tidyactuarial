@@ -50,7 +50,7 @@ La primera inspección de estructura no equivale a una revisión de contenido. N
 
 | Capítulo | Estado editorial | Aprobación |
 |---|---|---|
-| [1. Tasas de interés y valor del dinero](01-tasas-interes.qmd) | §§1.1 a 1.4 aprobadas · Sigue §1.5 · Cierre en revisión | Parcial |
+| [1. Tasas de interés y valor del dinero](01-tasas-interes.qmd) | Primera lectura de §§1.1–1.19 aprobada · 20 ejercicios | Pendiente de revisión de la composición y cierre final |
 | [2. Ecuaciones de valor](02-ecuaciones-valor.qmd) | Muestra parcial en revisión | Pendiente |
 | [3. Anualidades ciertas de nivel](03-anualidades-ciertas.qmd) | Por revisar | Pendiente |
 | [4. Anualidades ciertas variables y continuas](04-anualidades-variables-continuas.qmd) | Por revisar | Pendiente |
@@ -122,4 +122,29 @@ Julián Mauricio Fajardo aprobó los cinco puntos de «Pagos ciertos y valor del
 - 1.4-C y E. Condicionar la comparación a la ley financiera. A tasa cero ambos pagos son equivalentes. El recuadro final recoge los importes, las fechas y la ley de valoración.
 - 1.4-D. Línea de tiempo de cinco años en azul, verde y dorado. La valoración de A en el año 5 se distingue de las dos ofertas. El autor aprobó incorporar la ilustración. Queda pendiente su valoración visual y decidir si se adopta el diseño en otros capítulos.
 
-Siguiente lectura de autor: §1.5, «Interés y tasa de interés». La composición final, las demás secciones y el enlace con el capítulo 2 siguen pendientes.
+### 18 de diciembre de 2026 · Capítulo 1 · Primera ronda completa
+
+Julián Mauricio Fajardo aprobó las propuestas de las §§1.5–1.19 por secciones y solicitó consolidarlas en la rama de edición del [PR #9](https://github.com/JulianFajardo1908/libro-tidyactuarial/pull/9), sobre a16ea63. Las aprobaciones anteriores de §§1.1–1.4 se mantienen. El autor conserva la aprobación académica y visual de la composición definitiva.
+
+| Sección y puntos aprobados | Decisiones |
+|---|---|
+| 1.5 A–E | Bonificación, interés y rendimiento sobre bases distintas, relación general del intervalo. |
+| 1.6 A–G | Proporcionalidad, saltos, tasas negativas, rendimiento nulo, consistencia temporal y reinversión. Tabla de tasas negativas opcional. |
+| 1.7 A–I | Dominio del interés simple, tasas por año, conteo de días, DTF, IBR y prorrateo de cupones. |
+| 1.8 A–I | Inducción, extensión a tiempos reales, convexidad, capitalización, saldos y comentarios laterales en R. |
+| 1.9 A–I | Reciprocidad, bonos y supervivencia, descuento con tasas negativas, funciones del paquete. |
+| 1.10 A–G | Descuento efectivo y bancario, restricciones, TCO y letras estadounidenses. |
+| 1.11 A–I | Horizonte común, equivalencias, Colombia, Fisher, UVR y primera estandarización. |
+| 1.12 A–I | Límites, orden, fuerza instantánea, mortalidad y notación del paquete. |
+| 1.13 A–J | Regularidad, fuerza media, integración por intervalos, medidas de rendimiento y raíz numérica. |
+| 1.14 A–H | Maestría como aspiración, comparación por entidad, comisión de equilibrio y decisión de Paola. |
+| 1.15 A–H | Doce errores, redondeo, modelación y comprobación profesional. |
+| 1.16 A–H | Tres regímenes, saldos intermedios, suficiencia y tasa requerida. |
+| 1.17 A–H | Cuatro bloques, veinte ejercicios, respuestas seleccionadas y autorización para desarrollar el solucionario. |
+| 1.18 A–G y 1.19 A–B | Referencia matemática y computacional, prima neta, reflexión y transición a las ecuaciones de valor. |
+
+**Criterios permanentes.** Consolidar en GitHub al terminar cada capítulo. Conservar los comentarios docentes a la derecha en R, alineados cuando sea posible. Ocultar código de composición, gráficos auxiliares y tablas de auditoría en PDF y HTML. Mantener reproducibles los cálculos. La meta inicial de vivienda de COP 60 millones es parte de los COP 120 millones del capítulo 2.
+
+**Pendientes de producción.** Gemini y Nano Banana 3 se encargan de la propuesta gráfica. Revisar las muestras de la línea de tiempo de §1.16 y del pago sustituto de §2.8, mapas conceptuales, iconos de dificultad, doble página de referencia y adaptación móvil. Las gráficas incorporadas son pruebas reproducibles para revisión del autor. Falta completar el solucionario independiente, revisar las salidas HTML y PDF y resolver las observaciones de maquetación. El primer lanzamiento previsto reúne capítulos 1 y 2. No se ha autorizado fusión ni publicación.
+
+**Siguiente lectura.** Capítulo 2, «Ecuaciones de valor». Conservar el dilema de Paola y su resolución en la fecha focal.
