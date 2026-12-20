@@ -148,3 +148,12 @@ Julián Mauricio Fajardo aprobó las propuestas de las §§1.5–1.19 por seccio
 **Pendientes de producción.** Gemini y Nano Banana 3 se encargan de la propuesta gráfica. Revisar las muestras de la línea de tiempo de §1.16 y del pago sustituto de §2.8, mapas conceptuales, iconos de dificultad, doble página de referencia y adaptación móvil. Las gráficas incorporadas son pruebas reproducibles para revisión del autor. Falta completar el solucionario independiente, revisar las salidas HTML y PDF y resolver las observaciones de maquetación. El primer lanzamiento previsto reúne capítulos 1 y 2. No se ha autorizado fusión ni publicación.
 
 **Siguiente lectura.** Capítulo 2, «Ecuaciones de valor». Conservar el dilema de Paola y su resolución en la fecha focal.
+
+### 2026-12-19 · Integración gráfica del capítulo 1 para revisión del autor
+
+Julián autorizó proceder con la integración de la propuesta de Gemini (estilo B). Se incorporan once diagramas y ocho gráficos en R. La aprobación visual definitiva sigue pendiente. El recurso de §2.8 se reserva para el capítulo 2.
+
+- En §1.7 se conserva el ejemplo de COP 10 millones del texto. En §1.14 la diferencia frente al Fondo Alpha se calcula antes de redondear (USD 32.76 para Banco Capital). En §1.16 se separan el planteamiento y la solución.
+- La guía de §1.17 distingue básico, intermedio, avanzado y desafío actuarial. La desigualdad estricta de §1.18 requiere m > 1. La probabilidad de supervivencia se distingue de la de fallecimiento.
+- Los SVG editables de imagenes/cap01 se usan en HTML. Para impresión, regenerar el PDF vectorial homónimo con librsvg al modificar cada SVG. Los gráficos ocultos de R/figuras usan los paquetes del libro y grid. Se emplean familias tipográficas de sustitución para portabilidad.
+- Conservar los entornos, los cuadros de auditoría y el código docente. Verificar las compilaciones, el tamaño de lectura en móvil y la composición impresa antes de publicar. Sin autorización para fusionar ni publicar.

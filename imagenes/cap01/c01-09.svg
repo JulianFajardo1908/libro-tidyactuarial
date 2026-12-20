@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 245" width="700" height="245" role="img" aria-labelledby="title-c01-09 desc-c01-09">
+  <title id="title-c01-09">C01-09-B-r01: Acumulación y descuento entre USD 747.26 hoy y USD 1 000 en cinco años</title>
+  <desc id="desc-c01-09">Diagrama de operaciones inversas al 6 % efectivo anual durante 5 años. Banda superior azul (acumulación): USD 747.26 hoy se multiplica por (1.06)^5 para obtener USD 1 000 en t = 5. Banda inferior verde (descuento): USD 1 000 en t = 5 se multiplica por (1.06)^(-5) = v^5 para regresar a USD 747.26 en t = 0.</desc>
+  <defs>
+    <marker id="arrow-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1F4E79"/>
+    </marker>
+    <marker id="arrow-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#196653"/>
+    </marker>
+  </defs>
+  <rect width="700" height="245" fill="#FFFFFF"/>
+  <text x="55" y="24" font-family="Liberation Sans, Arial, sans-serif" font-size="10" font-weight="700" fill="#43576A" letter-spacing="0.4">OPERACIONES INVERSAS · TASA 6 % E.A. · HORIZONTE 5 AÑOS</text>
+  <rect x="55" y="38" width="590" height="66" rx="4" fill="#1F4E79" fill-opacity="0.06"/>
+  <text x="350" y="56" font-family="Liberation Sans, Arial, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle" fill="#1F4E79" letter-spacing="0.6">ACUMULACIÓN (HACIA EL FUTURO)</text>
+  <line x1="175" y1="82" x2="520" y2="82" stroke="#1F4E79" stroke-width="2.3" marker-end="url(#arrow-b)"/>
+  <text x="350" y="74" font-family="Liberation Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#1F4E79">Factor · (1.06)<tspan dy="-5" font-size="9.5">5</tspan><tspan dy="5"> ≈ 1.3382</tspan></text>
+  <line x1="125" y1="124" x2="575" y2="124" stroke="#43576A" stroke-width="2"/>
+  <circle cx="125" cy="124" r="6.5" fill="#1F4E79"/>
+  <circle cx="575" cy="124" r="6.5" fill="#196653"/>
+  <rect x="64" y="64" width="102" height="34" rx="5" fill="#FFFFFF" stroke="#1F4E79" stroke-width="1.6"/>
+  <text x="115" y="86" font-family="Liberation Serif, Georgia, serif" font-size="14" font-weight="700" text-anchor="middle" fill="#1F4E79">USD 747.26</text>
+  <rect x="534" y="64" width="102" height="34" rx="5" fill="#FFFFFF" stroke="#196653" stroke-width="1.6"/>
+  <text x="585" y="86" font-family="Liberation Serif, Georgia, serif" font-size="14" font-weight="700" text-anchor="middle" fill="#196653">USD 1 000</text>
+  <text x="125" y="144" font-family="Liberation Sans, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#1E293B">Hoy (t = 0)</text>
+  <text x="575" y="144" font-family="Liberation Sans, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#1E293B">Año 5 (t = 5)</text>
+  <rect x="55" y="156" width="590" height="62" rx="4" fill="#196653" fill-opacity="0.06"/>
+  <text x="350" y="174" font-family="Liberation Sans, Arial, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle" fill="#196653" letter-spacing="0.6">DESCUENTO (HACIA EL PRESENTE)</text>
+  <line x1="525" y1="196" x2="180" y2="196" stroke="#196653" stroke-width="2.3" stroke-dasharray="7,3" marker-end="url(#arrow-g)"/>
+  <text x="350" y="190" font-family="Liberation Sans, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#196653">Factor · (1.06)<tspan dy="-5" font-size="9.5">−5</tspan><tspan dy="5"> = v</tspan><tspan dy="-5" font-size="9.5">5</tspan><tspan dy="5"> ≈ 0.7473</tspan></text>
+  <text x="350" y="236" font-family="Liberation Sans, Arial, sans-serif" font-size="10.5" font-style="italic" text-anchor="middle" fill="#43576A">Propiedad inversa: a(0, 5) · v(0, 5) = (1.06)<tspan dy="-4" font-size="8">5</tspan><tspan dy="4"> · (1.06)</tspan><tspan dy="-4" font-size="8">−5</tspan><tspan dy="4"> = 1.</tspan></text>
+</svg>

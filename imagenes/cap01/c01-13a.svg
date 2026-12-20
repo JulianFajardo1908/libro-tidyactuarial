@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 280" width="700" height="280" role="img" aria-labelledby="title-c01-13a desc-c01-13a">
+  <title id="title-c01-13a">C01-13a-B-r01: Mapa de relaciones entre función de acumulación, descuento y fuerza de interés</title>
+  <desc id="desc-c01-13a">Mapa conceptual en tres bandas suaves que muestra cómo la función de acumulación a(t) unifica la teoría del interés. Banda izquierda azul (tasa instantánea): a(t) se obtiene integrando delta(t) mediante exp(integral de 0 a t de delta(s) ds), y delta(t) se obtiene derivando mediante a'(t)/a(t). Banda central dorada: nodo central a(t) con a(0)=1 y extensión a dos tiempos a(s,t)=a(t)/a(s). Banda derecha verde (descuento): v(t)=1/a(t) y v(s,t)=a(s)/a(t)=1/a(s,t).</desc>
+  <defs>
+    <marker id="arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1F4E79"/>
+    </marker>
+    <marker id="arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#196653"/>
+    </marker>
+    <marker id="arr-o" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#885A0C"/>
+    </marker>
+  </defs>
+  <rect width="700" height="280" fill="#FFFFFF"/>
+  <text x="32" y="24" font-family="Liberation Sans, Arial, sans-serif" font-size="10" font-weight="700" fill="#43576A" letter-spacing="0.4">LA FUNCIÓN DE ACUMULACIÓN COMO OBJETO UNIFICADOR</text>
+  <rect x="32" y="38" width="212" height="196" rx="4" fill="#196653" fill-opacity="0.06"/>
+  <rect x="244" y="38" width="212" height="196" rx="4" fill="#1F4E79" fill-opacity="0.06"/>
+  <rect x="456" y="38" width="212" height="196" rx="4" fill="#885A0C" fill-opacity="0.07"/>
+  <line x1="244" y1="38" x2="244" y2="234" stroke="#43576A" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.5"/>
+  <line x1="456" y1="38" x2="456" y2="234" stroke="#43576A" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.5"/>
+  <text x="138" y="56" font-family="Liberation Sans, Arial, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle" fill="#196653" letter-spacing="0.5">DINÁMICA INSTANTÁNEA</text>
+  <text x="350" y="56" font-family="Liberation Sans, Arial, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle" fill="#1F4E79" letter-spacing="0.5">OBJETO CENTRAL</text>
+  <text x="562" y="56" font-family="Liberation Sans, Arial, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle" fill="#885A0C" letter-spacing="0.5">DESCUENTO</text>
+  <rect x="64" y="76" width="148" height="62" rx="6" fill="#FFFFFF" stroke="#196653" stroke-width="2"/>
+  <text x="138" y="104" font-family="Liberation Serif, Georgia, serif" font-size="18" font-weight="700" font-style="italic" text-anchor="middle" fill="#196653">δ(t)</text>
+  <text x="138" y="124" font-family="Liberation Sans, Arial, sans-serif" font-size="10" font-weight="600" text-anchor="middle" fill="#43576A">Fuerza de interés</text>
+  <rect x="276" y="76" width="148" height="62" rx="6" fill="#FFFFFF" stroke="#1F4E79" stroke-width="2.4"/>
+  <text x="350" y="104" font-family="Liberation Serif, Georgia, serif" font-size="19" font-weight="700" font-style="italic" text-anchor="middle" fill="#1F4E79">a(t)</text>
+  <text x="350" y="124" font-family="Liberation Sans, Arial, sans-serif" font-size="10" font-weight="700" text-anchor="middle" fill="#1F4E79">Acumulación · a(0) = 1</text>
+  <rect x="488" y="76" width="148" height="62" rx="6" fill="#FFFFFF" stroke="#885A0C" stroke-width="2"/>
+  <text x="562" y="104" font-family="Liberation Serif, Georgia, serif" font-size="18" font-weight="700" font-style="italic" text-anchor="middle" fill="#885A0C">v(t)</text>
+  <text x="562" y="124" font-family="Liberation Sans, Arial, sans-serif" font-size="10" font-weight="600" text-anchor="middle" fill="#43576A">Factor de descuento</text>
+  <line x1="212" y1="95" x2="270" y2="95" stroke="#196653" stroke-width="1.9" marker-end="url(#arr-g)"/>
+  <text x="244" y="88" font-family="Liberation Sans, Arial, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle" fill="#196653">exp(∫δ)</text>
+  <line x1="276" y1="120" x2="218" y2="120" stroke="#1F4E79" stroke-width="1.9" stroke-dasharray="5,3" marker-end="url(#arr-b)"/>
+  <text x="244" y="135" font-family="Liberation Sans, Arial, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle" fill="#1F4E79">a'(t) / a(t)</text>
+  <line x1="424" y1="95" x2="482" y2="95" stroke="#885A0C" stroke-width="1.9" marker-end="url(#arr-o)"/>
+  <text x="456" y="88" font-family="Liberation Sans, Arial, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle" fill="#885A0C">1 / a(t)</text>
+  <line x1="488" y1="120" x2="430" y2="120" stroke="#1F4E79" stroke-width="1.9" stroke-dasharray="5,3" marker-end="url(#arr-b)"/>
+  <text x="456" y="135" font-family="Liberation Sans, Arial, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle" fill="#1F4E79">1 / v(t)</text>
+  <rect x="276" y="164" width="148" height="52" rx="5" fill="#FFFFFF" stroke="#1F4E79" stroke-width="1.5"/>
+  <text x="350" y="185" font-family="Liberation Serif, Georgia, serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#1F4E79">a(s, t) = a(t) / a(s)</text>
+  <text x="350" y="204" font-family="Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="middle" fill="#43576A">Traslado de s hacia t</text>
+  <rect x="488" y="164" width="148" height="52" rx="5" fill="#FFFFFF" stroke="#885A0C" stroke-width="1.5"/>
+  <text x="562" y="185" font-family="Liberation Serif, Georgia, serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#885A0C">v(s, t) = a(s) / a(t)</text>
+  <text x="562" y="204" font-family="Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="middle" fill="#43576A">Traslado de t hacia s</text>
+  <rect x="64" y="164" width="148" height="52" rx="5" fill="#FFFFFF" stroke="#196653" stroke-width="1.5"/>
+  <text x="138" y="185" font-family="Liberation Serif, Georgia, serif" font-size="13" font-weight="700" text-anchor="middle" fill="#196653">∫ δ(u) du en [s, t]</text>
+  <text x="138" y="204" font-family="Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="middle" fill="#43576A">Fuerza acumulada</text>
+  <line x1="138" y1="138" x2="138" y2="158" stroke="#196653" stroke-width="1.4" marker-end="url(#arr-g)"/>
+  <line x1="350" y1="138" x2="350" y2="158" stroke="#1F4E79" stroke-width="1.4" marker-end="url(#arr-b)"/>
+  <line x1="562" y1="138" x2="562" y2="158" stroke="#885A0C" stroke-width="1.4" marker-end="url(#arr-o)"/>
+  <text x="350" y="260" font-family="Liberation Sans, Arial, sans-serif" font-size="10.8" font-style="italic" text-anchor="middle" fill="#43576A">En cualquier intervalo [s, t] se cumple la identidad inversa a(s, t) · v(s, t) = 1.</text>
+</svg>

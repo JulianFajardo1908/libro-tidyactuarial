@@ -262,46 +262,10 @@ Observe que, aunque los importes coinciden, los pagos se encuentran ubicados en 
 ```{r}
 #| label: fig-bonificacion-paola
 #| echo: false
-#| fig-width: 5
-#| fig-height: 2.05
 #| out-width: "100%"
 #| fig-cap: "Paola recibe una sola bonificación. $X$ representa el valor en el año 5 de los USD 1 000 de la opción A."
 #| fig-alt: "La opción A paga USD 1 000 hoy y la opción B paga USD 1 000 al cabo de cinco años. La flecha inferior traslada el pago de A al año 5. X es su valor equivalente en esa fecha."
-local({
-  azul <- "#1F4E79"
-  verde <- "#196653"
-  oro <- "#885A0C"
-  gris <- "#43576A"
-  fechas <- seq(0.33, 0.88, length.out = 6)
-  texto <- function(x, y, etiqueta, color, tam = 10, cara = "plain", ajuste = "centre") {
-    grid::grid.text(etiqueta, x, y, just = ajuste,
-                    gp = grid::gpar(col = color, fontsize = tam, fontface = cara))
-  }
-  grid::grid.newpage()
-  texto(fechas, 0.93, c("Hoy", 1:4, "Año 5"), gris, 9, "bold")
-  # Las dos filas son alternativas mutuamente excluyentes.
-  for (k in 1:2) {
-    y <- c(0.69, 0.44)[k]
-    color <- c(azul, verde)[k]
-    x <- fechas[c(1, 6)[k]]
-    texto(0.015, y, c("Opción A", "Opción B")[k], color, 10, "bold", "left")
-    grid::grid.lines(range(fechas), c(y, y), gp = grid::gpar(col = "#95A9BA"))
-    grid::grid.segments(fechas, y - 0.025, fechas, y + 0.025,
-                        gp = grid::gpar(col = "#70899C"))
-    grid::grid.circle(x, y, r = grid::unit(3.5, "pt"),
-                      gp = grid::gpar(fill = color, col = NA))
-    texto(x, y + 0.105, "USD 1 000", color, 10, "bold")
-  }
-  # La tercera línea representa una valoración, no un flujo adicional.
-  grid::grid.lines(c(0.015, 0.985), c(0.325, 0.325), gp = grid::gpar(col = "#D7DFE5"))
-  texto(0.015, 0.155, "Valor de A", oro, 10, "bold", "left")
-  texto(fechas[1], 0.155, "USD 1 000", azul, 10, "bold")
-  grid::grid.lines(c(0.43, 0.835), c(0.155, 0.155),
-                   arrow = grid::arrow(length = grid::unit(2, "mm"), type = "closed"),
-                   gp = grid::gpar(col = oro, fill = oro, lwd = 1.5))
-  texto(0.63, 0.235, "5 años", oro, 9)
-  texto(fechas[6], 0.155, expression(italic(X)), oro, 13)
-})
+knitr::include_graphics("imagenes/cap01/c01-04.svg", auto_pdf = TRUE)
 ```
 
 Si durante esos cinco años Paola puede invertir su dinero a una tasa de interés positiva, ¿qué cantidad debería recibir al finalizar dicho periodo para que las dos alternativas fueran financieramente equivalentes?
@@ -478,19 +442,13 @@ Equivalentemente, $a(t)=A(t)/A(0)$. El monto que recibirá Paola al cabo de cinc
 ```{r}
 #| label: fig-c01-saltos
 #| echo: false
+#| out-width: "100%"
 #| fig-cap: "Dos leyes que coinciden en cada aniversario. Los círculos abiertos excluyen el extremo derecho del escalón."
 #| fig-alt: "Al cabo de dos años y medio una unidad vale 1.21 o 1.269059 según la ley."
-local({
-  x <- 0:3
-  plot(0:4, 1.1^(0:4), type = "n", xlab = "Tiempo (años)", ylab = "a(t)")
-  curve(1.1^x, 0, 4, add = TRUE, col = "#196653", lwd = 2, lty = 2)
-  segments(x, 1.1^x, x+1, 1.1^x, col = "#1F4E79", lwd = 2)
-  points(x+1, 1.1^x, pch = 21, bg = "white")
-  points(0:4, 1.1^(0:4), pch = 16)
-  abline(v = 2.5, lty = 3)
-  legend("topleft", c("Anual por escalones", "Exponencial"),
-         col = c("#1F4E79", "#196653"), lty = 1:2, bty = "n")
-})
+#| fig-width: 6
+#| fig-height: 3.3
+#| dev: png
+source("R/figuras/c01-06.R", local = new.env(parent = environment()))
 ```
 
 Por cada USD 1 000 invertidos, la diferencia a los dos años y medio es $1\,000(1.10^{2.5}-1.10^2)\approx 59.06$ dólares. De ahí la importancia de precisar cómo se reconocen los intereses entre aniversarios.
@@ -826,15 +784,13 @@ Para $i>0$ el denominador aumenta mientras el numerador permanece constante. Por
 ```{r}
 #| label: fig-c01-simple
 #| echo: false
+#| out-width: "100%"
 #| fig-cap: "Saldo e interés efectivo de cada año para una inversión al 10 % simple anual."
-#| fig-alt: "El saldo aumenta linealmente y la tasa anual disminuye."
-local({
-  op <- par(mfrow = c(1,2), mar = c(4,4,1,1))
-  n <- 1:20
-  plot(0:20, 10+0:20, type="l", xlab="Año", ylab="Millones de COP", col="#1F4E79", lwd=2)
-  plot(n, 10/(1+0.1*(n-1)), type="b", xlab="Año", ylab="Tasa efectiva (%)", col="#196653")
-  par(op)
-})
+#| fig-alt: "Los COP 10 millones aumentan un millón por año. La tasa efectiva baja del 10 % en el año 1 al 5.26 % en el año 10."
+#| fig-width: 7.25
+#| fig-height: 3.3
+#| dev: png
+source("R/figuras/c01-07.R", local = new.env(parent = environment()))
 ```
 
 ::: {.callout-tip title="Idea clave" icon=false}
@@ -1164,24 +1120,13 @@ Para $i>0$, la función $f(t)=(1+i)^t$ satisface $f''(t)=(1+i)^t[\ln(1+i)]^2>0$.
 ```{r}
 #| label: fig-c01-compuesto
 #| echo: false
-#| fig-height: 3.3
+#| out-width: "100%"
 #| fig-cap: "Interés simple y compuesto al 8 % anual."
 #| fig-alt: "En el primer año el simple supera al compuesto entre aniversarios. El segundo panel amplía los dos primeros años."
-local({
-  op <- par(mar=c(4,4,1,1), mgp=c(2.4,0.7,0))
-  azul <- "#1F4E79"
-  verde <- "#196653"
-  oro <- "#885A0C"
-  par(mfrow=c(1,2))
-  for (plazo in c(30,2)) {
-    x <- seq(0,plazo,length.out=301)
-    plot(x,1.08^x,type="l",xlab="Años",ylab="a(t)",col=verde,lwd=2)
-    lines(x,1+0.08*x,col=azul,lty=2,lwd=2)
-    legend("topleft",c("Simple","Compuesto"),lty=c(2,1),
-           col=c(azul,verde),bty="n",cex=0.75)
-  }
-  par(op)
-})
+#| fig-width: 7.25
+#| fig-height: 3.3
+#| dev: png
+source("R/figuras/c01-08a.R", local = new.env(parent = environment()))
 ```
 
 
@@ -1199,25 +1144,10 @@ Paola quiere saber qué tasa efectiva anual le está reconociendo la cooperativa
 ```{r}
 #| label: fig-c01-extracto
 #| echo: false
-#| fig-height: 1.4
+#| out-width: "100%"
 #| fig-cap: "Saldos observados e intervalo de interés."
 #| fig-alt: "Los saldos se conocen en los años 2 y 5. El octavo y noveno años van de 7 a 9."
-local({
-  op <- par(mar=c(4,4,1,1), mgp=c(2.4,0.7,0))
-  azul <- "#1F4E79"
-  verde <- "#196653"
-  oro <- "#885A0C"
-  par(mar=rep(.2,4))
-  plot.new()
-  plot.window(c(0,10),c(-1,1))
-  segments(0,0,9,0)
-  segments(c(2,7),0,c(5,9),0,lwd=4,col=c(azul,verde))
-  text(c(3.5,8),.55,c("Saldos observados","Interés solicitado"),cex=.85)
-  x <- c(0,2,5,7,8,9)
-  points(x,rep(0,6),pch=16)
-  text(x,-.45,x)
-  par(op)
-})
+knitr::include_graphics("imagenes/cap01/c01-08b.svg", auto_pdf = TRUE)
 ```
 
 
@@ -1403,22 +1333,10 @@ Estos USD 747.26 representan, aproximadamente, el **valor presente** del pago. P
 ```{r}
 #| label: fig-c01-bonificacion
 #| echo: false
-#| fig-height: 1.6
+#| out-width: "100%"
 #| fig-cap: "Dos valoraciones de la bonificación."
 #| fig-alt: "Acumular USD 747.26 durante cinco años al 6 % equivale aproximadamente a USD 1 000."
-local({
-  op <- par(mar=c(4,4,1,1), mgp=c(2.4,0.7,0))
-  azul <- "#1F4E79"
-  verde <- "#196653"
-  oro <- "#885A0C"
-  par(mar=rep(.2,4))
-  plot.new()
-  text(c(.14,.86),.5,c("Hoy\nUSD 747.26","Año 5\nUSD 1 000"))
-  arrows(c(.28,.72),c(.6,.4),c(.72,.28),c(.6,.4),
-         length=.10,col=c(azul,verde),lwd=2)
-  text(.5,c(.8,.19),c("Acumular","Descontar"))
-  par(op)
-})
+knitr::include_graphics("imagenes/cap01/c01-09.svg", auto_pdf = TRUE)
 ```
 
 
@@ -1923,23 +1841,13 @@ Si $i\ne0$, dividimos entre $id$ para obtener la tercera identidad. Observe adem
 ```{r}
 #| label: fig-c01-descuento
 #| echo: false
-#| fig-height: 3.3
+#| out-width: "100%"
 #| fig-cap: "Tasas de interés y descuento equivalentes."
 #| fig-alt: "El descuento queda bajo la identidad, salvo en cero."
-local({
-  op <- par(mar=c(4,4,1,1), mgp=c(2.4,0.7,0))
-  azul <- "#1F4E79"
-  verde <- "#196653"
-  oro <- "#885A0C"
-  x <- seq(-.25,.5,length.out=301)
-  plot(100*x,100*x,type="n",ylim=c(-35,50),xlab="Interés (%)",ylab="Tasa (%)")
-  polygon(100*c(x,rev(x)),100*c(x,rev(x/(1+x))),col="#E7F0F5",border=NA)
-  lines(100*x,100*x,col=azul,lty=2)
-  lines(100*x,100*x/(1+x),col=verde,lwd=2)
-  points(c(0,20),c(0,20/1.2),pch=16)
-  legend("topleft",c("Interés","Descuento"),lty=2:1,col=c(azul,verde),bty="n")
-  par(op)
-})
+#| fig-width: 6
+#| fig-height: 3.3
+#| dev: png
+source("R/figuras/c01-10.R", local = new.env(parent = environment()))
 ```
 
 
@@ -2117,23 +2025,10 @@ Una tasa nominal anual convertible $m$ veces no se usa directamente como tasa ef
 ```{r}
 #| label: fig-c01-conversion
 #| echo: false
-#| fig-height: 1.7
+#| out-width: "100%"
 #| fig-cap: "De la tasa anual a la tasa de subperiodo y a la nominal."
 #| fig-alt: "La efectiva del subperiodo se obtiene por radicación y se multiplica por m para hallar la nominal."
-local({
-  op <- par(mar=c(4,4,1,1), mgp=c(2.4,0.7,0))
-  azul <- "#1F4E79"
-  verde <- "#196653"
-  oro <- "#885A0C"
-  par(mar=rep(.2,4))
-  plot.new()
-  text(c(.07,.5,.93),.5,expression(i,j[m],i^{(m)}),cex=1.4)
-  arrows(c(.12,.56),.55,c(.44,.87),.55,length=.08,col=azul)
-  arrows(c(.44,.87),.45,c(.12,.56),.45,length=.08,col=verde)
-  text(c(.28,.72),.8,expression((1+i)^{1/m}-1,m*j[m]))
-  text(c(.28,.72),.17,expression((1+j[m])^m-1,i^{(m)}/m))
-  par(op)
-})
+knitr::include_graphics("imagenes/cap01/c01-11.svg", auto_pdf = TRUE)
 ```
 
 
@@ -2413,28 +2308,25 @@ Se debe tener presente un punto conceptual: dentro del límite hay que mantener 
 ```{r}
 #| label: fig-c01-fuerza
 #| echo: false
+#| out-width: "100%"
+#| fig-cap: "Convergencia de las tasas nominales al aumentar la frecuencia de conversión."
+#| fig-alt: "Las tasas nominales de interés y descuento se aproximan al 7.6961 % desde arriba y desde abajo."
+#| fig-width: 6
 #| fig-height: 3.3
-#| fig-cap: "Convergencia de tasas nominales y tangente a la acumulación."
-#| fig-alt: "Las dos tasas nominales se acercan a la fuerza de interés. La tangente tiene esa pendiente en cero."
-local({
-  op <- par(mar=c(4,4,1,1), mgp=c(2.4,0.7,0))
-  azul <- "#1F4E79"
-  verde <- "#196653"
-  oro <- "#885A0C"
-  par(mfrow=c(1,2))
-  m <- c(1:12,24,52,120,365)
-  d <- log1p(.08)
-  plot(m,100*m*expm1(d/m),log="x",ylim=c(7.36,8.04),pch=16,
-       col=azul,xlab="Frecuencia (m)",ylab="Tasa (%)")
-  points(m,-100*m*expm1(-d/m),pch=2,col=verde)
-  abline(h=100*d,col=oro,lty=2)
-  legend("topright",c("Interés","Descuento","Fuerza"),pch=c(16,2,NA),
-         lty=c(0,0,2),col=c(azul,verde,oro),bty="n",cex=.72)
-  curve(exp(d*x),0,12,xlab="Años",ylab="a(t)",col=azul,lwd=2)
-  abline(1,d,col=verde,lty=2,lwd=2)
-  legend("topleft",c("Acumulación","Tangente"),lty=1:2,col=c(azul,verde),cex=.75,bty="n")
-  par(op)
-})
+#| dev: png
+source("R/figuras/c01-12a.R", local = new.env(parent = environment()))
+```
+
+```{r}
+#| label: fig-c01-tangente
+#| echo: false
+#| out-width: "100%"
+#| fig-cap: "Interpretación geométrica de la fuerza de interés en el origen."
+#| fig-alt: "La tangente en cero tiene pendiente ln(1.08). La curva exponencial queda por encima para t positivo."
+#| fig-width: 6
+#| fig-height: 3.3
+#| dev: png
+source("R/figuras/c01-12b.R", local = new.env(parent = environment()))
 ```
 
 
@@ -3045,6 +2937,15 @@ $$
 \qquad i_{\mathrm{eq},[s,t]}=e^{\overline{\delta}_{[s,t]}}-1.
 $$
 
+```{r}
+#| label: fig-c01-mapa
+#| echo: false
+#| out-width: "100%"
+#| fig-cap: "Relación entre acumulación, fuerza de interés y descuento."
+#| fig-alt: "La derivada logarítmica de a(t) da la fuerza de interés. El cociente a(t) sobre a(s) y su inverso permiten trasladar valores entre s y t."
+knitr::include_graphics("imagenes/cap01/c01-13a.svg", auto_pdf = TRUE)
+```
+
 ### Fuerza de interés variable
 
 Cuando $\delta(t)$ depende del tiempo, dos intervalos de igual longitud pueden producir acumulaciones distintas. No basta con conocer la duración de la inversión: también importa en qué parte del eje temporal ocurre.
@@ -3244,24 +3145,13 @@ La tasa efectiva anual equivalente es aproximadamente $4.29\%$.
 ```{r}
 #| label: fig-c01-regimenes
 #| echo: false
-#| fig-height: 3.3
+#| out-width: "100%"
 #| fig-cap: "Fuerza por tramos y acumulación continua."
 #| fig-alt: "El área entre 1 y 6 es 0.210. El capital cambia de pendiente sin saltos."
-local({
-  op <- par(mar=c(4,4,1,1), mgp=c(2.4,0.7,0))
-  azul <- "#1F4E79"
-  verde <- "#196653"
-  oro <- "#885A0C"
-  par(mfrow=c(1,2))
-  plot(0:6,rep(0,7),type="n",ylim=c(0,5),xlab="Años",ylab="Fuerza (%)")
-  rect(c(1,2,5),0,c(2,5,6),c(3.5,4.5,4),col=c("#D9E7EF","#DCECE4","#F6E6CE"))
-  segments(c(0,2,5),c(3.5,4.5,4),c(2,5,6),c(3.5,4.5,4),lwd=2,col=c(azul,verde,oro))
-  x <- seq(0,6,by=.01)
-  plot(x,exp(.035*x+.01*pmax(x-2,0)-.005*pmax(x-5,0)),
-       type="l",xlab="Años",ylab="a(t)",col=azul,lwd=2)
-  abline(v=c(2,5),lty=3)
-  par(op)
-})
+#| fig-width: 7.25
+#| fig-height: 3.3
+#| dev: png
+source("R/figuras/c01-13b.R", local = new.env(parent = environment()))
 ```
 
 ::: {.callout-warning title="Advertencia. El horizonte forma parte de la tasa" icon=false}
@@ -3428,6 +3318,15 @@ r_2
 0.0353.
 \end{aligned}
 $$
+
+```{r}
+#| label: fig-c01-aporte
+#| echo: false
+#| out-width: "100%"
+#| fig-cap: "El aporte separa los dos periodos de rendimiento."
+#| fig-alt: "El saldo pasa de USD 1 200 a USD 1 700 con el aporte de 500. Los rendimientos son 20 % y 3.53 %."
+knitr::include_graphics("imagenes/cap01/c01-13c.svg", auto_pdf = TRUE)
+```
 
 Así, el TWR acumulado durante los dos años es
 
@@ -3812,24 +3711,13 @@ Fíjese que `standardize_interest()` está vectorizada: una sola llamada lleva l
 ```{r}
 #| label: fig-c01-ofertas
 #| echo: false
-#| fig-height: 2.6
+#| out-width: "100%"
 #| fig-cap: "Tasas equivalentes y diferencia al vencimiento frente al Fondo Alpha."
 #| fig-alt: "Las ofertas se ordenan por rendimiento. Banco Capital queda a USD 32.76 del Fondo Alpha."
-local({
-  op <- par(mar=c(4,4,1,1), mgp=c(2.4,0.7,0))
-  azul <- "#1F4E79"
-  verde <- "#196653"
-  oro <- "#885A0C"
-  par(mfrow=c(1,2),mar=c(4,5,1,1))
-  etiquetas <- c("Alpha","Capital","Horizonte","Futuro")
-  for (j in 1:2) {
-    y <- if (j==1) 100*resultados_integrador$tasa_efectiva else resultados_integrador$diferencia
-    plot(y,4:1,yaxt="n",ylab="",xlab=c("Tasa E.A. (%)","Brecha (USD)")[j],
-         pch=c(17,16,16,16),col=c(verde,rep(azul,3)),cex=1.2)
-    axis(2,at=1:4,labels=rev(etiquetas),las=1,cex.axis=.75)
-  }
-  par(op)
-})
+#| fig-width: 7.25
+#| fig-height: 3.3
+#| dev: png
+source("R/figuras/c01-14.R", local = new.env(parent = environment()))
 ```
 
 
@@ -3889,6 +3777,15 @@ Antes de decidir, Paola solicita las condiciones de retiro, las comisiones y las
 ## Errores frecuentes
 
 ¿Alguna vez ha obtenido un resultado inesperado a pesar de haber revisado cada operación algebraica? Examine primero las fechas, la convención y la ley que ha elegido. Veamos cómo detectar algunos errores frecuentes.
+
+```{r}
+#| label: fig-c01-errores
+#| echo: false
+#| out-width: "100%"
+#| fig-cap: "De la tasa nominal a la efectiva anual."
+#| fig-alt: "El 12 % nominal mes vencido implica 1 % mensual y aproximadamente 12.68 % efectivo anual."
+knitr::include_graphics("imagenes/cap01/c01-15.svg", auto_pdf = TRUE)
+```
 
 1. **Comparar tasas expresadas bajo convenciones diferentes.**  
    Para un 6 % anunciado, las tasas anuales efectivas son 6.0000 % si la tasa ya es efectiva, 6.1678 % si es nominal mes vencido, 6.1837 % si es fuerza constante y 6.1996 % si es nominal mes anticipado.
@@ -4033,66 +3930,11 @@ Antes de calcular, ubiquemos el problema en el tiempo. El capital es uno solo; l
 
 ```{r}
 #| label: fig-linea-tiempo-cierre-capitulo-01
-#| fig-cap: >-
-#|   Línea de tiempo del caso: un mismo capital atraviesa tres
-#|   regímenes consecutivos.
-#| fig-width: 7
-#| fig-height: 2.3
 #| echo: false
+#| out-width: "100%"
+#| fig-cap: "Un mismo capital atraviesa tres regímenes consecutivos."
 #| fig-alt: "Un capital pasa por 30 meses de interés vencido, tres años de fuerza constante y ocho trimestres de descuento anticipado."
-
-tramos_cierre <- tibble::tibble(
-  inicio = c(0, 2.5, 5.5),
-  fin = c(2.5, 5.5, 7.5),
-  tasa = c("i^{(12)} == '7.20%'", "delta == '6.80%'", "d^{(4)} == '6.40%'"),
-  duracion = c("2.5 años", "3 años", "2 años")
-)
-
-fechas_cierre <- tibble::tibble(
-  t = c(0, 2.5, 5.5, 7.5),
-  capital = c("C[0]", "C[2.5]", "C[5.5]", "C[7.5]")
-)
-
-ggplot2::ggplot(tramos_cierre) +
-  ggplot2::geom_segment(
-    ggplot2::aes(
-      x = inicio, xend = fin, y = 0, yend = 0, colour = factor(inicio)
-    ),
-    linewidth = 3, lineend = "butt"
-  ) +
-  ggplot2::geom_point(
-    data = fechas_cierre,
-    ggplot2::aes(x = t, y = 0),
-    size = 3.2, colour = colores_libro[["gris"]]
-  ) +
-  ggplot2::geom_text(                                  # tasa de cada tramo
-    ggplot2::aes(x = (inicio + fin) / 2, y = 0.38, label = tasa),
-    parse = TRUE, size = 4.2
-  ) +
-  ggplot2::geom_text(                                 # duración de cada tramo
-    ggplot2::aes(x = (inicio + fin) / 2, y = -0.32, label = duracion),
-    size = 3.4, colour = colores_libro[["gris"]]
-  ) +
-  ggplot2::geom_text(                                  # capital en cada fecha
-    data = fechas_cierre,
-    ggplot2::aes(x = t, y = -0.78, label = capital),
-    parse = TRUE, size = 3.9
-  ) +
-  escala_color_libro(
-    values = colores_libro[c("azul", "verde", "oro")],
-    guide = "none"
-  ) +
-  ggplot2::scale_x_continuous(
-    breaks = c(0, 2.5, 5.5, 7.5),
-    labels = c("t = 0", "t = 2.5", "t = 5.5", "t = 7.5")
-  ) +
-  ggplot2::coord_cartesian(ylim = c(-1, 0.65), clip = "off") +
-  ggplot2::labs(x = NULL, y = NULL) +
-  ggplot2::theme_minimal(base_size = 11) +
-  ggplot2::theme(
-    axis.text.y = ggplot2::element_blank(),
-    panel.grid = ggplot2::element_blank()
-  )
+knitr::include_graphics("imagenes/cap01/c01-16.svg", auto_pdf = TRUE)
 ```
 
 ### Planteamiento
@@ -4306,6 +4148,15 @@ pesos más. En realidad no hacía falta calcular los dos montos para saber cuál
 | Disponible | 850 000 000.00 | 1 419 036 721.48 |
 | Requerido | 898 496 832.88 | 1 500 000 000.00 |
 | Faltante | 48 496 832.88 | 80 963 278.52 |
+
+```{r}
+#| label: fig-c01-saldos
+#| echo: false
+#| out-width: "100%"
+#| fig-cap: "Saldos en los cambios de régimen y faltante al vencimiento."
+#| fig-alt: "Los COP 850 millones llegan a COP 1 419 036 721.48. Faltan COP 80 963 278.52 para la meta."
+knitr::include_graphics("imagenes/cap01/c01-16b.svg", auto_pdf = TRUE)
+```
 
 Para recuperar el faltante actual, descuente el del vencimiento con $v(0,7.5)$. ¿Qué rentabilidad haría innecesario un aporte adicional?
 
@@ -4534,6 +4385,15 @@ En este caso hubo un solo capital y un solo recorrido. En el próximo capítulo 
 ## Ejercicios del capítulo
 
 Los ejercicios no buscan que repita de memoria las fórmulas del capítulo. En cada caso, antes de calcular, identifique la convención de tasa, la unidad de tiempo, la fecha en la que se valora el dinero y la magnitud que realmente se pide.
+
+```{r}
+#| label: fig-c01-niveles
+#| echo: false
+#| out-width: "100%"
+#| fig-cap: "Guía para trabajar los ejercicios."
+#| fig-alt: "Los niveles son básico, intermedio, avanzado y desafío actuarial. Se combinan el análisis y el trabajo con R."
+knitr::include_graphics("imagenes/cap01/c01-17.svg", auto_pdf = TRUE)
+```
 
 ### A. Fundamentos y aplicaciones
 
@@ -4899,6 +4759,15 @@ $$
 Observe que, aunque el porcentaje anunciado es menor, la segunda alternativa supera el $10.40\%$ efectivo anual de la primera. Para un mismo capital inicial y en igualdad de las demás condiciones, elegiríamos la segunda.
 
 También vimos que los aportes y retiros obligan a precisar qué entendemos por rendimiento. El TWR mide el desempeño de la inversión eliminando el efecto de los flujos externos; el MWRR incorpora su monto y su momento; y el DWR del Exam FM es una aproximación con interés simple. Es un buen ejemplo de una regla que repetiremos a lo largo del libro: **antes de calcular, hay que identificar exactamente qué magnitud financiera se está midiendo**.
+
+```{r}
+#| label: fig-c01-sintesis
+#| echo: false
+#| out-width: "100%"
+#| fig-cap: "De las convenciones de tasa a las aplicaciones actuariales."
+#| fig-alt: "La ley de acumulación permite valorar pagos y medir rendimientos. Las ecuaciones de valor llevan esta idea a varios pagos y el seguro de vida incorpora probabilidades."
+knitr::include_graphics("imagenes/cap01/c01-18.svg", auto_pdf = TRUE)
+```
 
 ### Hoja de referencia
 

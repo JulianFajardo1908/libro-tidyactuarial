@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 245" width="700" height="245" role="img" aria-labelledby="title-c01-08b desc-c01-08b">
+  <title id="title-c01-08b">C01-08b-B-r01: Saldos observados en los años 2 y 5 e interés en los años 8 y 9</title>
+  <desc id="desc-c01-08b">Línea de tiempo proporcional de t = 0 a t = 9 años para una cuenta sin aportes ni retiros con tasa efectiva anual constante. Banda azul entre t = 2 y t = 5 (3 años): saldos observados de COP 4 800 000 y COP 5 399 347.20 para deducir la tasa i. Banda dorada entre t = 7 y t = 9 (años 8 y 9): intervalo donde se calcula el interés conjunto I_[7,9].</desc>
+  <rect width="700" height="245" fill="#FFFFFF"/>
+  <text x="48" y="24" font-family="Liberation Sans, Arial, sans-serif" font-size="10" font-weight="700" fill="#43576A" letter-spacing="0.4">CUENTA SIN APORTES NI RETIROS · TASA EFECTIVA ANUAL CONSTANTE i</text>
+  <rect x="188" y="44" width="192" height="122" fill="#1F4E79" fill-opacity="0.07"/>
+  <line x1="188" y1="44" x2="188" y2="166" stroke="#1F4E79" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.5"/>
+  <line x1="380" y1="44" x2="380" y2="166" stroke="#1F4E79" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.5"/>
+  <text x="284" y="61" font-family="Liberation Sans, Arial, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle" fill="#1F4E79" letter-spacing="0.5">SALDOS OBSERVADOS (3 AÑOS)</text>
+  <rect x="508" y="44" width="128" height="122" fill="#885A0C" fill-opacity="0.08"/>
+  <line x1="508" y1="44" x2="508" y2="166" stroke="#885A0C" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.5"/>
+  <line x1="636" y1="44" x2="636" y2="166" stroke="#885A0C" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.5"/>
+  <text x="572" y="61" font-family="Liberation Sans, Arial, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle" fill="#885A0C" letter-spacing="0.5">AÑOS 8 Y 9</text>
+  <line x1="60" y1="126" x2="636" y2="126" stroke="#43576A" stroke-width="2" stroke-opacity="0.45"/>
+  <line x1="188" y1="126" x2="380" y2="126" stroke="#1F4E79" stroke-width="4"/>
+  <line x1="508" y1="126" x2="636" y2="126" stroke="#885A0C" stroke-width="4" stroke-dasharray="5,3"/>
+  <text x="188" y="92" font-family="Liberation Sans, Arial, sans-serif" font-size="10" font-weight="600" text-anchor="middle" fill="#43576A">A(2)</text>
+  <text x="188" y="108" font-family="Liberation Serif, Georgia, serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1F4E79">COP 4 800 000</text>
+  <text x="380" y="92" font-family="Liberation Sans, Arial, sans-serif" font-size="10" font-weight="600" text-anchor="middle" fill="#43576A">A(5)</text>
+  <text x="380" y="108" font-family="Liberation Serif, Georgia, serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1F4E79">COP 5 399 347.20</text>
+  <text x="284" y="152" font-family="Liberation Sans, Arial, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1F4E79">A(5) / A(2) = (1 + i)<tspan dy="-4" font-size="8.5">3</tspan></text>
+  <text x="572" y="104" font-family="Liberation Serif, Georgia, serif" font-size="13.5" font-weight="700" font-style="italic" text-anchor="middle" fill="#885A0C">I<tspan dy="3" font-size="9.5" font-style="normal">[7,9]</tspan></text>
+  <text x="572" y="152" font-family="Liberation Sans, Arial, sans-serif" font-size="11" font-weight="700" text-anchor="middle" fill="#885A0C">A(9) − A(7)</text>
+  <circle cx="60" cy="126" r="4.5" fill="#43576A"/>
+  <circle cx="188" cy="126" r="6" fill="#1F4E79"/>
+  <circle cx="380" cy="126" r="6" fill="#1F4E79"/>
+  <circle cx="508" cy="126" r="5.5" fill="#FFFFFF" stroke="#885A0C" stroke-width="2.5"/>
+  <circle cx="636" cy="126" r="5.5" fill="#885A0C"/>
+  <text x="60" y="190" font-family="Liberation Sans, Arial, sans-serif" font-size="12" font-weight="600" text-anchor="middle" fill="#43576A">t = 0</text>
+  <text x="188" y="190" font-family="Liberation Sans, Arial, sans-serif" font-size="12.5" font-weight="700" text-anchor="middle" fill="#1F4E79">t = 2</text>
+  <text x="380" y="190" font-family="Liberation Sans, Arial, sans-serif" font-size="12.5" font-weight="700" text-anchor="middle" fill="#1F4E79">t = 5</text>
+  <text x="508" y="190" font-family="Liberation Sans, Arial, sans-serif" font-size="12.5" font-weight="700" text-anchor="middle" fill="#885A0C">t = 7</text>
+  <text x="636" y="190" font-family="Liberation Sans, Arial, sans-serif" font-size="12.5" font-weight="700" text-anchor="middle" fill="#885A0C">t = 9</text>
+  <text x="350" y="224" font-family="Liberation Sans, Arial, sans-serif" font-size="11" font-style="italic" text-anchor="middle" fill="#43576A">El octavo año corresponde al intervalo [7, 8] y el noveno a [8, 9]; su interés conjunto es A(9) − A(7).</text>
+</svg>
