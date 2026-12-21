@@ -2638,6 +2638,20 @@ dias <- as.numeric(
 dias
 ```
 
+El paquete `lubridate` ofrece además funciones para leer fechas en distintos formatos y medir intervalos: `ymd()` lee la fecha, `interval()` arma el intervalo y `time_length()` lo mide en la unidad pedida.
+
+```{r}
+#| label: dias-desde-marzo-lubridate
+dias_lubridate <- lubridate::time_length(
+  lubridate::interval(lubridate::ymd("2027-03-15"), flujo_fechas$fecha),
+  unit = "day"
+)
+
+dias_lubridate   # el mismo conteo
+```
+
+Otras funciones útiles para este tipo de cálculos son `difftime()`, `seq()` con fechas, por ejemplo `seq(origen, by = "month", length.out = 12)`, y `lubridate::days_in_month()`.
+
 Podemos efectuar el mismo cálculo respecto de la fecha propuesta por la reaseguradora.
 
 ```{r}
@@ -3445,36 +3459,110 @@ knitr::include_graphics("imagenes/cap02/c02-16a.svg", auto_pdf = TRUE)
 
 **Saldo al finalizar el segundo año**
 
-El CDT y el fondo aportan $25(1.08)+23=50$. El aporte $X$ ha devengado intereses durante un año y $Y$ acaba de ingresar. Por tanto,
+En $t=2$, el CDT de COP 25 millones habrá permanecido invertido durante un año al $8\%$:
 
 $$
-25(1.08)+23+1.07X+Y=65,
+25(1.08).
 $$
 
-de donde
+El fondo de COP 23 millones ya se encuentra disponible en esa fecha.
+
+El aporte $X$ habrá permanecido durante un año en el producto que reconoce el $7\%$:
 
 $$
-\boxed{1.07X+Y=15.}\tag{3}
+X(1.07).
+$$
+
+Por último, el aporte $Y$ se hace exactamente en $t=2$, así que su valor en esa fecha es simplemente $Y$.
+
+La primera condición es
+
+$$
+25(1.08)
++
+23
++
+X(1.07)
++
+Y
+=
+65.
+$$
+
+Como
+
+$$
+25(1.08)+23=50,
+$$
+
+se obtiene
+
+$$
+\boxed{
+1.07X+Y=15.
+}
+\tag{3}
 $$
 
 **Recursos disponibles para la compra**
 
-Al finalizar el tercer año, las inversiones existentes proporcionan
+Los recursos existentes evolucionan hasta $t=3$ de acuerdo con sus condiciones:
 
 $$
-25(1.08)^2+23(1.08)+49.8=103.8.
+25(1.08)^2
++
+23(1.08)
++
+49.8.
 $$
 
-El aporte $X$ se acumula durante dos años y el aporte $Y$ durante uno. La segunda condición es
+El aporte $X$, realizado en $t=1$, permanece durante dos años en el producto al $7\%$:
 
 $$
-103.8+X(1.07)^2+Y(1.09)=120,
+X(1.07)^2.
 $$
 
-es decir,
+El aporte $Y$, realizado en $t=2$, permanece durante un año en el producto al $9\%$:
 
 $$
-\boxed{1.1449X+1.09Y=16.2.}\tag{4}
+Y(1.09).
+$$
+
+Así, la segunda condición es
+
+$$
+25(1.08)^2
++
+23(1.08)
++
+49.8
++
+X(1.07)^2
++
+Y(1.09)
+=
+120.
+$$
+
+Los recursos existentes acumulan
+
+$$
+25(1.08)^2
++
+23(1.08)
++
+49.8
+=
+103.8.
+$$
+
+Luego,
+
+$$
+\boxed{
+1.1449X+1.09Y=16.2.
+}
+\tag{4}
 $$
 :::
 
@@ -3497,7 +3585,27 @@ $$
 \det(A)=1.07(1.09-1.07)=0.0214\neq0.
 $$
 
-Las dos restricciones son linealmente independientes. Al restar (4) de $1.09$ veces (3), obtenemos $0.0214X=0.15$. La solución única es
+Las dos restricciones son linealmente independientes. Multiplicando (3) por $1.09$,
+
+$$
+1.1663X+1.09Y=16.35.
+$$
+
+Al restar (4),
+
+$$
+(1.1663-1.1449)X
+=
+16.35-16.2,
+$$
+
+de modo que
+
+$$
+0.0214X=0.15.
+$$
+
+La solución única es
 
 $$
 X=\frac{750}{107},\qquad Y=15-1.07X=7.5.
@@ -3510,6 +3618,10 @@ $$
 \qquad
 \boxed{Y=\text{COP }7\,500\,000}.
 $$
+
+Ambas cantidades son positivas y representan aportes adicionales que Paola tiene que hacer.
+
+Una solución negativa no sería necesariamente un error algebraico. Según la interpretación contractual, podría indicar que los recursos existentes superan la necesidad de financiación y permiten retirar o reasignar una cantidad en esa fecha.
 
 ```{r}
 #| label: vivienda-interseccion-restricciones
@@ -3635,9 +3747,31 @@ tibble(
   )
 ```
 
-### ¿Existe alguna contradicción al utilizar varias tasas?
+### Varias tasas no significan una ley financiera inconsistente
 
-Cada posición financiera se valora conforme a sus propias condiciones contractuales. El $8\%$ corresponde a la reinversión de los recursos existentes, el $7\%$ al aporte $X$ y el $9\%$ al aporte $Y$. Una vez trasladados los recursos hasta la fecha correspondiente, podemos sumar sus valores equivalentes.
+En el ejemplo intervienen tres tasas:
+
+- $8\%$ para la reinversión de los recursos existentes;
+- $7\%$ para el producto asociado al aporte $X$;
+- $9\%$ para el producto asociado al aporte $Y$.
+
+Esto es distinto de aplicar tasas diferentes, sin justificación, al **mismo capital** durante un mismo intervalo.
+
+Aquí hay posiciones financieras diferentes, cada una sometida a sus propias condiciones contractuales. En una fecha focal dada, el saldo total es la suma del valor que cada posición alcanza bajo su propia ley financiera.
+
+Por ejemplo, en $t=3$,
+
+$$
+V(3)
+=
+V_{\text{recursos existentes}}(3)
++
+V_X(3)
++
+V_Y(3).
+$$
+
+No hay contradicción con el resultado de independencia de la fecha focal que vimos al comienzo del capítulo. Ese resultado se aplica cuando un mismo conjunto de flujos se traslada con una ley financiera común; en este ejemplo, el sistema agrega **posiciones distintas**, cada una valorada según el contrato que le corresponde.
 
 ### Plan de ahorro de Paola
 
@@ -4131,71 +4265,203 @@ En cada caso desarrollaremos el análisis financiero, la resolución matemática
 
 ### Problema 1. Tiempo desconocido con restricción entera
 
-Paola desea reunir en seis años los recursos para financiar sus estudios. Hará un primer aporte de COP 3 200 000 dentro de $n$ meses y un segundo aporte de COP 5 500 000 dentro de $2n$ meses.
+Los padres de Paola quieren reunir recursos para la matrícula universitaria de su hermano menor dentro de 6 años, y le piden a Paola que les ayude a planear los aportes. Harán un primer aporte de COP 3 200 000 dentro de $n$ meses y un segundo aporte de COP 5 500 000 dentro de $2n$ meses.
 
-El fondo reconoce una tasa nominal anual del $8.4\%$, convertible mensualmente.
+El fondo reconoce una tasa nominal anual de interés del $8.4\%$, convertible mensualmente.
 
-Determine el mayor valor entero de $n$ para el cual el fondo acumulará al menos COP 11 500 000 al finalizar los seis años.
+Determine el **mayor valor entero de $n$** para el cual el fondo acumulará al menos COP 11 500 000 al finalizar los 6 años.
 
-#### Análisis financiero
+#### Análisis
 
-La tasa efectiva mensual es $j_{12}=0.084/12=0.007$. Puesto que ambos aportes deben efectuarse a más tardar en el mes 72, $0\leq n\leq36$, con $n\in\mathbb Z$.
-
-Trabajando en millones de pesos, el valor acumulado al finalizar el sexto año es
+La meta se evalúa al finalizar seis años, es decir, en el mes
 
 $$
-V_{72}(n)=3.2(1.007)^{72-n}+5.5(1.007)^{72-2n}.
+72.
 $$
 
-El problema consiste en determinar
+La tasa nominal anual convertible mensualmente produce una tasa efectiva mensual
 
 $$
-\boxed{\max\{n\in\{0,\ldots,36\}:V_{72}(n)\geq11.5\}}.
+j_{12}
+=
+\frac{0.084}{12}
+=
+0.007.
 $$
 
-Observe que $V_{72}(n)$ es estrictamente decreciente. Aplazar los aportes reduce el tiempo durante el cual permanecen invertidos.
-
-#### Resolución matemática
-
-Consideremos inicialmente la ecuación continua asociada,
+El primer aporte se realiza en el mes $n$, por lo que acumula durante
 
 $$
-3.2(1.007)^{72-n}+5.5(1.007)^{72-2n}=11.5.
+72-n
 $$
 
-Mediante el cambio de variable $x=(1.007)^{-n}$, obtenemos
+meses.
+
+El segundo se realiza en el mes $2n$ y acumula durante
 
 $$
-5.5x^2+3.2x-\frac{11.5}{(1.007)^{72}}=0.
+72-2n
 $$
 
-La raíz admisible es $x\approx0.87097975$. Por consiguiente,
+meses.
+
+Trabajando en millones de pesos, el valor acumulado es
 
 $$
-n^*=-\frac{\ln x}{\ln(1.007)}\approx19.802781.
+V_{72}(n)
+=
+3.2(1.007)^{72-n}
++
+5.5(1.007)^{72-2n}.
 $$
 
-Como la función es estrictamente decreciente, el mayor entero que satisface la desigualdad es
+La condición contractual es
 
 $$
-\boxed{n=\lfloor n^*\rfloor=19}.
+V_{72}(n)\geq11.5.
 $$
 
-Comprobemos los dos enteros adyacentes.
+Además, $V_{72}(n)$ disminuye cuando $n$ aumenta: retrasar cualquiera de los aportes reduce el tiempo que permanece invertido.
 
-| $n$ | Primer aporte | Segundo aporte | Saldo final (COP) |
-|---:|---:|---:|---:|
-| 19 | Mes 19 | Mes 38 | 11 603 513.37 |
-| 20 | Mes 20 | Mes 40 | 11 474 724.73 |
+Hay entonces un umbral a partir del cual la meta deja de alcanzarse.
+
+#### Resolución
+
+Primero se resuelve la ecuación continua asociada:
+
+$$
+3.2(1.007)^{72-n}
++
+5.5(1.007)^{72-2n}
+=
+11.5.
+$$
+
+Sea
+
+$$
+x=(1.007)^{-n}.
+$$
+
+Entonces
+
+$$
+(1.007)^{72}
+\left(
+3.2x+5.5x^2
+\right)
+=
+11.5,
+$$
+
+de donde
+
+$$
+5.5x^2
++
+3.2x
+-
+\frac{11.5}{(1.007)^{72}}
+=
+0.
+$$
+
+La raíz positiva es aproximadamente
+
+$$
+x=0.8710.
+$$
+
+Así,
+
+$$
+n^*
+=
+-\frac{\log(x)}{\log(1.007)}
+\approx
+19.8028.
+$$
+
+Este valor es el **umbral continuo**, pero todavía no es la respuesta, porque $n$ debe ser un número entero de meses.
+
+Evaluamos los dos enteros adyacentes.
+
+Para $n=19$,
+
+$$
+V_{72}(19)
+=
+3.2(1.007)^{53}
++
+5.5(1.007)^{34}
+\approx
+11.6035.
+$$
+
+Es decir,
+
+$$
+V_{72}(19)>11.5.
+$$
+
+Para $n=20$,
+
+$$
+V_{72}(20)
+=
+3.2(1.007)^{52}
++
+5.5(1.007)^{32}
+\approx
+11.4747,
+$$
+
+y entonces
+
+$$
+V_{72}(20)<11.5.
+$$
+
+De aquí,
+
+$$
+\boxed{n=19\text{ meses}.}
+$$
 
 #### Interpretación del resultado
 
-Paola puede efectuar el primer aporte a más tardar en el mes 19 y el segundo en el mes 38. Con este calendario dispondría de aproximadamente COP 103 513 adicionales respecto de la meta establecida.
+Paola puede decirles a sus padres que el primer aporte se puede retrasar hasta el mes 19 y el segundo hacerse en el mes
 
-Si retrasara el primer aporte un mes y el segundo dos meses, el saldo resultaría insuficiente en aproximadamente COP 25 275.
+$$
+2(19)=38
+$$
+
+sin incumplir la meta.
+
+Si ambos aportes se retrasan un mes más, hasta los meses 20 y 40, respectivamente, el saldo acumulado queda por debajo de COP 11 500 000.
+
+La solución continua
+
+$$
+n^*\approx19.8028
+$$
+
+localiza la frontera financiera; la condición de que $n$ sea entero es la que determina la respuesta contractual.
 
 ::: {.callout-important title="Resultado" icon=false}
-La solución continua determina la frontera de cumplimiento de la meta. La monotonía de la función y la restricción entera determinan el calendario admisible.
+El solucionador numérico responde una pregunta continua:
+
+$$
+n^*\approx19.8028.
+$$
+
+El contrato formula una pregunta discreta:
+
+$$
+n\in\mathbb{Z}.
+$$
+
+Por eso redondear automáticamente $n^*$ sería incorrecto: la respuesta sale de comprobar los enteros adyacentes y respetar el sentido de la desigualdad.
 :::
 
 #### Verificación con `tidyactuarial`
@@ -4254,60 +4520,209 @@ tibble(
 
 ### Problema 2. Equivalencia entre dos leyes financieras
 
-Una cooperativa ofrece dos alternativas de inversión cuyos valores acumulados se compararán al finalizar el año 14.
+Una cooperativa ofrece dos inversiones cuyo valor acumulado se comparará al finalizar el año 14.
 
-En la primera se invierten COP 8 000 000 hoy en una cuenta que reconoce una tasa nominal anual de interés $i^{(4)}$, convertible trimestralmente.
+En la primera, se invierten COP 8 000 000 hoy en una cuenta que reconoce una tasa nominal anual de interés $i^{(4)}$, convertible trimestralmente.
 
-En la segunda se invierten COP 8 000 000 al finalizar el segundo año en un fondo cuya fuerza de interés, medida desde hoy, está dada por
-
-$$
-\delta(t)=\frac{1}{8+t},\qquad t\geq0.
-$$
-
-Al finalizar el año 14, ambas inversiones tienen exactamente el mismo valor acumulado. Determine $i^{(4)}$.
-
-#### Análisis financiero
-
-La primera inversión permanece constituida durante 56 trimestres. La segunda permanece invertida durante doce años, bajo una fuerza de interés dependiente del tiempo.
-
-La condición de equivalencia de los valores finales es
+En la segunda, se invierten COP 8 000 000 al finalizar el año 2 en un fondo cuya fuerza de interés, medida desde hoy, está dada por
 
 $$
-\left(1+\frac{i^{(4)}}{4}\right)^{56}
-=\exp\left(\int_2^{14}\delta(t)\,dt\right).
+\delta(t)
+=
+\frac{1}{8+t},
+\qquad
+t\geq0.
 $$
 
-Observe que los límites de integración corresponden a las fechas de constitución y vencimiento de la segunda inversión.
+Al finalizar el año 14, ambas inversiones tienen exactamente el mismo valor acumulado.
 
-#### Resolución matemática
+Determine $i^{(4)}$.
 
-El factor de acumulación asociado a la fuerza de interés variable es
+#### Análisis
 
-$$
-\begin{aligned}
-a(2,14)&=\exp\left(\int_2^{14}\frac{dt}{8+t}\right)\\[4pt]
-&=\exp\left(\left.\ln(8+t)\right|_2^{14}\right)\\[4pt]
-&=\frac{22}{10}=2.2.
-\end{aligned}
-$$
+Las dos inversiones tienen el mismo capital nominal inicial, pero empiezan en fechas distintas y usan leyes financieras diferentes.
 
-Por consiguiente, $\left(1+i^{(4)}/4\right)^{56}=2.2$. Tomando el factor trimestral positivo,
+La primera permanece invertida desde $t=0$ hasta $t=14$.
+
+La segunda permanece invertida desde $t=2$ hasta $t=14$.
+
+La fecha natural para establecer la equivalencia es
 
 $$
-\boxed{i^{(4)}=4\left(2.2^{1/56}-1\right)\approx5.6717\%}.
+t=14.
 $$
 
-Ambas inversiones alcanzan un valor final de
+La estrategia consiste en:
+
+1. determinar el factor de acumulación del fondo con fuerza variable entre $t=2$ y $t=14$;
+2. determinar el factor correspondiente a la inversión con tasa nominal durante 14 años;
+3. imponer que ambos valores acumulados sean iguales.
+
+#### Resolución
+
+Para la segunda inversión,
 
 $$
-8\,000\,000(2.2)=\boxed{\text{COP }17\,600\,000}.
+a(2,14)
+=
+\exp\left(
+\int_2^{14}
+\delta(t)\,dt
+\right).
+$$
+
+Como
+
+$$
+\delta(t)=\frac{1}{8+t},
+$$
+
+se obtiene
+
+$$
+a(2,14)
+=
+\exp\left(
+\int_2^{14}
+\frac{1}{8+t}\,dt
+\right).
+$$
+
+La integral es
+
+$$
+\int_2^{14}
+\frac{1}{8+t}\,dt
+=
+\log(22)-\log(10)
+=
+\log(2.2).
+$$
+
+Luego,
+
+$$
+a(2,14)
+=
+\exp(\log 2.2)
+=
+2.2.
+$$
+
+El valor final del segundo fondo es entonces
+
+$$
+8\,000\,000(2.2)
+=
+17\,600\,000.
+$$
+
+Para la primera inversión, la tasa trimestral correspondiente a $i^{(4)}$ es
+
+$$
+\frac{i^{(4)}}{4}.
+$$
+
+En 14 años existen
+
+$$
+14(4)=56
+$$
+
+periodos trimestrales.
+
+Luego, su valor acumulado es
+
+$$
+8\,000\,000
+\left(
+1+\frac{i^{(4)}}{4}
+\right)^{56}.
+$$
+
+La ecuación de valor en $t=14$ es
+
+$$
+8\,000\,000
+\left(
+1+\frac{i^{(4)}}{4}
+\right)^{56}
+=
+17\,600\,000.
+$$
+
+Cancelando el capital común,
+
+$$
+\left(
+1+\frac{i^{(4)}}{4}
+\right)^{56}
+=
+2.2.
+$$
+
+Así,
+
+$$
+1+\frac{i^{(4)}}{4}
+=
+2.2^{1/56},
+$$
+
+y
+
+$$
+i^{(4)}
+=
+4
+\left(
+2.2^{1/56}-1
+\right).
+$$
+
+Numéricamente,
+
+$$
+\boxed{
+i^{(4)}
+\approx
+5.6717\%.
+}
 $$
 
 #### Interpretación del resultado
 
-La segunda inversión alcanza en doce años el mismo factor de acumulación que la primera en catorce.
+La igualdad de los valores finales no exige que las inversiones usen la misma forma de tasa ni que empiecen en la misma fecha.
 
-Sin embargo, la igualdad de los valores finales no implica que ambas alternativas sean económicamente indiferentes para el inversionista. En la segunda alternativa, los COP 8 millones permanecen disponibles durante los dos primeros años. Para establecer una comparación económica completa debemos considerar también el destino que podrían tener estos recursos durante dicho intervalo.
+La inversión con fuerza variable necesita solamente 12 años para alcanzar un factor de acumulación de
+
+$$
+2.2,
+$$
+
+mientras que la inversión iniciada hoy dispone de 14 años. La tasa nominal trimestral que buscamos es precisamente la que produce ese mismo factor acumulado sobre su propio horizonte.
+
+La equivalencia se establece con **valores en una fecha común**, no con la igualdad de las tasas que usan los dos productos.
+
+::: {.callout-important title="Resultado" icon=false}
+La integral determina el factor correspondiente a la fuerza de interés variable:
+
+$$
+a(2,14)=2.2.
+$$
+
+La tasa nominal se obtiene imponiendo exactamente ese mismo factor para la primera inversión:
+
+$$
+\left(
+1+\frac{i^{(4)}}{4}
+\right)^{56}
+=
+2.2.
+$$
+
+`tidyactuarial` reproduce las dos etapas de una igualdad financiera que ya establecimos analíticamente.
+:::
 
 ::: {.callout-note title="Para reflexionar" icon=false}
 Si el inversionista pudiera colocar los COP 8 millones al $6\%$ efectivo anual durante los dos primeros años y reinvertir posteriormente el capital acumulado en el segundo fondo, ¿cuál sería su valor al finalizar el año 14?
