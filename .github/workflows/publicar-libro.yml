@@ -51,6 +51,7 @@ jobs:
             any::knitr
             any::rmarkdown
             any::lubridate
+            any::patchwork
 
       - name: Verificar version de tidyactuarial
         shell: bash
