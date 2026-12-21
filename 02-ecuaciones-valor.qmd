@@ -165,24 +165,16 @@ El paquete `tidyactuarial` dispone de la función `plot_cash_flow()`, que nos pe
 Consideremos nuevamente la inversión anterior desde la perspectiva del inversionista.
 
 ```{r}
-#| label: flujo-convencion-signos-codigo
-#| fig-show: hide
+#| label: flujo-convencion-signos
 
 plot_cash_flow(
-  C = c(-1000, 1200),  # Flujos de caja con su signo
-  t = c(0, 2)          # Tiempos expresados en años
+  C = c(-1000, 1200),                         # monto de cada flujo
+  t = c(0, 2),                                # tiempos, en años
+  title = "Flujo de una inversión",           # título
+  subtitle = "Perspectiva del inversionista", # subtítulo
+  x_label = "Tiempo, en años",                # eje horizontal
+  amount_label = "Flujo de caja"              # eje vertical
 )
-```
-
-```{r}
-#| label: flujo-convencion-signos
-#| echo: false
-#| fig-alt: >-
-#|   Desde la perspectiva del inversionista, una flecha hacia abajo indica
-#|   una salida de 1 000 en el año 0 y una flecha hacia arriba una entrada de
-#|   1 200 en el año 2.
-#| out-width: "100%"
-knitr::include_graphics("imagenes/cap02/c02-04.svg", auto_pdf = TRUE)
 ```
 
 El primer elemento del vector `C` corresponde al primer elemento del vector `t`, el segundo al segundo y así sucesivamente.
@@ -857,6 +849,20 @@ Los dos calendarios que debemos comparar son los siguientes.
 Elegimos como fecha focal el final del segundo año.
 
 ```{r}
+#| label: flujo-obligaciones-originales-paquete
+
+plot_cash_flow(
+  C = c(800, 1200),                                   # monto de cada flujo
+  t = c(1, 3),                                        # tiempos, en años
+  i = 0.06,                                           # tasa efectiva anual
+  title = "Obligaciones originales",                  # título
+  subtitle = "El pago sustituto se ubicará en t = 2", # subtítulo
+  x_label = "Tiempo, en años",                        # eje horizontal
+  amount_label = "Flujo de caja"                      # eje vertical
+)
+```
+
+```{r}
 #| label: flujo-obligaciones-originales
 #| echo: false
 #| fig-alt: >-
@@ -1470,31 +1476,24 @@ Desde la perspectiva del inversionista, los flujos de caja son los siguientes.
 Representemos gráficamente la operación.
 
 ```{r}
-#| label: flujo-general-grafico-codigo
-#| fig-show: hide
+#| label: flujo-general-grafico
 
 flujo_inversion <- tibble(
-  t = c(1, 3, 5, 6),             # Fechas de los flujos
-  C = c(800, 1200, -500, 1500)   # Importes con su signo
+  t = c(1, 3, 5, 6),
+  C = c(800, 1200, -500, 1500)
 )
 
 flujo_inversion |>
   plot_cash_flow(
-    C = C,                        # Flujos de caja
-    t = t,                        # Tiempos en años
-    i = 0.07                      # Tasa efectiva anual
+    C = C,                                       # monto de cada flujo
+    t = t,                                       # tiempo, en años
+    i = 0.07,                                    # tasa efectiva anual
+    title = "Distribuciones y aporte adicional", # título
+    x_label = "Tiempo, en años",                 # eje horizontal
+    amount_label = "Flujo para el inversionista" # eje vertical
   )
 ```
 
-```{r}
-#| label: flujo-general-grafico
-#| echo: false
-#| fig-alt: >-
-#|   Ingresos de 800, 1 200 y 1 500 en los años 1, 3 y 6 y un aporte de 500
-#|   en el año 5.
-#| out-width: "100%"
-knitr::include_graphics("imagenes/cap02/c02-10.svg", auto_pdf = TRUE)
-```
 
 Observe que el aporte correspondiente al quinto año aparece con signo negativo, pues representa una salida de dinero para el inversionista.
 
@@ -1686,10 +1685,14 @@ $$
 
 ```{r}
 #| label: flujo-tasa-desconocida
-#| echo: false
-#| fig-alt: "Años 0,2,4. Millones de COP −18,+7,+15."
-#| out-width: "100%"
-knitr::include_graphics("imagenes/cap02/c02-11a.svg", auto_pdf = TRUE)
+
+plot_cash_flow(
+  C = c(-18, 7, 15),                     # monto de cada flujo
+  t = c(0, 2, 4),                        # tiempos, en años
+  title = "Flujo con tasa desconocida",  # título
+  x_label = "Tiempo, en años",           # eje horizontal
+  amount_label = "Millones de COP"       # etiqueta del eje y
+)
 ```
 
 Observe que
@@ -1867,10 +1870,14 @@ Antes de presentar la propuesta al comité de inversiones, Paola desea determina
 
 ```{r}
 #| label: flujo-proyecto-consultoria
-#| echo: false
-#| fig-alt: "Años 0,1,3,5. Millones de COP −16,+4,+6.5,+9."
-#| out-width: "100%"
-knitr::include_graphics("imagenes/cap02/c02-11b.svg", auto_pdf = TRUE)
+
+plot_cash_flow(
+  C = c(-16, 4, 6.5, 9),                        # monto de cada flujo
+  t = c(0, 1, 3, 5),                            # tiempos, en años
+  title = "Flujo del proyecto de consultoría",  # título
+  x_label = "Tiempo, en años",                  # eje horizontal
+  amount_label = "Millones de COP"              # etiqueta del eje y
+)
 ```
 
 **Planteamiento**
@@ -2120,10 +2127,23 @@ Los flujos de caja, expresados en millones de pesos, son los siguientes.
 
 ```{r}
 #| label: flujo-tir-multiple-grafico
-#| echo: false
-#| fig-alt: "Millones de COP. Años 0,1,2 con −100,+230,−132."
-#| out-width: "100%"
-knitr::include_graphics("imagenes/cap02/c02-12a.svg", auto_pdf = TRUE)
+
+flujo_contrato <- tibble(
+  t = 0:2,
+  C = c(-100, 230, -132) * 1e6
+)
+
+flujo_contrato |>
+  plot_cash_flow(
+    C = C,                                              # monto de cada flujo
+    t = t,                                              # tiempo, en años
+    title = "Flujo del contrato",                       # título
+    subtitle = "Ecuación de valor con dos soluciones",  # subtítulo
+    currency = "COP ",                                  # prefijo de moneda
+    label_format = "compact",                           # formato de etiquetas
+    x_label = "Tiempo, en años",                        # eje horizontal
+    amount_label = "Flujo de caja"                      # eje vertical
+  )
 ```
 
 Observe que, a diferencia del proyecto analizado en la sección anterior, esta corriente presenta dos cambios de signo.
@@ -2457,11 +2477,30 @@ días.
 
 ```{r}
 #| label: flujo-fechas-calendario-grafico
-#| echo: false
-#| fig-alt: >-
-#|   2027. 15 mar., 30 jun., 20 dic. Importes 18,32,24 millones de COP.
-#| out-width: "100%"
-knitr::include_graphics("imagenes/cap02/c02-13a.svg", auto_pdf = TRUE)
+
+flujo_fechas <- tibble(
+  fecha = as.Date(
+    c(
+      "2027-03-15",
+      "2027-06-30",
+      "2027-12-20"
+    )
+  ),
+  C = c(18, 32, 24) * 1e6
+)
+
+flujo_fechas |>
+  plot_cash_flow(
+    C = C,                                  # monto de cada flujo
+    date = fecha,                           # fechas calendario de los flujos
+    i = 0.08,                               # tasa efectiva anual
+    day_count = "act/365",                  # convención de conteo de días
+    title = "Flujo con fechas calendario",  # título
+    currency = "COP ",                      # prefijo de moneda
+    label_format = "compact",               # formato de etiquetas
+    x_label = "Fecha",                      # eje horizontal
+    amount_label = "Flujo de caja"          # eje vertical
+  )
 ```
 :::
 
@@ -2825,12 +2864,15 @@ Desde la perspectiva del acreedor, los calendarios de pagos son los siguientes.
 
 ```{r}
 #| label: flujo-obligaciones-meses
-#| echo: false
-#| fig-alt: >-
-#|   El acreedor recibe 1 000 en el mes 6 y 1 800 en el mes 18. El pago
-#|   sustituto se propone para el mes 12.
-#| out-width: "100%"
-knitr::include_graphics("imagenes/cap02/c02-14.svg", auto_pdf = TRUE)
+
+plot_cash_flow(
+  C = c(1000, 1800),                                    # monto de cada flujo
+  t = c(6, 18) / 12,                                    # tiempos, en años
+  title = "Obligaciones expresadas en meses",           # título
+  subtitle = "El pago sustituto se ubica en el mes 12", # subtítulo
+  x_label = "Tiempo, en años",                          # eje horizontal
+  amount_label = "Flujo de caja"                        # eje vertical
+)
 ```
 
 Elegimos el mes 12 como fecha focal.
@@ -3281,12 +3323,29 @@ Si al finalizar el segundo año la asociación retira el saldo completo, los flu
 
 ```{r}
 #| label: flujo-tasas-variables-grafico
-#| echo: false
-#| fig-alt: >-
-#|   Millones de COP. −Q, −1.5Q y +29.4 en 0,1,2. Q=10.02802569
-#|   aproximadamente.
-#| out-width: "100%"
-knitr::include_graphics("imagenes/cap02/c02-15a.svg", auto_pdf = TRUE)
+
+i_analitico <- (-2.8 + sqrt(9.46)) / 3.6
+
+Q_analitico <- 24 /
+  (1 + 1.5 / (1 + i_analitico))
+
+tibble(
+  t = 0:2,
+  C = c(
+    -Q_analitico,
+    -1.5 * Q_analitico,
+    29.4
+  )
+) |>
+  plot_cash_flow(
+    C = C,                                              # monto de cada flujo
+    t = t,                                              # tiempo, en años
+    title = "Aportes y valor acumulado del fondo",      # título
+    subtitle = "Flujos expresados en millones de COP",  # subtítulo
+    x_label = "Tiempo, en años",                        # eje horizontal
+    amount_label = "Millones de COP",                   # etiqueta del eje y
+    label_digits = 2                                    # decimales mostrados
+  )
 ```
 
 ### Segunda forma de resolver el problema
