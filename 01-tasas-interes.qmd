@@ -4462,6 +4462,7 @@ Proceda en el siguiente orden.
 3. sin calcular todavía los montos, identifique la oferta más favorable;
 4. calcule la diferencia monetaria entre ambas alternativas.
 5. ¿Cambiaría su decisión para un capital de COP 100 000 000? Justifique.
+
 #### 2. Un CDT y un horizonte no entero
 
 *Básico*
@@ -4486,6 +4487,7 @@ Una empresa de Medellín, cliente de la aseguradora, le pide a Paola que revise 
 3. Determine la tasa efectiva obtenida por la entidad financiera durante los 210 días.
 4. Explique por qué la tasa de descuento bancario utilizada en la operación no debe interpretarse como una tasa efectiva de descuento.
 5. Otra entidad ofrece anticipar la factura al 13 % E.A. bajo interés compuesto con la misma base temporal. ¿Qué oferta proporciona mayor liquidez inmediata?
+
 #### 4. Un fondo con fuerza de interés variable
 
 *Intermedio*
@@ -4504,6 +4506,7 @@ Al finalizar el primer año, el fondo dispone de COP 85 000 000.
 3. Obtenga la tasa efectiva anual equivalente para el periodo $[1,5]$.
 4. Compare esa tasa con $\delta(1)$ y $\delta(5)$ y explique por qué ninguna de estas dos fuerzas instantáneas coincide, en general, con la tasa efectiva anual equivalente del intervalo.
 5. Halle $c\in[1,5]$ tal que $\delta(c)$ coincida con la fuerza media. ¿Qué teorema garantiza su existencia?
+
 #### 5. Tres ofertas, tres leyes
 
 *Intermedio*
@@ -4519,6 +4522,7 @@ Paola debe invertir USD 10 000 durante tres años y recibe tres ofertas:
 3. Determine cuál produce el mayor monto. ¿Hacía falta convertir las tres tasas a una tasa efectiva anual para responder?
 4. Verifique los tres montos con `accumulation_factor()`, pasando cada ley en su forma original: `a`, `i` con `i_type`, o `delta`.
 5. ¿Cambiaría su decisión al extender las tres leyes a quince años? Justifique analítica y gráficamente.
+
 #### 6. Desafío tipo FM: dos etapas de acumulación
 
 *Avanzado*
@@ -4624,6 +4628,7 @@ Tome $i=12\%$ y la malla de tiempos `t = seq(0, 5, by = 0.25)`.
 2. Lleve los dos factores a formato largo con `pivot_longer()` y grafíquelos en una sola figura.
 3. ¿En qué tiempos coinciden las dos leyes? ¿Cuál acumula más antes de un año y cuál después? Justifique la respuesta con la desigualdad de Bernoulli: $(1+i)^t\le 1+it$ si $0\le t\le 1$, y $(1+i)^t\ge 1+it$ si $t\ge 1$.
 4. Grafique la diferencia entre los factores compuesto y simple e interprete su signo.
+
 #### 11. Auditoría numérica de una fuerza periódica
 
 *Avanzado*
@@ -4643,6 +4648,7 @@ $$
 2. Para `t = seq(0.5, 6, by = 0.5)`, calcule $a(0,t)$ con `accumulation_factor(delta = ...)` y con la fórmula cerrada. Guarde los dos resultados en una `tibble`, agregue la diferencia absoluta con `mutate()` y obtenga el error máximo con `summarise()`.
 3. Calcule los factores anuales $a(s,s+1)$ para $s=0,1,2,3,4$ con una sola llamada, usando `s = 0:4` y `t = 1:5`. ¿Son todos iguales? Explique por qué, con una fuerza variable, importa dónde está ubicado el intervalo y no solo cuánto dura.
 4. Demuestre que todo intervalo de cuatro años produce el mismo factor, independientemente de su fecha inicial.
+
 #### 12. TWR, MWRR y DWR del fondo voluntario de Paola
 
 *Avanzado*
