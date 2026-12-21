@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 255" width="700" height="255" role="img" aria-labelledby="title-c01-15 desc-c01-15">
+  <title id="title-c01-15">C01-15-B-r01: Sistema de indicadores para errores frecuentes, corrección y recomendación</title>
+  <desc id="desc-c01-15">Muestra tres indicadores editoriales ligeros sin recuadros pesados para la sección 1.15: Error (círculo dorado con equis), Corrección (círculo verde con visto bueno) y Recomendación (círculo azul con flecha). Debajo se ilustra su uso aplicado al error de usar una tasa nominal anual como si fuera efectiva.</desc>
+  <rect width="700" height="255" fill="#FFFFFF"/>
+  <text x="32" y="24" font-family="Liberation Sans, Arial, sans-serif" font-size="10" font-weight="700" fill="#43576A" letter-spacing="0.4">CÓMO DETECTAR Y CORREGIR UN ERROR DE CONVERSIÓN</text>
+  <rect x="32" y="38" width="204" height="44" rx="4" fill="#885A0C" fill-opacity="0.08"/>
+  <circle cx="56" cy="60" r="11" fill="#885A0C"/>
+  <line x1="51.5" y1="55.5" x2="60.5" y2="64.5" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>
+  <line x1="60.5" y1="55.5" x2="51.5" y2="64.5" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>
+  <text x="76" y="57" font-family="Liberation Sans, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#885A0C" letter-spacing="0.4">ERROR FRECUENTE</text>
+  <text x="76" y="72" font-family="Liberation Sans, Arial, sans-serif" font-size="9.5" fill="#43576A">Práctica a evitar</text>
+  <rect x="248" y="38" width="204" height="44" rx="4" fill="#196653" fill-opacity="0.07"/>
+  <circle cx="272" cy="60" r="11" fill="#196653"/>
+  <polyline points="266.5,60.5 270.5,64.5 278,56" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="292" y="57" font-family="Liberation Sans, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#196653" letter-spacing="0.4">CORRECCIÓN</text>
+  <text x="292" y="72" font-family="Liberation Sans, Arial, sans-serif" font-size="9.5" fill="#43576A">Procedimiento válido</text>
+  <rect x="464" y="38" width="204" height="44" rx="4" fill="#1F4E79" fill-opacity="0.07"/>
+  <circle cx="488" cy="60" r="11" fill="#1F4E79"/>
+  <polyline points="485.5,55.5 491.5,60 485.5,64.5" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="508" y="57" font-family="Liberation Sans, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#1F4E79" letter-spacing="0.4">RECOMENDACIÓN</text>
+  <text x="508" y="72" font-family="Liberation Sans, Arial, sans-serif" font-size="9.5" fill="#43576A">Control antes de calcular</text>
+  <line x1="32" y1="98" x2="668" y2="98" stroke="#43576A" stroke-width="0.9" stroke-dasharray="3,3" stroke-opacity="0.45"/>
+  <text x="32" y="116" font-family="Liberation Sans, Arial, sans-serif" font-size="9.5" font-weight="700" fill="#43576A" letter-spacing="0.4">EJEMPLO · TASA NOMINAL ANUAL DEL 12 % MES VENCIDO</text>
+  <line x1="34" y1="128" x2="34" y2="154" stroke="#885A0C" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="54" cy="141" r="8" fill="#885A0C"/>
+  <line x1="50.8" y1="137.8" x2="57.2" y2="144.2" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round"/>
+  <line x1="57.2" y1="137.8" x2="50.8" y2="144.2" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round"/>
+  <text x="72" y="145" font-family="Liberation Sans, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#885A0C">Error:</text>
+  <text x="115" y="145" font-family="Liberation Sans, Arial, sans-serif" font-size="11.5" fill="#1E293B">Usar i<tspan dy="-4" font-size="8.5">(12)</tspan><tspan dy="4"> = 12 % directamente como tasa efectiva anual.</tspan></text>
+  <line x1="34" y1="164" x2="34" y2="190" stroke="#196653" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="54" cy="177" r="8" fill="#196653"/>
+  <polyline points="50,177.2 53,180.2 58.2,174" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="72" y="181" font-family="Liberation Sans, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#196653">Corrección:</text>
+  <text x="148" y="181" font-family="Liberation Sans, Arial, sans-serif" font-size="11.5" fill="#1E293B">Obtener j<tspan dy="3" font-size="8.5">12</tspan><tspan dy="-3"> = 0.12 / 12 = 1 % mensual y luego i = (1.01)</tspan><tspan dy="-4" font-size="8.5">12</tspan><tspan dy="4"> − 1 ≈ 12.68 % E.A.</tspan></text>
+  <line x1="34" y1="200" x2="34" y2="226" stroke="#1F4E79" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="54" cy="213" r="8" fill="#1F4E79"/>
+  <polyline points="52.2,209.8 56.5,213 52.2,216.2" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="72" y="217" font-family="Liberation Sans, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#1F4E79">Recomendación:</text>
+  <text x="180" y="217" font-family="Liberation Sans, Arial, sans-serif" font-size="11.5" fill="#1E293B">Identifique fecha, convención, unidad de tiempo y magnitud antes de calcular.</text>
+  <text x="350" y="246" font-family="Liberation Sans, Arial, sans-serif" font-size="10.2" font-style="italic" text-anchor="middle" fill="#43576A">¿Qué cambiaría si el 12 % fuera una tasa efectiva anual?</text>
+</svg>

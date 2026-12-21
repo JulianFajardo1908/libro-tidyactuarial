@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 290" width="680" height="290" role="img" aria-labelledby="title-c02-08 desc-c02-08">
+  <title id="title-c02-08">C02-08-B-r02: Sustitución de obligaciones en una fecha focal</title>
+  <desc id="desc-c02-08">En el contrato original se acumulan los 800 del año 1 y se descuentan los 1 200 del año 3 hasta el año 2. En la línea inferior, un único pago X en el año 2 sustituye ambas obligaciones.</desc>
+
+  
+
+  <!-- CAPA 1: FONDO Y BANDAS (ESTILO B) -->
+  <g id="capa-fondo">
+    <rect width="680" height="290" fill="#FFFFFF"/>
+    <!-- Banda superior: Contrato original -->
+    <rect x="28" y="54" width="624" height="114" rx="5" fill="#1F4E79" fill-opacity="0.045"/>
+    <!-- Banda inferior: Contrato propuesto -->
+    <rect x="28" y="182" width="624" height="72" rx="5" fill="#2E6B4F" fill-opacity="0.045"/>
+    <!-- Franja vertical de Fecha focal en Año 2 -->
+    <rect x="358" y="34" width="84" height="226" rx="4" fill="#B8860B" fill-opacity="0.09"/>
+    <line x1="400" y1="34" x2="400" y2="260" stroke="#B8860B" stroke-width="1.3" stroke-dasharray="4,3" stroke-opacity="0.7"/>
+    <!-- Separador entre contratos -->
+    <line x1="28" y1="175" x2="652" y2="175" stroke="#4A5563" stroke-width="0.9" stroke-dasharray="3,3" stroke-opacity="0.45"/>
+  </g>
+
+  <!-- CAPA 2: EJES TEMPORALES Y NODOS -->
+  <g id="capa-ejes">
+    <!-- Eje Contrato original -->
+    <line x1="210" y1="104" x2="590" y2="104" stroke="#1F4E79" stroke-width="1.8"/>
+    <line x1="210" y1="98" x2="210" y2="110" stroke="#1F4E79" stroke-width="1.4"/>
+    <line x1="400" y1="98" x2="400" y2="110" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="590" y1="98" x2="590" y2="110" stroke="#1F4E79" stroke-width="1.4"/>
+    <circle cx="210" cy="104" r="5.5" fill="#1F4E79"/>
+    <circle cx="590" cy="104" r="5.5" fill="#1F4E79"/>
+
+    <!-- Eje Contrato propuesto -->
+    <line x1="210" y1="226" x2="590" y2="226" stroke="#2E6B4F" stroke-width="1.8"/>
+    <line x1="210" y1="220" x2="210" y2="232" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="400" y1="220" x2="400" y2="232" stroke="#2E6B4F" stroke-width="1.4"/>
+    <line x1="590" y1="220" x2="590" y2="232" stroke="#4A5563" stroke-width="1.4"/>
+    <!-- Nodo sustituto en Año 2 (hueco con borde grueso para distinguir de pagos originales) -->
+    <circle cx="400" cy="226" r="6" fill="#FFFFFF" stroke="#2E6B4F" stroke-width="2.6"/>
+  </g>
+
+  <!-- CAPA 3: TRASLADOS FINANCIEROS -->
+  <g id="capa-traslados">
+    <!-- Acumular: Año 1 -> Año 2 (trazo sólido azul) -->
+    <line x1="218" y1="138" x2="386" y2="138" stroke="#1F4E79" stroke-width="2.1"/>
+    <polygon points="388.00,138.00 376.00,143.00 376.00,133.00" fill="#1F4E79"/>
+    <!-- Descontar: Año 3 -> Año 2 (trazo discontinuo largo verde) -->
+    <line x1="582" y1="138" x2="414" y2="138" stroke="#2E6B4F" stroke-width="2.1" stroke-dasharray="8,3"/>
+    <polygon points="412.00,138.00 424.00,133.00 424.00,143.00" fill="#2E6B4F"/>
+  </g>
+
+  <!-- CAPA 4: TEXTOS, MONTOS Y NOTACIÓN -->
+  <g id="capa-textos">
+    <!-- Encabezado contextual -->
+    <text x="28" y="22" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" fill="#4A5563" letter-spacing="0.4">DOS CONTRATOS · UNA FECHA FOCAL · i = 6 % EA</text>
+
+    <!-- Etiqueta Fecha focal (gris oscuro/azul para evitar oro en texto pequeño) -->
+    <text x="400" y="28" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" text-anchor="middle" fill="#1F4E79" letter-spacing="0.4">FECHA FOCAL</text>
+
+    <!-- Fechas en encabezado -->
+    <text x="210" y="48" font-family="Arial, Liberation Sans, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#4A5563">Año 1</text>
+    <text x="400" y="48" font-family="Arial, Liberation Sans, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#1F4E79">Año 2</text>
+    <text x="590" y="48" font-family="Arial, Liberation Sans, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#4A5563">Año 3</text>
+
+    <!-- Rótulos de filas (izquierda) -->
+    <text x="44" y="100" font-family="Arial, Liberation Sans, sans-serif" font-size="11.5" font-weight="700" fill="#1F4E79">Contrato original</text>
+    <text x="44" y="116" font-family="Arial, Liberation Sans, sans-serif" font-size="11" fill="#4A5563">Dos obligaciones</text>
+
+    <text x="44" y="222" font-family="Arial, Liberation Sans, sans-serif" font-size="11.5" font-weight="700" fill="#2E6B4F">Contrato propuesto</text>
+    <text x="44" y="238" font-family="Arial, Liberation Sans, sans-serif" font-size="11" fill="#4A5563">Pago único sustituto</text>
+
+    <!-- Montos originales -->
+    <text x="210" y="86" font-family="Merriweather, Georgia, serif" font-size="16" font-weight="700" text-anchor="middle" fill="#1F4E79">800</text>
+    <text x="590" y="86" font-family="Merriweather, Georgia, serif" font-size="16" font-weight="700" text-anchor="middle" fill="#1F4E79">1 200</text>
+
+    <!-- Etiquetas de traslado -->
+    <text x="302" y="129" font-family="Arial, Liberation Sans, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1F4E79">Acumular · (1 + i)</text>
+    <text x="498" y="129" font-family="Arial, Liberation Sans, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#2E6B4F">Descontar · v</text>
+
+    <!-- Pago sustituto X en cápsula enmarcada -->
+    <rect x="380" y="188" width="40" height="28" rx="5" fill="#FFFFFF" stroke="#2E6B4F" stroke-width="1.8"/>
+    <text x="400" y="208" font-family="Merriweather, Georgia, serif" font-size="16.5" font-weight="700" font-style="italic" text-anchor="middle" fill="#2E6B4F">X</text>
+
+    <!-- Nota pedagógica inferior -->
+    <text x="340" y="278" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-style="italic" text-anchor="middle" fill="#4A5563">X reemplaza las dos obligaciones originales en el año 2; no representa un tercer pago simultáneo.</text>
+  </g>
+</svg>

@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 265" width="680" height="265" role="img" aria-labelledby="title-c02-15a desc-c02-15a">
+  <title id="title-c02-15a">C02-15a-B-r01: Aportes y saldo retirado del fondo de la asociación</title>
+  <desc id="desc-c02-15a">Millones de COP. −Q, −1.5Q y +29.4 en 0,1,2. Q=10.02802569 aproximadamente.</desc>
+  
+  <g id="capa-fondo">
+    <rect width="680" height="265" fill="#FFFFFF"/>
+    <rect x="44" y="38" width="592" height="104" rx="4" fill="#2E6B4F" fill-opacity="0.045"/>
+    <rect x="44" y="142" width="592" height="88" rx="4" fill="#9B2335" fill-opacity="0.045"/>
+  </g>
+  <g id="capa-ejes">
+    <line x1="70" y1="142" x2="615" y2="142" stroke="#4A5563" stroke-width="1.8"/>
+    <line x1="190" y1="136" x2="190" y2="148" stroke="#4A5563" stroke-width="1.5"/>
+    <line x1="380" y1="136" x2="380" y2="148" stroke="#4A5563" stroke-width="1.5"/>
+    <line x1="570" y1="136" x2="570" y2="148" stroke="#4A5563" stroke-width="1.5"/>
+  </g>
+  <g id="capa-flujos">
+    <line x1="190" y1="142" x2="190" y2="180" stroke="#9B2335" stroke-width="2.6"/>
+    <polygon points="190.00,182.00 185.00,170.00 195.00,170.00" fill="#9B2335"/>
+    <line x1="380" y1="142" x2="380" y2="196" stroke="#9B2335" stroke-width="2.6"/>
+    <polygon points="380.00,198.00 375.00,186.00 385.00,186.00" fill="#9B2335"/>
+    <line x1="570" y1="142" x2="570" y2="66" stroke="#2E6B4F" stroke-width="2.6"/>
+    <polygon points="570.00,64.00 575.00,76.00 565.00,76.00" fill="#2E6B4F"/>
+  </g>
+  <g id="capa-textos">
+    <text x="44" y="24" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" fill="#4A5563" letter-spacing="0.4">FONDO DE LA ASOCIACIÓN · PERSPECTIVA DE LA ASOCIACIÓN (MILLONES DE COP)</text>
+    <text x="58" y="56" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" fill="#2E6B4F" letter-spacing="0.4">RETIRO (+)</text>
+    <text x="58" y="162" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" fill="#9B2335" letter-spacing="0.4">APORTES (−)</text>
+    <text x="190" y="202" font-family="Merriweather, Georgia, serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#9B2335">−Q ≈ −10.03</text>
+    <text x="380" y="218" font-family="Merriweather, Georgia, serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#9B2335">−1.5Q ≈ −15.04</text>
+    <text x="570" y="56" font-family="Merriweather, Georgia, serif" font-size="15" font-weight="700" text-anchor="middle" fill="#2E6B4F">+29.40</text>
+    <text x="190" y="128" font-family="Arial, Liberation Sans, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#1F4E79">Año 0</text>
+    <text x="380" y="128" font-family="Arial, Liberation Sans, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#1F4E79">Año 1</text>
+    <text x="570" y="162" font-family="Arial, Liberation Sans, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#1F4E79">Año 2</text>
+    <text x="340" y="252" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-style="italic" text-anchor="middle" fill="#4A5563">Q ≈ 10.02802569 millones de COP. El saldo retirado al finalizar el año 2 es positivo (+29.40).</text>
+  </g>
+</svg>

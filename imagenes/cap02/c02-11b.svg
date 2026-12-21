@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 260" width="680" height="260" role="img" aria-labelledby="title-c02-11b desc-c02-11b">
+  <title id="title-c02-11b">C02-11b-B-r01: Flujo del proyecto de consultoría</title>
+  <desc id="desc-c02-11b">Años 0,1,3,5. Millones de COP −16,+4,+6.5,+9.</desc>
+  
+  <g id="capa-fondo">
+    <rect width="680" height="260" fill="#FFFFFF"/>
+    <rect x="44" y="38" width="592" height="94" rx="4" fill="#2E6B4F" fill-opacity="0.045"/>
+    <rect x="44" y="132" width="592" height="94" rx="4" fill="#9B2335" fill-opacity="0.045"/>
+  </g>
+  <g id="capa-ejes">
+    <line x1="70" y1="132" x2="615" y2="132" stroke="#4A5563" stroke-width="1.8"/>
+    <line x1="175" y1="126" x2="175" y2="138" stroke="#4A5563" stroke-width="1.5"/>
+    <line x1="257" y1="126" x2="257" y2="138" stroke="#4A5563" stroke-width="1.5"/>
+    <line x1="339" y1="128" x2="339" y2="136" stroke="#4A5563" stroke-width="1.1"/>
+    <line x1="421" y1="126" x2="421" y2="138" stroke="#4A5563" stroke-width="1.5"/>
+    <line x1="503" y1="128" x2="503" y2="136" stroke="#4A5563" stroke-width="1.1"/>
+    <line x1="585" y1="126" x2="585" y2="138" stroke="#4A5563" stroke-width="1.5"/>
+  </g>
+  <g id="capa-flujos">
+    <line x1="175" y1="132" x2="175" y2="196" stroke="#9B2335" stroke-width="2.6"/>
+    <polygon points="175.00,198.00 170.00,186.00 180.00,186.00" fill="#9B2335"/>
+    <line x1="257" y1="132" x2="257" y2="100" stroke="#2E6B4F" stroke-width="2.5"/>
+    <polygon points="257.00,98.00 262.00,110.00 252.00,110.00" fill="#2E6B4F"/>
+    <line x1="421" y1="132" x2="421" y2="84" stroke="#2E6B4F" stroke-width="2.5"/>
+    <polygon points="421.00,82.00 426.00,94.00 416.00,94.00" fill="#2E6B4F"/>
+    <line x1="585" y1="132" x2="585" y2="66" stroke="#2E6B4F" stroke-width="2.5"/>
+    <polygon points="585.00,64.00 590.00,76.00 580.00,76.00" fill="#2E6B4F"/>
+  </g>
+  <g id="capa-textos">
+    <text x="44" y="24" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" fill="#4A5563" letter-spacing="0.4">PROYECTO DE CONSULTORÍA · FLUJOS EN MILLONES DE COP (SEPARACIÓN PROPORCIONAL)</text>
+    <text x="58" y="56" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" fill="#2E6B4F" letter-spacing="0.4">INGRESOS (+)</text>
+    <text x="58" y="152" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" fill="#9B2335" letter-spacing="0.4">INVERSIÓN (−)</text>
+    <text x="175" y="218" font-family="Merriweather, Georgia, serif" font-size="14.5" font-weight="700" text-anchor="middle" fill="#9B2335">−16</text>
+    <text x="257" y="90" font-family="Merriweather, Georgia, serif" font-size="14.5" font-weight="700" text-anchor="middle" fill="#2E6B4F">+4</text>
+    <text x="421" y="74" font-family="Merriweather, Georgia, serif" font-size="14.5" font-weight="700" text-anchor="middle" fill="#2E6B4F">+6.5</text>
+    <text x="585" y="56" font-family="Merriweather, Georgia, serif" font-size="14.5" font-weight="700" text-anchor="middle" fill="#2E6B4F">+9</text>
+    <text x="175" y="118" font-family="Arial, Liberation Sans, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1F4E79">Año 0</text>
+    <text x="257" y="152" font-family="Arial, Liberation Sans, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1F4E79">Año 1</text>
+    <text x="339" y="152" font-family="Arial, Liberation Sans, sans-serif" font-size="11" fill="#4A5563" text-anchor="middle">2</text>
+    <text x="421" y="152" font-family="Arial, Liberation Sans, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1F4E79">Año 3</text>
+    <text x="503" y="152" font-family="Arial, Liberation Sans, sans-serif" font-size="11" fill="#4A5563" text-anchor="middle">4</text>
+    <text x="585" y="152" font-family="Arial, Liberation Sans, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1F4E79">Año 5</text>
+    
+  </g>
+</svg>

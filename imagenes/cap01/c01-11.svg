@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 265" width="700" height="265" role="img" aria-labelledby="title-c01-11 desc-c01-11">
+  <title id="title-c01-11">C01-11-B-r01: Conversiones entre tasa efectiva anual i, efectiva de subperiodo j_m y nominal i^(m)</title>
+  <desc id="desc-c01-11">Diagrama de dos bandas suaves que conecta tres nodos: tasa efectiva anual i a la izquierda, tasa efectiva de subperiodo j_m en el centro y tasa nominal anual i^(m) a la derecha. Banda izquierda azul (capitalización compuesta): de i a j_m mediante (1+i)^(1/m)-1 y de j_m a i mediante (1+j_m)^m-1. Banda derecha verde (escalamiento lineal): de j_m a i^(m) multiplicando por m y de i^(m) a j_m dividiendo entre m.</desc>
+  <defs>
+    <marker id="arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1F4E79"/>
+    </marker>
+    <marker id="arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#196653"/>
+    </marker>
+  </defs>
+  <rect width="700" height="265" fill="#FFFFFF"/>
+  <text x="36" y="24" font-family="Liberation Sans, Arial, sans-serif" font-size="10" font-weight="700" fill="#43576A" letter-spacing="0.4">CONVERSIONES ENTRE TASAS EQUIVALENTES (m SUBPERIODOS POR AÑO)</text>
+  <rect x="36" y="38" width="314" height="176" rx="4" fill="#1F4E79" fill-opacity="0.06"/>
+  <text x="193" y="56" font-family="Liberation Sans, Arial, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle" fill="#1F4E79" letter-spacing="0.5">CAPITALIZACIÓN COMPUESTA (NO LINEAL)</text>
+  <rect x="350" y="38" width="314" height="176" rx="4" fill="#196653" fill-opacity="0.06"/>
+  <text x="507" y="56" font-family="Liberation Sans, Arial, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle" fill="#196653" letter-spacing="0.5">ESCALAMIENTO POR m (LINEAL)</text>
+  <line x1="350" y1="38" x2="350" y2="214" stroke="#43576A" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.5"/>
+  <line x1="150" y1="106" x2="278" y2="106" stroke="#1F4E79" stroke-width="2.1" marker-end="url(#arr-b)"/>
+  <text x="214" y="94" font-family="Liberation Sans, Arial, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1F4E79">(1 + i)<tspan dy="-4" font-size="8.5">1/m</tspan><tspan dy="4"> − 1</tspan></text>
+  <line x1="286" y1="154" x2="158" y2="154" stroke="#1F4E79" stroke-width="2.1" stroke-dasharray="7,3" marker-end="url(#arr-b)"/>
+  <text x="222" y="176" font-family="Liberation Sans, Arial, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1F4E79">(1 + j<tspan dy="3" font-size="8.5">m</tspan><tspan dy="-3">)</tspan><tspan dy="-4" font-size="8.5">m</tspan><tspan dy="4"> − 1</tspan></text>
+  <line x1="414" y1="106" x2="542" y2="106" stroke="#196653" stroke-width="2.1" marker-end="url(#arr-g)"/>
+  <text x="478" y="94" font-family="Liberation Sans, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#196653">Multiplicar · m</text>
+  <line x1="550" y1="154" x2="422" y2="154" stroke="#196653" stroke-width="2.1" stroke-dasharray="7,3" marker-end="url(#arr-g)"/>
+  <text x="486" y="176" font-family="Liberation Sans, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#196653">Dividir ÷ m</text>
+  <rect x="52" y="94" width="96" height="72" rx="6" fill="#FFFFFF" stroke="#1F4E79" stroke-width="2"/>
+  <text x="100" y="128" font-family="Liberation Serif, Georgia, serif" font-size="22" font-weight="700" font-style="italic" text-anchor="middle" fill="#1F4E79">i</text>
+  <text x="100" y="150" font-family="Liberation Sans, Arial, sans-serif" font-size="10" font-weight="700" text-anchor="middle" fill="#43576A">Efectiva anual</text>
+  <rect x="292" y="94" width="116" height="72" rx="6" fill="#FFFFFF" stroke="#885A0C" stroke-width="2.2"/>
+  <text x="350" y="128" font-family="Liberation Serif, Georgia, serif" font-size="21" font-weight="700" font-style="italic" text-anchor="middle" fill="#885A0C">j<tspan dy="5" font-size="13" font-style="normal">m</tspan></text>
+  <text x="350" y="150" font-family="Liberation Sans, Arial, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle" fill="#885A0C">Efectiva subperiodo</text>
+  <rect x="552" y="94" width="96" height="72" rx="6" fill="#FFFFFF" stroke="#196653" stroke-width="2"/>
+  <text x="600" y="128" font-family="Liberation Serif, Georgia, serif" font-size="21" font-weight="700" font-style="italic" text-anchor="middle" fill="#196653">i<tspan dy="-8" font-size="12" font-style="normal">(m)</tspan></text>
+  <text x="600" y="150" font-family="Liberation Sans, Arial, sans-serif" font-size="10" font-weight="700" text-anchor="middle" fill="#43576A">Nominal anual</text>
+  <text x="350" y="242" font-family="Liberation Sans, Arial, sans-serif" font-size="10.8" font-style="italic" text-anchor="middle" fill="#43576A">Para convertir entre i e i<tspan dy="-4" font-size="8">(m)</tspan><tspan dy="4"> se puede usar la tasa efectiva del subperiodo j</tspan><tspan dy="3" font-size="8">m</tspan><tspan dy="-3">.</tspan></text>
+</svg>

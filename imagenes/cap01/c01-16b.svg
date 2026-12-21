@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 330" width="740" height="330" role="img" aria-labelledby="title-c01-16-b-res desc-c01-16-b-res">
+  <title id="title-c01-16-b-res">C01-16-B-resuelta-r01: Evolución del capital acumulado en tres regímenes (Estilo B)</title>
+  <desc id="desc-c01-16-b-res">Versión resuelta en Estilo B del capital inicial de 850 000 000.00 sin aportes ni retiros, agrupado en tres bandas suaves. Régimen 1 (7.20 % N.M.V., 30 meses): saldo al año 2.5 de COP 1 017 087 571.30. Régimen 2 (fuerza constante 6.80 %, 3 años): saldo al año 5.5 de COP 1 247 252 610.58. Régimen 3 (6.40 % N.T.A., 8 trimestres): saldo final al año 7.5 de COP 1 419 036 721.48. Frente a la meta financiera de COP 1 500 000 000.00 en t = 7.5, el faltante futuro es de COP 80 963 278.52.</desc>
+  <rect width="740" height="330" fill="#FFFFFF"/>
+  <text x="68" y="24" font-family="Liberation Sans, Arial, sans-serif" font-size="10" font-weight="700" fill="#43576A" letter-spacing="0.5">SALDOS ACUMULADOS EN PESOS COLOMBIANOS (COP) · SIN APORTES NI RETIROS</text>
+  <text x="80" y="50" font-family="Liberation Sans, Arial, sans-serif" font-size="10" font-weight="600" text-anchor="middle" fill="#43576A">Capital inicial</text>
+  <text x="80" y="67" font-family="Liberation Serif, Georgia, serif" font-size="12.5" font-weight="700" text-anchor="middle" fill="#1F4E79">850 000 000.00</text>
+  <text x="270" y="50" font-family="Liberation Sans, Arial, sans-serif" font-size="10" font-weight="600" text-anchor="middle" fill="#43576A">Saldo en t = 2.5</text>
+  <text x="270" y="67" font-family="Liberation Sans, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#1E293B">1 017 087 571.30</text>
+  <text x="498" y="50" font-family="Liberation Sans, Arial, sans-serif" font-size="10" font-weight="600" text-anchor="middle" fill="#43576A">Saldo en t = 5.5</text>
+  <text x="498" y="67" font-family="Liberation Sans, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#1E293B">1 247 252 610.58</text>
+  <text x="650" y="50" font-family="Liberation Sans, Arial, sans-serif" font-size="10" font-weight="600" text-anchor="middle" fill="#1F4E79">Saldo final (t = 7.5)</text>
+  <text x="650" y="67" font-family="Liberation Sans, Arial, sans-serif" font-size="12.5" font-weight="700" text-anchor="middle" fill="#1F4E79">1 419 036 721.48</text>
+  <rect x="80" y="82" width="190" height="106" fill="#1F4E79" fill-opacity="0.07"/>
+  <rect x="270" y="82" width="228" height="106" fill="#196653" fill-opacity="0.07"/>
+  <rect x="498" y="82" width="152" height="106" fill="#885A0C" fill-opacity="0.08"/>
+  <line x1="80" y1="74" x2="80" y2="146" stroke="#1F4E79" stroke-width="1.1" stroke-dasharray="2,2"/>
+  <line x1="270" y1="74" x2="270" y2="188" stroke="#43576A" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.6"/>
+  <line x1="498" y1="74" x2="498" y2="188" stroke="#43576A" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.6"/>
+  <line x1="650" y1="74" x2="650" y2="146" stroke="#1F4E79" stroke-width="1.2" stroke-dasharray="2,2"/>
+  <text x="175" y="100" font-family="Liberation Sans, Arial, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle" fill="#1F4E79" letter-spacing="0.6">RÉGIMEN 1</text>
+  <text x="384" y="100" font-family="Liberation Sans, Arial, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle" fill="#196653" letter-spacing="0.6">RÉGIMEN 2</text>
+  <text x="574" y="100" font-family="Liberation Sans, Arial, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle" fill="#885A0C" letter-spacing="0.6">RÉGIMEN 3</text>
+  <text x="175" y="126" font-family="Liberation Sans, Arial, sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#1F4E79">7.20 % N.M.V.</text>
+  <text x="384" y="126" font-family="Liberation Sans, Arial, sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#196653">δ = 6.80 %</text>
+  <text x="574" y="126" font-family="Liberation Sans, Arial, sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#885A0C">6.40 % N.T.A.</text>
+  <line x1="80" y1="146" x2="270" y2="146" stroke="#1F4E79" stroke-width="4"/>
+  <line x1="270" y1="146" x2="498" y2="146" stroke="#196653" stroke-width="4" stroke-dasharray="12,4"/>
+  <line x1="498" y1="146" x2="650" y2="146" stroke="#885A0C" stroke-width="4" stroke-dasharray="4,3"/>
+  <text x="175" y="172" font-family="Liberation Sans, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="middle" fill="#43576A">30 meses</text>
+  <text x="384" y="172" font-family="Liberation Sans, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="middle" fill="#43576A">3 años</text>
+  <text x="574" y="172" font-family="Liberation Sans, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="middle" fill="#43576A">8 trimestres</text>
+  <circle cx="80" cy="146" r="6" fill="#1F4E79"/>
+  <circle cx="270" cy="146" r="6" fill="#FFFFFF" stroke="#43576A" stroke-width="2.5"/>
+  <circle cx="498" cy="146" r="6" fill="#FFFFFF" stroke="#43576A" stroke-width="2.5"/>
+  <circle cx="650" cy="146" r="6" fill="#1F4E79"/>
+  <text x="80" y="208" font-family="Liberation Sans, Arial, sans-serif" font-size="12.5" font-weight="700" text-anchor="middle" fill="#1E293B">t = 0</text>
+  <text x="270" y="208" font-family="Liberation Sans, Arial, sans-serif" font-size="12.5" font-weight="700" text-anchor="middle" fill="#1E293B">t = 2.5</text>
+  <text x="498" y="208" font-family="Liberation Sans, Arial, sans-serif" font-size="12.5" font-weight="700" text-anchor="middle" fill="#1E293B">t = 5.5</text>
+  <text x="650" y="208" font-family="Liberation Sans, Arial, sans-serif" font-size="12.5" font-weight="700" text-anchor="middle" fill="#1E293B">t = 7.5</text>
+  <line x1="68" y1="226" x2="672" y2="226" stroke="#43576A" stroke-width="0.8" stroke-opacity="0.35"/>
+  <rect x="68" y="240" width="192" height="52" rx="4" fill="#1F4E79" fill-opacity="0.05" stroke="#1F4E79" stroke-width="1.3"/>
+  <text x="80" y="258" font-family="Liberation Sans, Arial, sans-serif" font-size="9.5" font-weight="700" fill="#1F4E79" letter-spacing="0.3">CAPITAL ACUMULADO (t = 7.5)</text>
+  <text x="80" y="279" font-family="Liberation Sans, Arial, sans-serif" font-size="13" font-weight="700" fill="#1E293B">COP 1 419 036 721.48</text>
+  <rect x="274" y="240" width="192" height="52" rx="4" fill="#885A0C" fill-opacity="0.06" stroke="#885A0C" stroke-width="1.5" stroke-dasharray="5,3"/>
+  <text x="286" y="258" font-family="Liberation Sans, Arial, sans-serif" font-size="9.5" font-weight="700" fill="#885A0C" letter-spacing="0.3">META FINANCIERA (t = 7.5)</text>
+  <text x="286" y="279" font-family="Liberation Sans, Arial, sans-serif" font-size="13" font-weight="700" fill="#885A0C">COP 1 500 000 000.00</text>
+  <rect x="480" y="240" width="192" height="52" rx="4" fill="#43576A" fill-opacity="0.06" stroke="#43576A" stroke-width="1.2"/>
+  <text x="492" y="258" font-family="Liberation Sans, Arial, sans-serif" font-size="9.5" font-weight="700" fill="#43576A" letter-spacing="0.3">FALTANTE FUTURO (t = 7.5)</text>
+  <text x="492" y="279" font-family="Liberation Sans, Arial, sans-serif" font-size="13" font-weight="700" fill="#43576A">COP 80 963 278.52</text>
+  <text x="68" y="314" font-family="Liberation Sans, Arial, sans-serif" font-size="10.5" font-style="italic" fill="#43576A">La meta no es un saldo alcanzado; el faltante futuro en t = 7.5 difiere del faltante actual valorado en t = 0.</text>
+</svg>

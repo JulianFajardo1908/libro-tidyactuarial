@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 235" width="680" height="235" role="img" aria-labelledby="title-c02-03 desc-c02-03">
+  <title id="title-c02-03">C02-03-B-r01: Sentido del traslado en a(s,t) y v(s,t)</title>
+  <desc id="desc-c02-03">El factor de acumulación traslada de s a t y el de descuento de t a s.</desc>
+  
+  <g id="capa-fondo">
+    <rect width="680" height="235" fill="#FFFFFF"/>
+    <rect x="28" y="38" width="624" height="72" rx="5" fill="#1F4E79" fill-opacity="0.055"/>
+    <rect x="28" y="122" width="624" height="72" rx="5" fill="#2E6B4F" fill-opacity="0.055"/>
+    <line x1="28" y1="116" x2="652" y2="116" stroke="#4A5563" stroke-width="0.9" stroke-dasharray="3,3" stroke-opacity="0.45"/>
+  </g>
+  <g id="capa-traslados">
+    <circle cx="230" cy="82" r="5" fill="#1F4E79"/>
+    <circle cx="570" cy="82" r="5" fill="#1F4E79"/>
+    <line x1="242" y1="82" x2="554" y2="82" stroke="#1F4E79" stroke-width="2.2"/>
+    <polygon points="556.00,82.00 544.00,87.00 544.00,77.00" fill="#1F4E79"/>
+    <circle cx="230" cy="164" r="5" fill="#2E6B4F"/>
+    <circle cx="570" cy="164" r="5" fill="#2E6B4F"/>
+    <line x1="558" y1="164" x2="246" y2="164" stroke="#2E6B4F" stroke-width="2.2" stroke-dasharray="8,3"/>
+    <polygon points="244.00,164.00 256.00,159.00 256.00,169.00" fill="#2E6B4F"/>
+  </g>
+  <g id="capa-textos">
+    <text x="28" y="24" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" fill="#4A5563" letter-spacing="0.4">ORDEN DE ARGUMENTOS (s &lt; t) · SENTIDOS OPUESTOS, MISMOS EXTREMOS</text>
+    <text x="44" y="70" font-family="Arial, Liberation Sans, sans-serif" font-size="11.5" font-weight="700" fill="#1F4E79">Acumulación</text>
+    <text x="44" y="86" font-family="Arial, Liberation Sans, sans-serif" font-size="11" fill="#4A5563">De s hacia t</text>
+    <text x="210" y="87" font-family="Merriweather, Georgia, serif" font-size="17" font-weight="700" font-style="italic" text-anchor="middle" fill="#1F4E79">s</text>
+    <text x="590" y="87" font-family="Merriweather, Georgia, serif" font-size="17" font-weight="700" font-style="italic" text-anchor="middle" fill="#1F4E79">t</text>
+    <text x="400" y="70" font-family="Merriweather, Georgia, serif" font-size="14.5" font-weight="700" font-style="italic" text-anchor="middle" fill="#1F4E79">a(s, t) = a(t) / a(s)</text>
+    <text x="44" y="152" font-family="Arial, Liberation Sans, sans-serif" font-size="11.5" font-weight="700" fill="#2E6B4F">Descuento</text>
+    <text x="44" y="168" font-family="Arial, Liberation Sans, sans-serif" font-size="11" fill="#4A5563">De t hacia s</text>
+    <text x="210" y="169" font-family="Merriweather, Georgia, serif" font-size="17" font-weight="700" font-style="italic" text-anchor="middle" fill="#2E6B4F">s</text>
+    <text x="590" y="169" font-family="Merriweather, Georgia, serif" font-size="17" font-weight="700" font-style="italic" text-anchor="middle" fill="#2E6B4F">t</text>
+    <text x="400" y="152" font-family="Merriweather, Georgia, serif" font-size="14.5" font-weight="700" font-style="italic" text-anchor="middle" fill="#2E6B4F">v(s, t) = a(s) / a(t)</text>
+    <text x="340" y="220" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-style="italic" text-anchor="middle" fill="#4A5563">En ambos factores se escribe primero la fecha más temprana (s) y después la más tardía (t).</text>
+  </g>
+</svg>
