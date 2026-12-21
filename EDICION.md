@@ -51,7 +51,7 @@ La primera inspección de estructura no equivale a una revisión de contenido. N
 | Capítulo | Estado editorial | Aprobación |
 |---|---|---|
 | [1. Tasas de interés y valor del dinero](01-tasas-interes.qmd) | Primera lectura de §§1.1–1.19 aprobada · 20 ejercicios | Pendiente de revisión de la composición y cierre final |
-| [2. Ecuaciones de valor](02-ecuaciones-valor.qmd) | Muestra parcial en revisión | Pendiente |
+| [2. Ecuaciones de valor](02-ecuaciones-valor.qmd) | §§2.1–2.22 aprobadas en primera ronda · 3 problemas tipo FM y 22 ejercicios | Pendientes ejecución, composición y cierre |
 | [3. Anualidades ciertas de nivel](03-anualidades-ciertas.qmd) | Por revisar | Pendiente |
 | [4. Anualidades ciertas variables y continuas](04-anualidades-variables-continuas.qmd) | Por revisar | Pendiente |
 | [5. Amortización de préstamos](05-amortizacion-prestamos.qmd) | Por revisar | Pendiente |
@@ -149,6 +149,122 @@ Julián Mauricio Fajardo aprobó las propuestas de las §§1.5–1.19 por seccio
 
 **Siguiente lectura.** Capítulo 2, «Ecuaciones de valor». Conservar el dilema de Paola y su resolución en la fecha focal.
 
+### 19 de diciembre de 2026 · §2.1-A · Propuesta pendiente
+
+Base 90f186f, PR #9. Se contrastaron el cierre del capítulo 1, la apertura del 2, la recuperación de la hoja en §2.8 y el enlace con el 3. Se propone presentar la tasa antes de la pregunta y preguntar directamente si el acreedor aceptaría la oferta por considerarla equivalente. Se conserva el desenlace en §2.8. Sin cambios en el manuscrito ni aprobación de la muestra. Auditoría por secciones pendiente.
+
+### 19 de diciembre de 2026 · §2.1-A aprobada e incorporada localmente
+
+Julián dio su conformidad a la versión presentada. Se verificó que el texto desde §2.2 permanece intacto. Pendientes la muestra de §2.8 y la revisión visual.
+
+### 19 de diciembre de 2026 · §2.2-A pendiente
+
+Se propone ilustrar la comparación mediante la compra de una renta y distinguir el pago cierto del condicionado a la supervivencia. Cotejo con Lewin (2019), pasajes sobre Colson y Witt, Halley (1693) y programa FM de junio de 2026, objetivo 1.d. Registro Folger sin confirmar.
+
+### 19 de diciembre de 2026 · §2.2-A aprobada e incorporada localmente
+
+Se conservaron las cuatro notas bibliográficas, §2.1 y el texto desde §2.3. Pendiente verificar el enlace de Folger.
+
+### 19 de diciembre de 2026 · §2.3-A pendiente
+
+Notación cotejada con el capítulo 1 y §§2.4 y 2.14. Se propone precisar la unidad de j_m, el signo de los flujos y el sentido de los traslados mediante el caso de Paola.
+
+### 19 de diciembre de 2026 · §2.3-A, B y C aprobadas e incorporadas localmente
+
+Se incorporaron tabla, interpretación, preguntas y esquema de flechas en notación matemática editable. Se conservó íntegro el texto desde §2.4. Pendiente revisión visual HTML y PDF.
+
+### 19 de diciembre de 2026 · §2.4-A pendiente
+
+Se propone presentar primero el ejemplo, separar índice y fecha, y abreviar la ayuda de plot_cash_flow(). Cotejo estático con R/plot_cash_flow.R y man/plot_cash_flow.Rd de tidyactuarial 0.2.2. Sin ejecución local de R.
+
+### 19 de diciembre de 2026 · §2.4-A a D aprobadas e incorporadas localmente
+
+Criterio aprobado para el libro al presentar funciones de tidyactuarial — problema financiero, fundamento matemático, código esencial, resultado, interpretación y ficha breve en la primera aparición. Ocultar la configuración estética. En §2.4 se verificó en el código que una sola llamada proporciona los datos del gráfico y que las etiquetas españolas se aplican al mismo objeto. Pendientes ejecución y composición HTML y PDF.
+
+### 19 de diciembre de 2026 · §2.5-A pendiente
+
+Distinguir el valor de una corriente, la diferencia entre calendarios y la condición de equilibrio. Retomar la inversión de §2.4 en f=1. Mantener el desarrollo general y el caso compuesto.
+
+### 19 de diciembre de 2026 · §2.5-A a E e ilustración aprobadas e incorporadas localmente
+
+Se distingue V(f) de D(f) y se plantea la inversión en f=1. Diagrama editable en R con dos traslados y flujos de signo contrario. Texto anterior y posterior intacto. Pendientes ejecución y revisión HTML/PDF.
+
+### 19 de diciembre de 2026 · §2.6-A pendiente
+
+Deducir el cambio de fecha para V y D, precisar la hipótesis de composición y contrastar interés simple desde un origen común con factores locales. Verificación racional exacta en Python para 100 al 10 % durante dos años, 120 frente a 121.
+
+### 19 de diciembre de 2026 · §2.6-A a E e ilustración aprobadas e incorporadas localmente
+
+Se incorporaron la proposición, la demostración para dos fechas, el orden de los valores, la fuerza variable y los recorridos de interés simple. Comprobación exacta independiente en Python de 120, 121 y 120. Pendientes ejecución en R y revisión visual HTML/PDF.
+
+### 19 de diciembre de 2026 · §2.7-A y B pendientes
+
+Precisar la identificación de incógnitas y restricciones. Distinguir los calendarios y comprobar el pago sustituto en el origen. Verificados 1 653.60 y la igualdad en t=0 con fracciones exactas en Python.
+
+### 19 de diciembre de 2026 · §2.7-A y B aprobadas e incorporadas localmente
+
+Se restauró callout-tip para los ejemplos de §§2.4–2.6 y se conservó en §2.7. Se preservan los cuadros de comparación y resultados. Se comprobó el cierre de entornos y la integridad del texto desde §2.8. Pendientes R y renderización.
+
+### 19 de diciembre de 2026 · §2.8 en revisión
+
+Se proponen dos renglones gráficos para distinguir calendarios, explicación del descuento, tasa cero y comentarios docentes. Comprobados con fracciones exactas el pago 104944/53 y el valor presente por ambas vías, al 6 % y al 0 %. Firmas contrastadas con la documentación del paquete. Conservar tabla_comparacion y el cierre de Paola.
+
+### 19 de diciembre de 2026 · §2.8-A a F aprobadas e incorporadas localmente
+
+Se conserva el cuadro automático con sus comprobaciones originales. Diagrama editable en R. Ficha para Gemini y Nano Banana 3 — después del planteamiento, distinguir ambos contratos y evitar una tercera deuda. Dos líneas paralelas, años 1–3 alineados, franja en 2. Arriba 800 en 1 y 1 200 en 3, flechas hacia 2 con factores 1+i y v. Abajo solo X en 2. Texto alternativo en flujo-obligaciones-originales. Revisar etiquetas sin solapamiento, contraste en gris, móvil y PDF. Mantener datos y fórmulas editables. Ejecución y revisión visual pendientes.
+
+### 19 de diciembre de 2026 · §2.9 en revisión
+
+Se propone acotar el plazo antes del despeje, abreviar la ficha de solve_value() y discutir el vencimiento entero. Comprobación independiente en Python, x = 3.9580033689 años y pago equivalente en el año 4 de 12 038.848.
+
+### 19 de diciembre de 2026 · §2.9-A a F aprobadas e incorporadas localmente
+
+Se preservaron el entorno de ejemplo, la ficha y tabla_resultado. Curva y ampliación en ggplot2. Sin cambios desde §2.10. Pendientes R y validación de HTML y PDF.
+
+### 19 de diciembre de 2026 · §2.10 en revisión
+
+Distinguir precio de entrada y valor de la corriente. Verificados con aritmética racional VP 2 370.24124965 y VF 3 557.09298456. Ejemplo opcional de precio 2 300 con VPN 70.24 y VFN 105.41. Conservar figura y tabla_comparacion.
+
+### 19 de diciembre de 2026 · §2.10-A a E aprobadas e incorporadas localmente
+
+Se conserva el diagrama con rótulos en español y el cuadro automático original. Añadidos controles internos del VP y VF por traslados directos. Sin cambios desde §2.11. R y revisión de composición pendientes.
+
+### 19 de diciembre de 2026 · §2.11 en revisión
+
+Se verificaron por cálculo independiente las tasas de la cooperativa y del proyecto. El código original asigna a tir_newton una constante truncada en vez de ejecutar Newton. Propuesta de cálculo iterativo, control de dominio, convergencia y residuo en COP. Falta aprobación.
+
+### 19 de diciembre de 2026 · §2.11-A a G aprobadas e incorporadas localmente
+
+Criterio permanente del autor para el libro — mostrar el planteamiento actuarial y el cálculo esencial. Ocultar ciclos complejos, controles internos y código auxiliar con include: false, composición de tablas y gráficos con echo: false, sin impedir la ejecución. En Newton se muestran la función, la derivada y el primer paso. La tabla utiliza la sucesión calculada. Se conservaron ambos diagramas originales y el cuadro de comparación. Pendiente ejecución R y comprobación visual.
+
+### 19 de diciembre de 2026 · §2.12 pendiente
+
+Se verificaron dos raíces y VPN al 8 %, 15 % y 25 %. Se propone demostrar los signos por factorización y conservar el cuadro automático de irr_flow_multi().
+
+### 19 de diciembre de 2026 · §2.12-A a F aprobadas e incorporadas localmente
+
+Se conserva el diagrama de flujos con subtítulo que evita anticipar las raíces y el cuadro automático de residuos. Perfil de VPN con regiones y cinco tasas. Composición oculta y controles internos. Pendientes ejecución en R y revisión visual.
+
+### 19 de diciembre de 2026 · §2.13 en revisión
+
+Comprobados por diferencias de fechas en Python los plazos 77, 107, 280, 30, 203 y 173 días. Pago equivalente directo el 31 de mayo COP 73 087 250.1711487. Se propone contrastar la oferta en dos fechas y distinguir el redondeo del mínimo en pesos enteros.
+
+### 19 de diciembre de 2026 · §2.13-A a G aprobadas e incorporadas localmente
+
+Se mantienen el diagrama original y tabla_comparacion. Se agrega la línea proporcional de traslados y la comprobación vectorizada en mayo. Sin cambios desde §2.14. Pendientes R y composición.
+
+### 19 de diciembre de 2026 · §2.14 en revisión
+
+Verificados 2 757.201574058572 en el mes 12 y tasa efectiva anual 12.682503 %. Propuesta de contrastar meses y años, distinguir frecuencia de conversión de unidad de tiempo y precisar la perspectiva del acreedor.
+
+### 19 de diciembre de 2026 · §2.14-A a E aprobadas e incorporadas localmente
+
+Se conserva tabla_comparacion con dos filas analíticas frente al cálculo nominal común. Gráfico del acreedor con eje en meses y tiempos en años en R. Pendiente revisión visual y ejecución R.
+
+### 19 de diciembre de 2026 · §2.15 en revisión
+
+Verificadas por sustitución ambas condiciones. Se propone precisar el dominio i > −5/9, separar las raíces de las tasas por año y explicitar la hipótesis de capitalización para fracciones de año.
+
 ### 2026-12-19 · Integración gráfica del capítulo 1 para revisión del autor
 
 Julián autorizó proceder con la integración de la propuesta de Gemini (estilo B). Se incorporan once diagramas y ocho gráficos en R. La aprobación visual definitiva sigue pendiente. El recurso de §2.8 se reserva para el capítulo 2.
@@ -157,3 +273,77 @@ Julián autorizó proceder con la integración de la propuesta de Gemini (estilo
 - La guía de §1.17 distingue básico, intermedio, avanzado y desafío actuarial. La desigualdad estricta de §1.18 requiere m > 1. La probabilidad de supervivencia se distingue de la de fallecimiento.
 - Los SVG editables de imagenes/cap01 se usan en HTML. Para impresión, regenerar el PDF vectorial homónimo con librsvg al modificar cada SVG. Los gráficos ocultos de R/figuras usan los paquetes del libro y grid. Se emplean familias tipográficas de sustitución para portabilidad.
 - Conservar los entornos, los cuadros de auditoría y el código docente. Verificar las compilaciones, el tamaño de lectura en móvil y la composición impresa antes de publicar. Sin autorización para fusionar ni publicar.
+
+### 20 de diciembre de 2026 · §2.15-A a G aprobadas e incorporadas localmente
+
+Se conservan gráfico de flujos y tabla_comparacion. Se añade figura de dos paneles con composición oculta. Comprobados por sustitución 24 y 29.4 millones. Pendientes ejecución de R y renderización. PR #9 abierto en 5bd966e, sin cambios remotos en el capítulo 2 respecto a 90f186f. Incorporada la nota remota del capítulo 1.
+
+### 20 de diciembre de 2026 · §2.16 en revisión
+
+Se propone distinguir saldo exacto de mínimo, reconocer el sistema previo, explicitar que los 60 millones están incluidos y comprobar la independencia de las dos ecuaciones. Determinante 0.0214 y solución exacta en millones X = 750/107, Y = 15/2. Verificación con fracciones exactas en Python.
+
+### 20 de diciembre de 2026 · §2.16-A a G aprobadas e incorporadas localmente
+
+Criterio de autor para todo el libro — lector de nivel matemático intermedio o avanzado. Condensar operaciones rutinarias y desarrollar hipótesis, argumentos e interpretación actuarial. Se preservaron la comprobación de ambas metas, tabla_resultado y las dos ilustraciones propuestas. Se usa aproximación para X en pesos. Pendiente renderizar y revisar la distinción visual de rectas casi coincidentes.
+
+### 20 de diciembre de 2026 · §2.17 en revisión
+
+Las caídas calculadas antes de redondear son 119.74 y 97.11. Propuesta de mantener flujos y fechas fijos, demostrar convexidad y cuantificar el efecto de 100 puntos básicos por Taylor. Sin modificar aún §2.17.
+
+### 20 de diciembre de 2026 · §2.17-A a G aprobadas e incorporadas localmente
+
+Verificados con fracciones exactas los errores absolutos de Taylor 2.8507 y 0.0612. Se conservan el gráfico y tabla_comparacion originales. El panel inferior de la nueva figura muestra errores con signo para distinguir las aproximaciones. Pendiente ejecución de R y revisión de HTML/PDF.
+
+### 20 de diciembre de 2026 · §2.18 pendiente
+
+Propuesta de agrupar los doce errores originales y añadir una comprobación de sensibilidad con flujos fijos. Sin cambios desde §2.18.
+
+### 20 de diciembre de 2026 · §2.18-A a D aprobadas e incorporadas localmente
+
+Verificados el factor 1.2075, la tasa de 9.8863 % y el exceso de COP 250 000. Se conservan entornos de advertencia y se agrega la guía de auditoría.
+
+### 20 de diciembre de 2026 · §2.19 pendiente
+
+Soluciones independientes en Python, n* = 19.8027810210 y tasa nominal anual 5.6716720195 %. Al pasar n de 19 a 20 el segundo aporte pasa de 38 a 40, dos meses de retraso. Propuesta de calcular los valores analíticos del cuadro y precisar la comparación de saldos en el año 14.
+
+### 20 de diciembre de 2026 · §2.19, problema 1
+
+Por indicación de Julián, Paola financia sus propios estudios. Se actualizó el enunciado y se precisó el aplazamiento de uno y dos meses. Las demás propuestas siguen pendientes.
+
+### 20 de diciembre de 2026 · §2.20 en revisión
+
+Se mantienen abiertas las propuestas pendientes de §2.19. Control independiente de los 17 ejercicios mediante álgebra y Python, sin ejecutar R. En el 10, saldo positivo en t=2 de 1.881379 millones tras el pago. En el 15 distinguir malla y dominio continuo con tolerancia en las raíces. En el 16 los casos 2 y 3 exceden el último vencimiento. Propuesta de respuestas seleccionadas y práctica en R intercalada por tema, sin cambiar la numeración. Pendiente de aprobación.
+
+### 20 de diciembre de 2026 · §2.20-A a D aprobadas e incorporadas localmente
+
+22 ejercicios y 15 respuestas seleccionadas. Se ampliaron 10, 12, 15 y 17. En 18, a(t)=A(0,t) por composición. En 19, saldo contractual 80.03744 y saldo con tasa del horizonte 78.917309 millones. En 20, VPN = −100(i−0.10)^2/(1+i)^2. En 21, V segunda derivada = 6 000 000 000 i/(1+i)^7. En 22, cotejo en Python por traslado directo y por valor presente. Días 364 hasta el 31 de diciembre y 365 hasta el cambio de tasa. Valores presentes en los escenarios e y f de 688.301765 y 692.863703 millones, respectivamente. Sin ejecución de R. Soluciones completas reservadas para el solucionario. Pendientes las demás decisiones de §2.19.
+
+### 20 de diciembre de 2026 · §2.21 pendiente
+
+Se propone distinguir valoración y condición de equivalencia, acotar la independencia de fecha focal y conservar el cuadro de funciones.
+
+### 20 de diciembre de 2026 · §2.21-A a D aprobadas e incorporadas localmente
+
+Síntesis con cuadros de incógnitas, funciones y metodología. Se conservó la transición original en espera de decisión.
+
+### 20 de diciembre de 2026 · §2.22 pendiente
+
+Enlace con anualidades ciertas de nivel mediante un plan alternativo de aportes iguales. Revisar en el capítulo 3 la afirmación de que Paola ya hace aportes anuales iguales, pues los aportes adicionales de §2.16 son distintos. Pendientes las demás decisiones de §2.19 y la revisión computacional y visual.
+
+### 20 de diciembre de 2026 · §2.22-A aprobada e incorporada localmente
+
+36 aportes mensuales vencidos como alternativa de ahorro. Verificado el intervalo de exponentes de 0 a 35. Revisar apertura del capítulo 3 cuando corresponda. Sin modificación de GitHub.
+
+### 20 de diciembre de 2026 · Retoma de §2.19
+
+Pendiente aprobación de A–F salvo el ajuste ya incorporado al problema 1. Propuesta G de dos pagos indexados con cambio de tasa en t=3. Comprobación independiente mediante bisección en Python y sustitución en t=0 y t=3. Ningún cambio adicional a §2.19 hasta decisión del autor.
+
+### 20 de diciembre de 2026 · §2.19-A a G aprobadas e incorporadas localmente
+
+Primera ronda de las 22 secciones completada. Paola financia sus estudios. Se verificó por enumeración el máximo n=19 y por sustitución la tasa nominal de 5.671672 %. En el tercero, bisección independiente y control en años 0 y 3, x=2.408789835773387, valores equivalentes de 66 y 76.40325 millones. Cuadros con cálculos sin redondear y código auxiliar oculto.
+
+Auditoría estática — 22 secciones, 88 bloques R sin etiquetas repetidas, 58 entornos, 8 llamadas a tabla_comparacion y 6 a tabla_resultado. Pandoc con bloques R tratados como código estático convirtió 752 expresiones a MathML. Las expresiones aisladas pasaron pdfLaTeX en modo borrador con amsmath y amssymb. Prueba XeLaTeX con fallo de fuentes Latin Modern. Sin R ni Quarto disponibles para ejecutar los bloques, compilar el libro y revisar maquetación HTML y PDF. Pendientes además enlace Folger, revisión de apertura del capítulo 3 y aprobación de cierre antes de actualizar GitHub.
+
+### Pruebas de lectura del capítulo 2 · 20 de diciembre de 2026
+
+Se añadieron seis descripciones alternativas. Encargo de 23 fichas para Gemini, con piloto en 2.8. Se prepararon dos copias estáticas con 22 gráficos reconstruidos y 14 cuadros de control independiente. PDF de lectura con pdfLaTeX, 88 páginas, sin desbordamientos informados tras corregir las proporciones de las figuras. Revisión visual por muestreo. HTML autocontenido con MathML, pendiente de prueba visual en móvil porque Chromium no arrancó. Estas pruebas no sustituyen la ejecución en R ni la revisión de las salidas nativas del libro en Quarto. Se mantienen los pendientes anteriores y no se cierra el capítulo.
