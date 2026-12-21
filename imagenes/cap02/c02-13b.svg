@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 300" width="680" height="300" role="img" aria-labelledby="title-c02-13b desc-c02-13b">
+  <title id="title-c02-13b">C02-13b-B-r01: Traslados de las recuperaciones al 31 de mayo de 2027</title>
+  <desc id="desc-c02-13b">En 2027 se acumulan 18 millones desde el 15 de marzo durante 77 días hasta el 31 de mayo. A esa fecha se descuentan 32 millones del 30 de junio durante 30 días y 24 millones del 20 de diciembre durante 203 días.</desc>
+  
+  <g id="capa-fondo">
+    <rect width="680" height="300" fill="#FFFFFF"/>
+    <rect x="44" y="54" width="186.2" height="206" rx="4" fill="#1F4E79" fill-opacity="0.045"/>
+    <rect x="230.2" y="54" width="405.8" height="206" rx="4" fill="#2E6B4F" fill-opacity="0.045"/>
+    <rect x="214.2" y="46" width="32" height="220" rx="4" fill="#B8860B" fill-opacity="0.11"/>
+    <line x1="230.2" y1="46" x2="230.2" y2="266" stroke="#B8860B" stroke-width="1.4" stroke-dasharray="4,3" stroke-opacity="0.8"/>
+  </g>
+  <g id="capa-ejes">
+    <line x1="65" y1="106" x2="625" y2="106" stroke="#1F4E79" stroke-width="1.8"/>
+    <circle cx="90.0" cy="106" r="5.5" fill="#1F4E79"/>
+    <circle cx="284.9" cy="106" r="5.5" fill="#1F4E79"/>
+    <circle cx="600.0" cy="106" r="5.5" fill="#1F4E79"/>
+    <polygon points="230.2,99 237.2,106 230.2,113 223.2,106" fill="#2E6B4F"/>
+  </g>
+  <g id="capa-traslados">
+    <line x1="90.0" y1="130" x2="90.0" y2="162" stroke="#4A5563" stroke-width="1" stroke-dasharray="2,2" stroke-opacity="0.6"/>
+    <line x1="284.9" y1="130" x2="284.9" y2="202" stroke="#4A5563" stroke-width="1" stroke-dasharray="2,2" stroke-opacity="0.6"/>
+    <line x1="600.0" y1="130" x2="600.0" y2="242" stroke="#4A5563" stroke-width="1" stroke-dasharray="2,2" stroke-opacity="0.6"/>
+    <line x1="90.0" y1="162" x2="224.2" y2="162" stroke="#1F4E79" stroke-width="2.1"/>
+    <polygon points="226.20,162.00 214.20,167.00 214.20,157.00" fill="#1F4E79"/>
+    <line x1="284.9" y1="202" x2="236.2" y2="202" stroke="#2E6B4F" stroke-width="2.1" stroke-dasharray="6,3"/>
+    <polygon points="234.20,202.00 246.20,197.00 246.20,207.00" fill="#2E6B4F"/>
+    <line x1="600.0" y1="242" x2="236.2" y2="242" stroke="#2E6B4F" stroke-width="2.1" stroke-dasharray="8,3"/>
+    <polygon points="234.20,242.00 246.20,237.00 246.20,247.00" fill="#2E6B4F"/>
+  </g>
+  <g id="capa-textos">
+    <text x="44" y="22" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" fill="#4A5563" letter-spacing="0.4">VALORACIÓN AL 31 DE MAYO DE 2027 · 8 % EA · ACTUAL/365 FIXED (MILLONES DE COP)</text>
+    <text x="230.2" y="41" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" text-anchor="middle" fill="#1F4E79" letter-spacing="0.4">FECHA FOCAL: 31 MAY. (DÍA 77)</text>
+    <text x="90.0" y="88" font-family="Merriweather, Georgia, serif" font-size="14.5" font-weight="700" text-anchor="middle" fill="#1F4E79">18</text>
+    <text x="284.9" y="88" font-family="Merriweather, Georgia, serif" font-size="14.5" font-weight="700" text-anchor="middle" fill="#1F4E79">32</text>
+    <text x="600.0" y="88" font-family="Merriweather, Georgia, serif" font-size="14.5" font-weight="700" text-anchor="middle" fill="#1F4E79">24</text>
+    <text x="90.0" y="124" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" text-anchor="middle" fill="#1F4E79">15 mar.</text>
+    <text x="284.9" y="124" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" text-anchor="middle" fill="#1F4E79">30 jun.</text>
+    <text x="600.0" y="124" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" text-anchor="middle" fill="#1F4E79">20 dic.</text>
+    <text x="160.1" y="153" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" text-anchor="middle" fill="#1F4E79">Acumular 77 días</text>
+    <text x="294.9" y="206" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" text-anchor="start" fill="#2E6B4F">Descontar 30 días</text>
+    <text x="415.1" y="233" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" text-anchor="middle" fill="#2E6B4F">Descontar 203 días</text>
+    <text x="340" y="288" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-style="italic" text-anchor="middle" fill="#4A5563">Se trasladan únicamente las tres recuperaciones originales hasta el 31 de mayo (día 77).</text>
+  </g>
+</svg>

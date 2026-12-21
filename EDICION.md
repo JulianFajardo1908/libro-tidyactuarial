@@ -347,3 +347,11 @@ Auditoría estática — 22 secciones, 88 bloques R sin etiquetas repetidas, 58 
 ### Pruebas de lectura del capítulo 2 · 20 de diciembre de 2026
 
 Se añadieron seis descripciones alternativas. Encargo de 23 fichas para Gemini, con piloto en 2.8. Se prepararon dos copias estáticas con 22 gráficos reconstruidos y 14 cuadros de control independiente. PDF de lectura con pdfLaTeX, 88 páginas, sin desbordamientos informados tras corregir las proporciones de las figuras. Revisión visual por muestreo. HTML autocontenido con MathML, pendiente de prueba visual en móvil porque Chromium no arrancó. Estas pruebas no sustituyen la ejecución en R ni la revisión de las salidas nativas del libro en Quarto. Se mantienen los pendientes anteriores y no se cierra el capítulo.
+
+### 21 de diciembre de 2026 · Integración gráfica del capítulo 2 para revisión
+
+Julián autorizó subir la revisión y las figuras a la rama editorial. La primera ronda quedó registrada en e093f24. Continúan pendientes la aprobación visual y el cierre del capítulo.
+
+- Se integraron 15 diagramas de Gemini adaptados en imagenes/cap02. Cada SVG tiene su PDF vectorial homónimo para impresión. Regenerarlo con librsvg al editar el original. Se sustituyeron los marcadores de flecha por polígonos explícitos, se ajustó la tipografía y se corrigió la perspectiva del acreedor en §2.14.
+- Ocho scripts de R/figuras/cap02 usan ggplot2, tibble, tidyr y patchwork. Se cargan en entornos separados. En §§2.4 y 2.10 se conserva el código docente y se oculta la salida gráfica redundante.
+- Control estático de 22 secciones, 91 etiquetas únicas, correspondencia de recursos y revisión monocromática de los 15 PDF vectoriales. Falta ejecutar en R, renderizar con Quarto en HTML y PDF sin reutilizar resultados anteriores, comprobar la lectura móvil y revisar las ocho gráficas generadas. Siguen pendientes el enlace Folger y la transición al capítulo 3. Sin autorización para fusionar ni publicar.

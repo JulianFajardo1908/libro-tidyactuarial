@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 260" width="680" height="260" role="img" aria-labelledby="title-c02-10 desc-c02-10">
+  <title id="title-c02-10">C02-10-B-r01: Distribuciones y aporte adicional del acuerdo de inversión</title>
+  <desc id="desc-c02-10">Ingresos de 800, 1 200 y 1 500 en los años 1, 3 y 6 y un aporte de 500 en el año 5.</desc>
+  
+  <g id="capa-fondo">
+    <rect width="680" height="260" fill="#FFFFFF"/>
+    <rect x="44" y="38" width="592" height="108" rx="4" fill="#2E6B4F" fill-opacity="0.045"/>
+    <rect x="44" y="146" width="592" height="78" rx="4" fill="#9B2335" fill-opacity="0.045"/>
+  </g>
+  <g id="capa-ejes">
+    <line x1="70" y1="146" x2="615" y2="146" stroke="#4A5563" stroke-width="1.8"/>
+    <line x1="130" y1="141" x2="130" y2="151" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="220" y1="142" x2="220" y2="150" stroke="#4A5563" stroke-width="1.1"/>
+    <line x1="310" y1="141" x2="310" y2="151" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="400" y1="142" x2="400" y2="150" stroke="#4A5563" stroke-width="1.1"/>
+    <line x1="490" y1="141" x2="490" y2="151" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="580" y1="141" x2="580" y2="151" stroke="#4A5563" stroke-width="1.4"/>
+  </g>
+  <g id="capa-flujos">
+    <line x1="130" y1="146" x2="130" y2="102" stroke="#2E6B4F" stroke-width="2.5"/>
+    <polygon points="130.00,100.00 135.00,112.00 125.00,112.00" fill="#2E6B4F"/>
+    <line x1="310" y1="146" x2="310" y2="80" stroke="#2E6B4F" stroke-width="2.5"/>
+    <polygon points="310.00,78.00 315.00,90.00 305.00,90.00" fill="#2E6B4F"/>
+    <line x1="490" y1="146" x2="490" y2="188" stroke="#9B2335" stroke-width="2.5"/>
+    <polygon points="490.00,190.00 485.00,178.00 495.00,178.00" fill="#9B2335"/>
+    <line x1="580" y1="146" x2="580" y2="64" stroke="#2E6B4F" stroke-width="2.5"/>
+    <polygon points="580.00,62.00 585.00,74.00 575.00,74.00" fill="#2E6B4F"/>
+  </g>
+  <g id="capa-textos">
+    <text x="44" y="24" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" fill="#4A5563" letter-spacing="0.4">DISTRIBUCIONES Y APORTE ADICIONAL · PERSPECTIVA DEL INVERSIONISTA (i = 7 % EA)</text>
+    <text x="58" y="56" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" fill="#2E6B4F" letter-spacing="0.4">INGRESOS (+)</text>
+    <text x="58" y="212" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" fill="#9B2335" letter-spacing="0.4">APORTE (−)</text>
+    <text x="130" y="92" font-family="Merriweather, Georgia, serif" font-size="14" font-weight="700" text-anchor="middle" fill="#2E6B4F">+800</text>
+    <text x="310" y="70" font-family="Merriweather, Georgia, serif" font-size="14" font-weight="700" text-anchor="middle" fill="#2E6B4F">+1 200</text>
+    <text x="490" y="210" font-family="Merriweather, Georgia, serif" font-size="14" font-weight="700" text-anchor="middle" fill="#9B2335">−500</text>
+    <text x="580" y="54" font-family="Merriweather, Georgia, serif" font-size="14" font-weight="700" text-anchor="middle" fill="#2E6B4F">+1 500</text>
+    <text x="130" y="166" font-family="Arial, Liberation Sans, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1F4E79">Año 1</text>
+    <text x="220" y="166" font-family="Arial, Liberation Sans, sans-serif" font-size="11" fill="#4A5563" text-anchor="middle">2</text>
+    <text x="310" y="166" font-family="Arial, Liberation Sans, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1F4E79">Año 3</text>
+    <text x="400" y="166" font-family="Arial, Liberation Sans, sans-serif" font-size="11" fill="#4A5563" text-anchor="middle">4</text>
+    <text x="490" y="132" font-family="Arial, Liberation Sans, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#9B2335">Año 5</text>
+    <text x="580" y="166" font-family="Arial, Liberation Sans, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1F4E79">Año 6</text>
+    <text x="340" y="246" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-style="italic" text-anchor="middle" fill="#4A5563">Única salida en el año 5 (aporte de 500). Excluye el precio de compra inicial.</text>
+  </g>
+</svg>

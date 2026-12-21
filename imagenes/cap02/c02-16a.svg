@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 295" width="680" height="295" role="img" aria-labelledby="title-c02-16a desc-c02-16a">
+  <title id="title-c02-16a">C02-16a-B-r01: Calendario de inversiones, aportes y metas del plan de vivienda</title>
+  <desc id="desc-c02-16a">Año 1, CDT de 25 y aporte X. Año 2, fondo de 23 y aporte Y. El saldo de 65 continúa invertido. Año 3, bono de 49.8 y meta total de 120 millones de COP.</desc>
+  
+  <g id="capa-fondo">
+    <rect width="680" height="295" fill="#FFFFFF"/>
+    <rect x="34" y="38" width="612" height="106" rx="5" fill="#1F4E79" fill-opacity="0.05"/>
+    <rect x="34" y="182" width="612" height="78" rx="5" fill="#2E6B4F" fill-opacity="0.055"/>
+    <rect x="305" y="38" width="100" height="222" rx="4" fill="#B8860B" fill-opacity="0.08"/>
+  </g>
+  <g id="capa-ejes">
+    <line x1="90" y1="162" x2="600" y2="162" stroke="#1F4E79" stroke-width="2"/>
+    <circle cx="155" cy="162" r="5.5" fill="#1F4E79"/>
+    <circle cx="355" cy="162" r="6" fill="#2E6B4F"/>
+    <circle cx="555" cy="162" r="6" fill="#2E6B4F"/>
+  </g>
+  <g id="capa-flechas">
+    <line x1="416" y1="216" x2="496" y2="216" stroke="#2E6B4F" stroke-width="2.2" stroke-dasharray="7,3"/>
+    <polygon points="498.00,216.00 486.00,221.00 486.00,211.00" fill="#2E6B4F"/>
+  </g>
+  <g id="capa-textos">
+    <text x="34" y="24" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" fill="#4A5563" letter-spacing="0.4">PLAN DE VIVIENDA DE PAOLA · MILLONES DE COP (REINVERSIÓN DE RECURSOS EXISTENTES: 8 % EA)</text>
+    <text x="48" y="56" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" fill="#1F4E79" letter-spacing="0.4">RECURSOS</text>
+    <text x="48" y="200" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" fill="#2E6B4F" letter-spacing="0.4">METAS</text>
+    <text x="155" y="76" font-family="Arial, Liberation Sans, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1F4E79">CDT · 25</text>
+    <text x="155" y="96" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="600" text-anchor="middle" fill="#4A5563">Aporte X al 7 %</text>
+    <text x="155" y="114" font-family="Arial, Liberation Sans, sans-serif" font-size="11" text-anchor="middle" fill="#4A5563">(reinversión al 8 %)</text>
+    <text x="355" y="76" font-family="Arial, Liberation Sans, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1F4E79">Fondo · 23</text>
+    <text x="355" y="96" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="600" text-anchor="middle" fill="#4A5563">Aporte Y al 9 %</text>
+    <text x="355" y="114" font-family="Arial, Liberation Sans, sans-serif" font-size="11" text-anchor="middle" fill="#4A5563">(incluidos en saldo)</text>
+    <text x="555" y="76" font-family="Arial, Liberation Sans, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1F4E79">Bono · 49.8</text>
+    <text x="555" y="96" font-family="Arial, Liberation Sans, sans-serif" font-size="11" text-anchor="middle" fill="#4A5563">Vencimiento final</text>
+    <text x="155" y="150" font-family="Arial, Liberation Sans, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1F4E79">Año 1</text>
+    <text x="355" y="150" font-family="Arial, Liberation Sans, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#2E6B4F">Año 2</text>
+    <text x="555" y="150" font-family="Arial, Liberation Sans, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#2E6B4F">Año 3</text>
+    <rect x="299" y="198" width="112" height="36" rx="5" fill="#FFFFFF" stroke="#2E6B4F" stroke-width="1.6"/>
+    <text x="355" y="214" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" text-anchor="middle" fill="#4A5563">SALDO ACREDITADO</text>
+    <text x="355" y="229" font-family="Merriweather, Georgia, serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#2E6B4F">65 M</text>
+    <text x="456" y="206" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" text-anchor="middle" fill="#2E6B4F">Sigue invertido</text>
+    <rect x="504" y="198" width="102" height="36" rx="5" fill="#FFFFFF" stroke="#2E6B4F" stroke-width="2"/>
+    <text x="555" y="214" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" text-anchor="middle" fill="#4A5563">META TOTAL</text>
+    <text x="555" y="229" font-family="Merriweather, Georgia, serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#2E6B4F">120 M</text>
+    <text x="340" y="282" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-style="italic" text-anchor="middle" fill="#4A5563">Sin doble conteo: los 65 M del año 2 siguen invertidos (y los 60 M de la primera etapa están incluidos en 120 M).</text>
+  </g>
+</svg>

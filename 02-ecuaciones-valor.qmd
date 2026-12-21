@@ -110,12 +110,13 @@ Observe que en ambas expresiones escribimos primero la fecha más temprana y des
 - El factor $a(s,t)$ permite trasladar un capital desde $s$ hasta $t$.
 - El factor $v(s,t)$ permite trasladar un capital desde $t$ hasta $s$.
 
-$$
-\begin{array}{ccc}
-s & \xrightarrow{\quad a(s,t)\quad} & t \\[6pt]
-s & \xleftarrow{\quad v(s,t)\quad} & t
-\end{array}
-$$
+```{r}
+#| label: sentido-traslado
+#| echo: false
+#| fig-alt: "La acumulación lleva el capital de s a t y el descuento lo devuelve de t a s."
+#| out-width: "100%"
+knitr::include_graphics("imagenes/cap02/c02-03.svg", auto_pdf = TRUE)
+```
 
 Volvamos por un momento al problema de Paola. Si elegimos como fecha focal el final del segundo año, ¿cuál de estos dos factores utilizaría usted para trasladar los 800? ¿Y cuál utilizaría para los 1 200?
 
@@ -162,14 +163,21 @@ El paquete `tidyactuarial` dispone de la función `plot_cash_flow()`, que nos pe
 Consideremos nuevamente la inversión anterior desde la perspectiva del inversionista.
 
 ```{r}
-#| label: flujo-convencion-signos
-#| fig-alt: "Desde la perspectiva del inversionista, una flecha hacia abajo indica una salida de 1 000 en el año 0 y una flecha hacia arriba una entrada de 1 200 en el año 2."
-#| render: !expr function(x, ...) { print(x + ggplot2::labs(title = "Flujo de una inversión", subtitle = "Perspectiva del inversionista", x = "Tiempo, en años", y = "Flujo de caja")); invisible(NULL) }
+#| label: flujo-convencion-signos-codigo
+#| fig-show: hide
 
 plot_cash_flow(
   C = c(-1000, 1200),  # Flujos de caja con su signo
   t = c(0, 2)          # Tiempos expresados en años
 )
+```
+
+```{r}
+#| label: flujo-convencion-signos
+#| echo: false
+#| fig-alt: "Desde la perspectiva del inversionista, una flecha hacia abajo indica una salida de 1 000 en el año 0 y una flecha hacia arriba una entrada de 1 200 en el año 2."
+#| out-width: "100%"
+knitr::include_graphics("imagenes/cap02/c02-04.svg", auto_pdf = TRUE)
 ```
 
 El primer elemento del vector `C` corresponde al primer elemento del vector `t`, el segundo al segundo y así sucesivamente.
@@ -382,27 +390,9 @@ Elijamos como fecha focal el final del primer año.
 ```{r}
 #| label: inversion-fecha-intermedia
 #| echo: false
-#| fig-width: 6
-#| fig-height: 2.8
 #| fig-alt: "Salida de 1 000 en el año 0 y entrada de 1 200 en el año 2. Las flechas horizontales convergen en el año 1. Se acumula la salida y se descuenta la entrada."
-local({
-  par(mar = rep(0.2, 4), family = "sans")
-  plot.new()
-  plot.window(c(-0.35, 2.35), c(-1.25, 1.65), xaxs = "i", yaxs = "i")
-  tinta <- "#18364B"
-  traslado <- "#17695F"
-  segments(-0.14, 0, 2.14, 0, col = tinta)
-  segments(1, -0.2, 1, 1.32, lty = 2, col = "grey45")
-  arrows(c(0, 2), 0, c(0, 2), c(-0.8, 0.96), length = 0.09,
-         lwd = 2, col = tinta)
-  text(c(0, 2), c(-1.03, 1.17), c("-1 000", "+1 200"), font = 2, col = tinta)
-  text(c(0.18, 1, 1.82), -0.35, c("Año 0", "Año 1", "Año 2"), col = tinta)
-  text(1, -0.65, "Fecha focal", font = 2, col = tinta)
-  arrows(c(0, 1.97), 0.43, c(0.96, 1.04), 0.43, length = 0.09,
-         lwd = 2, col = traslado)
-  text(0.48, 0.78, expression({} %*% (1+i)), col = traslado)
-  text(1.5, 0.78, expression({} %*% v), col = traslado)
-})
+#| out-width: "100%"
+knitr::include_graphics("imagenes/cap02/c02-05.svg", auto_pdf = TRUE)
 ```
 
 Desde la perspectiva del inversionista, el valor de la operación en dicha fecha es
@@ -644,26 +634,9 @@ En el segundo procedimiento, los intereses generados durante el primer año se i
 ```{r}
 #| label: recorridos-interes-simple
 #| echo: false
-#| fig-width: 6
-#| fig-height: 2.85
 #| fig-alt: "El traslado directo de 100 al año 2 da 120. Al capitalizar en el año 1, los 110 generan 11 de interés en el segundo año y el resultado es 121."
-local({
-  par(mar = rep(0.2, 4), family = "sans")
-  plot.new()
-  plot.window(c(-0.3, 2.3), c(-0.25, 2.35), xaxs = "i", yaxs = "i")
-  tinta <- "#18364B"
-  acento <- "#17695F"
-  text(0:2, 2.15, paste("Año", 0:2), col = tinta, font = 2)
-  segments(0:2, 1.96, 0:2, 1.68, col = "grey75")
-  text(1, 1.59, "Traslado directo", col = tinta, font = 2)
-  arrows(0.14, 1.23, 1.86, 1.23, length = 0.09, lwd = 2, col = tinta)
-  text(c(0, 2), 1.23, c(100, 120), font = 2, col = tinta)
-  text(1, 0.68, "Capitalización en el año 1", col = acento, font = 2)
-  arrows(c(0.14, 1.14), 0.1, c(0.86, 1.86), 0.1,
-         length = 0.09, lwd = 2, col = acento)
-  text(0:2, 0.1, c(100, 110, 121), font = 2, col = acento)
-  text(c(0.5, 1.5), 0.35, c("+10", "+11"), col = acento)
-})
+#| out-width: "100%"
+knitr::include_graphics("imagenes/cap02/c02-06.svg", auto_pdf = TRUE)
 ```
 
 Veamos qué sucede cuando utilizamos los factores derivados de la función de acumulación original.
@@ -876,32 +849,9 @@ Elegimos como fecha focal el final del segundo año.
 ```{r}
 #| label: flujo-obligaciones-originales
 #| echo: false
-#| fig-width: 6
-#| fig-height: 3.15
 #| fig-alt: "En el contrato original se acumulan los 800 del año 1 y se descuentan los 1 200 del año 3 hasta el año 2. En la línea inferior, un único pago X en el año 2 sustituye ambas obligaciones."
-
-(function() {
-  anterior <- par(mar = rep(0.2, 4), family = "sans")
-  on.exit(par(anterior))
-  azul <- "#1F4E79"
-  verde <- "#2E6B4F"
-  plot.new()
-  plot.window(c(-0.18, 3.34), c(0, 1), xaxs = "i", yaxs = "i")
-  rect(1.76, 0.02, 2.24, 0.99, col = "#EDF3F6", border = NA)
-  text(2, 0.93, "Fecha focal", col = azul, font = 2, cex = 0.87)
-  text(1:3, 0.81, paste("Año", 1:3), col = azul)
-  for (y in c(0.60, 0.14)) {
-    segments(1, y, 3, y, col = azul)
-    segments(1:3, y - 0.02, 1:3, y + 0.02, col = azul)
-  }
-  text(-0.12, c(0.60, 0.14), c("Original", "Propuesto"), adj = 0, col = azul, font = 2)
-  points(c(1, 3, 2), c(0.60, 0.60, 0.14), pch = 19, col = azul)
-  text(c(1, 3), 0.70, c("800", "1 200"), font = 2, col = azul)
-  text(2, 0.23, expression(italic(X)), col = azul)
-  arrows(c(1, 3), 0.48, c(1.96, 2.04), 0.48, length = 0.09, lwd = 1.5, col = verde)
-  text(c(1.47, 2.53), 0.36, c("Acumular", "Descontar"), col = verde)
-  text(c(1.47, 2.53), 0.54, expression(1+i, v), col = verde)
-})()
+#| out-width: "100%"
+knitr::include_graphics("imagenes/cap02/c02-08.svg", auto_pdf = TRUE)
 ```
 
 **Ecuación de valor**
@@ -1238,34 +1188,10 @@ El resultado coincide con el intervalo que habíamos establecido previamente.
 ```{r}
 #| label: fecha-pago-interseccion
 #| echo: false
-#| fig-width: 6
-#| fig-height: 5.1
 #| fig-alt: "El valor presente de 12 000 disminuye con el plazo. La curva cruza la horizontal de 8 848.91 entre los años 3 y 4. La ampliación sitúa el cruce en 3.9580, antes del año 4."
-local({
-  objetivo <- 4000 / 1.08 + 7000 / 1.08^4
-  raiz <- log(12000 / objetivo) / log(1.08)
-  panel <- c("Valor presente del pago de 12 000", "Ampliación cerca del cuarto año")
-  d <- data.frame(
-    x = c(seq(0, 4.2, length.out = 421), seq(3.90, 4.02, length.out = 121)),
-    vista = factor(rep(panel, c(421, 121)), levels = panel)
-  )
-  d$valor <- 12000 / 1.08^d$x
-  detalle <- d[nrow(d), , drop = FALSE]
-  tramo <- d[1, , drop = FALSE]
-  print(ggplot2::ggplot(d, ggplot2::aes(x, valor)) +
-    ggplot2::geom_rect(data = tramo, inherit.aes = FALSE, xmin = 3, xmax = 4,
-                       ymin = -Inf, ymax = Inf, fill = "#E2EEF3") +
-    ggplot2::geom_hline(yintercept = objetivo, linetype = 2, colour = "#2E6B4F") +
-    ggplot2::geom_vline(xintercept = 4, linetype = 3) +
-    ggplot2::geom_line(colour = "#1F4E79", linewidth = 0.8) +
-    ggplot2::annotate("point", x = raiz, y = objetivo, size = 2.4) +
-    ggplot2::geom_text(data = detalle, inherit.aes = FALSE, x = raiz, y = objetivo,
-                       label = "3.9580 años", vjust = -1.1, hjust = 0.15, size = 3.3) +
-    ggplot2::facet_wrap(~vista, ncol = 1, scales = "free") +
-    ggplot2::labs(x = "Plazo en años", y = "Valor presente",
-                  caption = "La línea horizontal representa el valor de las obligaciones originales.") +
-    ggplot2::theme_minimal(base_size = 11))
-})
+#| fig-width: 7
+#| fig-height: 6.4
+print(source("R/figuras/cap02/c02-09.R", local = new.env(parent = environment()))$value)
 ```
 
 **Verificación con `tidyactuarial`**
@@ -1528,9 +1454,8 @@ Desde la perspectiva del inversionista, los flujos de caja son los siguientes.
 Representemos gráficamente la operación.
 
 ```{r}
-#| label: flujo-general-grafico
-#| fig-alt: "Ingresos de 800, 1 200 y 1 500 en los años 1, 3 y 6 y un aporte de 500 en el año 5."
-#| render: !expr function(x, ...) { print(x + ggplot2::labs(title = "Distribuciones y aporte adicional", subtitle = "Perspectiva del inversionista", x = "Tiempo, en años", y = "Flujo para el inversionista")); invisible(NULL) }
+#| label: flujo-general-grafico-codigo
+#| fig-show: hide
 
 flujo_inversion <- tibble(
   t = c(1, 3, 5, 6),             # Fechas de los flujos
@@ -1543,6 +1468,14 @@ flujo_inversion |>
     t = t,                        # Tiempos en años
     i = 0.07                      # Tasa efectiva anual
   )
+```
+
+```{r}
+#| label: flujo-general-grafico
+#| echo: false
+#| fig-alt: "Ingresos de 800, 1 200 y 1 500 en los años 1, 3 y 6 y un aporte de 500 en el año 5."
+#| out-width: "100%"
+knitr::include_graphics("imagenes/cap02/c02-10.svg", auto_pdf = TRUE)
 ```
 
 Observe que el aporte correspondiente al quinto año aparece con signo negativo, pues representa una salida de dinero para el inversionista.
@@ -1734,17 +1667,11 @@ $$
 $$
 
 ```{r}
-#| echo: false
 #| label: flujo-tasa-desconocida
+#| echo: false
 #| fig-alt: "Años 0,2,4. Millones de COP −18,+7,+15."
-
-plot_cash_flow(
-  C = c(-18, 7, 15),                     # monto de cada flujo
-  t = c(0, 2, 4),                        # tiempos, en años
-  title = "Flujo con tasa desconocida",  # título
-  x_label = "Tiempo, en años",           # eje horizontal
-  amount_label = "Millones de COP"       # etiqueta del eje y
-)
+#| out-width: "100%"
+knitr::include_graphics("imagenes/cap02/c02-11a.svg", auto_pdf = TRUE)
 ```
 
 Observe que
@@ -1921,17 +1848,11 @@ La aseguradora deberá desembolsar inicialmente COP 16 millones y recibirá los 
 Antes de presentar la propuesta al comité de inversiones, Paola desea determinar su tasa efectiva anual de rendimiento.
 
 ```{r}
-#| echo: false
 #| label: flujo-proyecto-consultoria
+#| echo: false
 #| fig-alt: "Años 0,1,3,5. Millones de COP −16,+4,+6.5,+9."
-
-plot_cash_flow(
-  C = c(-16, 4, 6.5, 9),                        # monto de cada flujo
-  t = c(0, 1, 3, 5),                            # tiempos, en años
-  title = "Flujo del proyecto de consultoría",  # título
-  x_label = "Tiempo, en años",                  # eje horizontal
-  amount_label = "Millones de COP"              # etiqueta del eje y
-)
+#| out-width: "100%"
+knitr::include_graphics("imagenes/cap02/c02-11b.svg", auto_pdf = TRUE)
 ```
 
 **Planteamiento**
@@ -2051,23 +1972,10 @@ $$
 ```{r}
 #| label: perfil-vpn-aseguradora
 #| echo: false
-#| fig-width: 6
-#| fig-height: 3.3
 #| fig-alt: "El VPN es positivo al 5 %, se anula al 5.9143 % y es negativo al 6 %."
-local({
-  x <- seq(0.04, 0.08, length.out = 501)
-  plot(100*x, F(x), type = "n", xlab = "Tasa efectiva anual (%)",
-       ylab = "VPN (millones de COP)", bty = "l")
-  abline(h = 0, col = "grey45")
-  abline(v = 100*tir_newton, lty = 3)
-  lines(100*x, F(x), col = "#1F4E79", lwd = 2)
-  points(c(5, 6, 100*tir_newton), c(F(0.05), F(0.06), 0), pch = c(16, 16, 4))
-  text(5, F(0.05), "5 %", pos = 4)
-  text(6, F(0.06), "6 %", pos = 4)
-  text(100*tir_newton, 0.22, "5.9143 %", pos = 4)
-  text(4.95, 0.15, "VPN positivo")
-  text(7.15, -0.32, "VPN negativo")
-})
+#| fig-width: 7
+#| fig-height: 4.2
+print(source("R/figuras/cap02/c02-11c.R", local = new.env(parent = environment()))$value)
 ```
 
 La tangente a la curva en la aproximación inicial corta el eje horizontal en la siguiente aproximación. Como en este ejemplo las dos curvas casi coinciden cerca de la raíz, ampliemos el entorno del primer corte.
@@ -2075,22 +1983,10 @@ La tangente a la curva en la aproximación inicial corta el eje horizontal en la
 ```{r}
 #| label: tangente-newton-aseguradora
 #| echo: false
-#| fig-width: 6
-#| fig-height: 3.3
 #| fig-alt: "La tangente trazada en el 6 % corta el eje en 5.914120 %. La curva de VPN lo corta un poco más a la derecha, en 5.914297 %."
-local({
-  x <- seq(i1 - 1.5e-6, tir_newton + 1.5e-6, length.out = 300)
-  tangente <- F(i0) + dF(i0) * (x - i0)
-  plot(100*x, 1e6*F(x), type = "l", col = "#1F4E79", lwd = 2,
-       ylim = c(-190, 190), xaxt = "n", bty = "l",
-       xlab = "Tasa efectiva anual (%)", ylab = "VPN (COP)")
-  axis(1, at = 100*c(i1, tir_newton), labels = sprintf("%.6f", 100*c(i1, tir_newton)))
-  abline(h = 0, col = "grey50")
-  lines(100*x, 1e6*tangente, lty = 2, col = "#2E6B4F", lwd = 2)
-  points(100*c(i1, tir_newton), c(0, 0), pch = c(1, 16))
-  legend("topright", c("VPN", "Tangente en el 6 %"), lty = 1:2,
-         col = c("#1F4E79", "#2E6B4F"), bty = "n", cex = 0.8)
-})
+#| fig-width: 7
+#| fig-height: 4.2
+print(source("R/figuras/cap02/c02-11d.R", local = new.env(parent = environment()))$value)
 ```
 
 ### Verificación con `tidyactuarial`
@@ -2201,26 +2097,11 @@ Los flujos de caja, expresados en millones de pesos, son los siguientes.
 | 2 | −132 |
 
 ```{r}
-#| echo: false
 #| label: flujo-tir-multiple-grafico
+#| echo: false
 #| fig-alt: "Millones de COP. Años 0,1,2 con −100,+230,−132."
-
-flujo_contrato <- tibble(
-  t = 0:2,
-  C = c(-100, 230, -132) * 1e6
-)
-
-flujo_contrato |>
-  plot_cash_flow(
-    C = C,                                              # monto de cada flujo
-    t = t,                                              # tiempo, en años
-    title = "Flujo del contrato",                       # título
-    subtitle = "Perspectiva de la aseguradora",  # subtítulo
-    currency = "COP ",                                  # prefijo de moneda
-    label_format = "compact",                           # formato de etiquetas
-    x_label = "Tiempo, en años",                        # eje horizontal
-    amount_label = "Flujo de caja"                      # eje vertical
-  )
+#| out-width: "100%"
+knitr::include_graphics("imagenes/cap02/c02-12a.svg", auto_pdf = TRUE)
 ```
 
 Observe que, a diferencia del proyecto analizado en la sección anterior, esta corriente presenta dos cambios de signo.
@@ -2322,29 +2203,10 @@ Este resultado tiene una consecuencia financiera que puede parecer sorprendente.
 ```{r}
 #| label: vpn-dos-tasas-paola
 #| echo: false
-#| fig-width: 6
-#| fig-height: 3.8
 #| fig-alt: "El VPN se anula al 10 % y al 20 %. Es positivo entre ambas tasas, como al 15 %, y negativo fuera de ese intervalo, como al 8 % y al 25 %."
-local({
-  valor <- function(x) -100 * (x - 0.10) * (x - 0.20) / (1 + x)^2
-  x <- seq(0.06, 0.27, length.out = 421)
-  par(mar = c(4.2, 4.6, 0.6, 0.7))
-  plot(100*x, valor(x), type = "n", xaxs = "i", ylim = c(-0.8, 0.37),
-       xlab = "Tasa de oportunidad (%)", ylab = "VPN (millones de COP)", bty = "l")
-  for (tramo in list(c(6, 10), c(10, 20), c(20, 27))) {
-    z <- seq(tramo[1], tramo[2], length.out = 151)
-    polygon(c(z, rev(z)), c(valor(z/100), rep(0, length(z))),
-            col = if (tramo[1] == 10) "#CDE8DC" else "#F4DFD4", border = NA)
-  }
-  abline(h = 0, col = "grey35")
-  lines(100*x, valor(x), lwd = 2, col = "#1F4E79")
-  tasas <- c(8, 10, 15, 20, 25)
-  points(tasas, valor(tasas/100), pch = c(16, 4, 16, 4, 16), lwd = 2)
-  text(tasas, valor(tasas/100), c("8 %", "TIR 10 %", "15 %", "TIR 20 %", "25 %"),
-       pos = c(4, 2, 3, 4, 2), cex = 0.85)
-  text(15, 0.075, "VPN > 0", cex = 0.8)
-  text(c(10, 21), -0.57, "VPN < 0", cex = 0.85)
-})
+#| fig-width: 7
+#| fig-height: 4.2
+print(source("R/figuras/cap02/c02-12b.R", local = new.env(parent = environment()))$value)
 ```
 
 ### Evaluación del contrato
@@ -2570,33 +2432,11 @@ $$
 días.
 
 ```{r}
-#| echo: false
 #| label: flujo-fechas-calendario-grafico
+#| echo: false
 #| fig-alt: "2027. 15 mar., 30 jun., 20 dic. Importes 18,32,24 millones de COP."
-
-flujo_fechas <- tibble(
-  fecha = as.Date(
-    c(
-      "2027-03-15",
-      "2027-06-30",
-      "2027-12-20"
-    )
-  ),
-  C = c(18, 32, 24) * 1e6
-)
-
-flujo_fechas |>
-  plot_cash_flow(
-    C = C,                                  # monto de cada flujo
-    date = fecha,                           # fechas calendario de los flujos
-    i = 0.08,                               # tasa efectiva anual
-    day_count = "act/365",                  # convención de conteo de días
-    title = "Flujo con fechas calendario",  # título
-    currency = "COP ",                      # prefijo de moneda
-    label_format = "compact",               # formato de etiquetas
-    x_label = "Fecha",                      # eje horizontal
-    amount_label = "Flujo de caja"          # eje vertical
-  )
+#| out-width: "100%"
+knitr::include_graphics("imagenes/cap02/c02-13a.svg", auto_pdf = TRUE)
 ```
 :::
 
@@ -2661,33 +2501,9 @@ Consideremos ahora el 31 de mayo como fecha focal.
 ```{r}
 #| label: traslados-reaseguro-mayo
 #| echo: false
-#| fig-width: 6.3
-#| fig-height: 3.75
 #| fig-alt: "En 2027 se acumulan 18 millones desde el 15 de marzo durante 77 días hasta el 31 de mayo. A esa fecha se descuentan 32 millones del 30 de junio durante 30 días y 24 millones del 20 de diciembre durante 203 días."
-(function() {
-  op <- par(mar = rep(0.2, 4), family = "sans")
-  on.exit(par(op))
-  azul <- "#1F4E79"
-  verde <- "#2E6B4F"
-  dias <- as.numeric(flujo_fechas$fecha - min(flujo_fechas$fecha))
-  f <- as.numeric(as.Date("2027-05-31") - min(flujo_fechas$fecha))
-  plot.new()
-  plot.window(c(-28, 308), c(0, 1), xaxs = "i", yaxs = "i")
-  rect(f - 4, 0.03, f + 4, 0.98, col = "#E1EBF2", border = NA)
-  text(140, 0.94, "Recuperaciones en millones de COP · 2027", col = azul, font = 2)
-  segments(0, 0.68, 280, 0.68, col = azul)
-  points(dias, rep(0.68, 3), pch = 19, col = azul)
-  text(dias, 0.78, flujo_fechas$C / 1e6, col = azul, font = 2)
-  text(dias, 0.60, c("15 mar.", "30 jun.", "20 dic."), col = azul, cex = 0.88)
-  points(f, 0.68, pch = 18, cex = 1.4, col = verde)
-  text(f, 0.78, "31 may.", adj = 1, font = 2, col = verde, cex = 0.9)
-  y <- c(0.42, 0.27, 0.10)
-  segments(dias, 0.55, dias, y, lty = 3, col = "grey60")
-  arrows(dias, y, rep(f, 3), y, length = 0.08, col = verde, lwd = 1.7)
-  text(c(38, 116, 178), y + 0.06,
-       c("Acumular 77 días", "Descontar 30 días", "Descontar 203 días"),
-       cex = 0.84, col = azul)
-})()
+#| out-width: "100%"
+knitr::include_graphics("imagenes/cap02/c02-13b.svg", auto_pdf = TRUE)
 ```
 
 | Obligación | Plazo hasta la fecha focal | Operación |
@@ -2968,14 +2784,8 @@ Desde la perspectiva del acreedor, los calendarios de pagos son los siguientes.
 #| label: flujo-obligaciones-meses
 #| echo: false
 #| fig-alt: "El acreedor recibe 1 000 en el mes 6 y 1 800 en el mes 18. El pago sustituto se propone para el mes 12."
-plot_cash_flow(
-  C = c(1000, 1800),
-  t = c(6, 18) / 12,
-  title = "Obligaciones originales desde la perspectiva del acreedor",
-  subtitle = "El pago sustituto se ubica en el mes 12",
-  x_label = "Tiempo, en meses",
-  amount_label = "Flujo de caja"
-) + ggplot2::scale_x_continuous(breaks = c(0.5, 1, 1.5), labels = c("6", "12", "18"))
+#| out-width: "100%"
+knitr::include_graphics("imagenes/cap02/c02-14.svg", auto_pdf = TRUE)
 ```
 
 Elegimos el mes 12 como fecha focal.
@@ -3425,32 +3235,11 @@ Los resultados de la operación son los siguientes.
 Si al finalizar el segundo año la asociación retira el saldo completo, los flujos desde su perspectiva son dos aportes negativos y un retiro positivo.
 
 ```{r}
-#| echo: false
 #| label: flujo-tasas-variables-grafico
+#| echo: false
 #| fig-alt: "Millones de COP. −Q, −1.5Q y +29.4 en 0,1,2. Q=10.02802569 aproximadamente."
-
-i_analitico <- (-2.8 + sqrt(9.46)) / 3.6
-
-Q_analitico <- 24 /
-  (1 + 1.5 / (1 + i_analitico))
-
-tibble(
-  t = 0:2,
-  C = c(
-    -Q_analitico,
-    -1.5 * Q_analitico,
-    29.4
-  )
-) |>
-  plot_cash_flow(
-    C = C,                                              # monto de cada flujo
-    t = t,                                              # tiempo, en años
-    title = "Aportes y valor acumulado del fondo",      # título
-    subtitle = "Flujos expresados en millones de COP",  # subtítulo
-    x_label = "Tiempo, en años",                        # eje horizontal
-    amount_label = "Millones de COP",                   # etiqueta del eje y
-    label_digits = 2                                    # decimales mostrados
-  )
+#| out-width: "100%"
+knitr::include_graphics("imagenes/cap02/c02-15a.svg", auto_pdf = TRUE)
 ```
 
 ### Una segunda forma de resolver el problema
@@ -3518,36 +3307,10 @@ a_fondo <- function(t) {
 ```{r}
 #| label: fondo-curva-tramos
 #| echo: false
-#| fig-width: 6
-#| fig-height: 5
 #| fig-alt: "Aportes de Q y 1.5Q en los años 0 y 1 y saldo de 29.4 millones en el año 2. La función de acumulación parte de 1, pasa por 1.076586 y alcanza 1.225. Su pendiente aumenta en el año 1 sin salto en el valor."
-(function() {
-  op <- par(no.readonly = TRUE)
-  on.exit(par(op))
-  azul <- "#1F4E79"
-  verde <- "#2E6B4F"
-  par(mfrow = c(2, 1), mar = c(0.2, 4.3, 0.5, 1))
-  plot.new()
-  plot.window(c(-0.2, 2.2), c(0, 1), xaxs = "i")
-  text(1, 0.94, "Fondo de la asociación · Millones de COP", font = 2)
-  segments(0, 0.47, 2, 0.47, col = azul)
-  points(0:2, rep(0.47, 3), pch = 19, col = azul)
-  text(0:2, 0.32, paste("Año", 0:2))
-  text(c(0.5, 1.5), 0.61, sprintf("%.4f %%", 100*c(i, 1.8*i)),
-       col = c(azul, verde), font = 2)
-  text(0:2, 0.12, c("Aporte Q", "Aporte 1.5Q", "Saldo 29.4"))
-  par(mar = c(3.8, 4.3, 0.5, 1))
-  plot(0:2, a_fondo(0:2), type = "n", xlim = c(-0.2, 2.2), xaxs = "i",
-       xaxt = "n", xlab = "Tiempo en años", ylab = "Acumulación a(t)", bty = "l")
-  axis(1, at = 0:2)
-  abline(v = 1, lty = 3, col = "grey45")
-  for (k in 1:2) {
-    x <- seq(k-1, k, length.out = 101)
-    lines(x, a_fondo(x), col = c(azul, verde)[k], lwd = 2, lty = k)
-  }
-  points(0:2, a_fondo(0:2), pch = 19)
-  text(1, a_fondo(1), "1.076586", pos = 2, offset = 0.6, cex = 0.85)
-})()
+#| fig-width: 7
+#| fig-height: 6.4
+print(source("R/figuras/cap02/c02-15b.R", local = new.env(parent = environment()))$value)
 ```
 
 Utilicemos ahora la función `accumulation_factor()`.
@@ -3636,26 +3399,9 @@ Paola desea alcanzar **exactamente** los saldos de 65 y 120 millones en las fech
 ```{r}
 #| label: vivienda-metas-calendario
 #| echo: false
-#| fig-width: 6.3
-#| fig-height: 3.45
 #| fig-alt: "Año 1, CDT de 25 y aporte X. Año 2, fondo de 23 y aporte Y. El saldo de 65 continúa invertido. Año 3, bono de 49.8 y meta total de 120 millones de COP."
-(function() {
-  op <- par(mar = rep(0.2, 4))
-  on.exit(par(op))
-  azul <- "#1F4E79"
-  verde <- "#2E6B4F"
-  plot.new()
-  plot.window(c(0.5, 3.5), c(0, 1), xaxs = "i", yaxs = "i")
-  text(2, 0.93, "Plan de vivienda · Millones de COP", font = 2, col = azul)
-  text(1:3, 0.76, c("CDT · 25", "Fondo · 23", "Bono · 49.8"))
-  text(1:2, 0.64, c("Aporte X al 7 %", "Aporte Y al 9 %"), cex = 0.9)
-  segments(1, 0.52, 3, 0.52, col = azul, lwd = 1.5)
-  points(1:3, rep(0.52, 3), pch = 19, col = azul)
-  text(1:3, 0.41, paste("Año", 1:3), col = azul)
-  text(2:3, 0.25, c("Saldo 65", "Meta 120"), font = 2, col = verde)
-  arrows(2, 0.16, 3, 0.16, length = 0.07, col = verde)
-  text(2.5, 0.065, "El ahorro sigue invertido", cex = 0.84)
-})()
+#| out-width: "100%"
+knitr::include_graphics("imagenes/cap02/c02-16a.svg", auto_pdf = TRUE)
 ```
 
 **Saldo al finalizar el segundo año**
@@ -3729,26 +3475,10 @@ $$
 ```{r}
 #| label: vivienda-interseccion-restricciones
 #| echo: false
-#| fig-width: 6
-#| fig-height: 5.7
 #| fig-alt: "Las rectas de los saldos de 65 y 120 millones casi coinciden. La ampliación muestra su única intersección en X igual a 750 sobre 107 e Y igual a 7.5 millones."
-(function() {
-  op <- par(no.readonly = TRUE)
-  on.exit(par(op))
-  par(mfrow = c(2,1), mar = c(3.8,4,2,1), mgp = c(2.1,0.6,0))
-  colores <- c("#1F4E79", "#985527")
-  for (k in 1:2) {
-    x <- if (k == 1) seq(0, 14.2, length.out = 300) else seq(6.7, 7.3, length.out = 300)
-    y <- cbind(15 - 1.07*x, (16.2 - 1.1449*x)/1.09)
-    matplot(x, y, type = "l", col = colores, lty = 1:2, lwd = 1.6,
-            main = c("Restricciones de ahorro", "Ampliación del cruce")[k],
-            xlab = "X (millones de COP)", ylab = "Y (millones de COP)", bty = "l")
-    points(750/107, 7.5, pch = 19)
-    if (k == 1) legend("topright", c("Año 2", "Año 3"), col = colores,
-                       lty = 1:2, lwd = 1.6, bty = "n", cex = 0.85)
-    if (k == 2) text(750/107, 7.5, "(7.00935, 7.5)", pos = 4, cex = 0.82)
-  }
-})()
+#| fig-width: 7
+#| fig-height: 6.4
+print(source("R/figuras/cap02/c02-16b.R", local = new.env(parent = environment()))$value)
 ```
 
 ### Interpretación financiera del determinante
@@ -3982,20 +3712,12 @@ sensibilidad <- tibble(
 ```
 
 ```{r}
-#| echo: false
 #| label: sensibilidad-tasa-grafico
+#| echo: false
 #| fig-alt: "V(i)=1000/(1+i)^2+2500/(1+i)^5 de 3 % a 8 %, pasos de un punto porcentual."
-
-sensibilidad |>
-  ggplot(aes(x = tasa, y = valor_tidyactuarial)) +
-  geom_line(linewidth = 0.8, color = colores_libro[["azul"]]) +
-  geom_point(size = 2, color = colores_libro[["azul"]]) +
-  scale_x_continuous(labels = scales::label_percent(accuracy = 1)) +
-  labs(
-    title = "Valor presente según la tasa de descuento",
-    x = "Tasa efectiva anual", y = "Valor presente"
-  ) +
-  theme_minimal()
+#| fig-width: 7
+#| fig-height: 4.2
+print(source("R/figuras/cap02/c02-17a.R", local = new.env(parent = environment()))$value)
 ```
 :::
 
@@ -4171,37 +3893,10 @@ sensibilidad |>
 ```{r}
 #| label: tangente-y-error-taylor
 #| echo: false
-#| fig-width: 6
-#| fig-height: 5.8
 #| fig-alt: "Arriba, el valor presente y su tangente al 5 %. Abajo, al elevar la tasa al 6 %, el primer orden subestima el valor en 2.8507 y el segundo lo sobrestima en 0.0612."
-(function() {
-  op <- par(no.readonly = TRUE)
-  on.exit(par(op))
-  par(mfrow = c(2, 1), mar = c(3.5, 4.3, 2, 1), mgp = c(2.2, 0.6, 0))
-  azul <- colores_libro[["azul"]]
-  cobre <- "#954620"
-  x <- seq(0.03, 0.08, length.out = 301)
-  lineal <- function(x) V(i) + dV(i)*(x-i)
-  cuadratica <- function(x) lineal(x) + d2V(i)*(x-i)^2/2
-  matplot(100*x, cbind(V(x), lineal(x)), type = "l", lty = 1:2,
-          lwd = 2, col = c(azul, cobre), bty = "l", xlab = "Tasa efectiva anual (%)",
-          ylab = "Valor presente", main = "Tangente en el 5 %")
-  points(100*i, V(i), pch = 19)
-  legend("topright", c("Valor directo", "Primer orden"), lty = 1:2,
-         col = c(azul, cobre), lwd = 2, bty = "n", cex = 0.85)
-  x <- seq(i, i+h, length.out = 201)
-  matplot(100*x, cbind(lineal(x)-V(x), cuadratica(x)-V(x)), type = "l",
-          col = c(cobre, azul), lty = c(2, 1), lwd = 2, bty = "l",
-          ylim = c(-3.25, 0.6), xlim = c(5, 6.23), xaxs = "i",
-          xlab = "Tasa efectiva anual (%)", ylab = "Error con signo",
-          main = "Ampliación · Aproximación menos valor directo")
-  abline(h = 0, lty = 3)
-  errores <- c(aprox_1, aprox_2) - valor_directo
-  points(c(6,6), errores, pch = c(1,16), col = c(cobre, azul))
-  text(6, errores, sprintf("%+.4f", errores), pos = 4, cex = 0.8)
-  legend("bottomleft", c("Primer orden", "Segundo orden"), lty = c(2,1),
-         col = c(cobre, azul), lwd = 2, bty = "n", cex = 0.83)
-})()
+#| fig-width: 7
+#| fig-height: 6.4
+print(source("R/figuras/cap02/c02-17b.R", local = new.env(parent = environment()))$value)
 ```
 
 ### Una primera aproximación al riesgo de tasa de interés
@@ -4690,28 +4385,9 @@ Observe que $1\leq x\leq3$ implica $3\leq x+2\leq5$. Si $x=1$, el segundo pago c
 ```{r}
 #| label: soa-reaseguro-tramos
 #| echo: false
-#| fig-width: 6.2
-#| fig-height: 2.8
 #| fig-alt: "El pago de 66 millones de hoy se sustituye por X en x y por 1.5X en x más dos. La tasa del 5 % cambia al 8 % al finalizar el año 3."
-(function() {
-  op <- par(mar = rep(0.2, 4))
-  on.exit(par(op))
-  plot.new()
-  plot.window(c(-0.32, 5.32), c(0, 1))
-  azul <- "#1F4E79"
-  verde <- "#2E6B4F"
-  rect(0, 0.09, 3, 0.92, col = "#EDF3F6", border = NA)
-  rect(3, 0.09, 5, 0.92, col = "#E6F2EB", border = NA)
-  text(c(1.5, 4), 0.82, c("5 % efectivo anual", "8 % efectivo anual"), font = 2)
-  segments(0, 0.33, 5, 0.33, col = azul)
-  segments(3, 0.09, 3, 0.92, lty = 2)
-  puntos <- c(0, 2.4, 3, 4.4, 5)
-  text(puntos, 0.19, expression(0, x, 3, x+2, 5))
-  points(puntos, rep(0.33, 5), pch = c(1,16,3,16,3), col = azul)
-  arrows(c(2.4, 4.4), 0.33, c(2.4, 4.4), 0.53, length = 0.07, col = verde)
-  text(c(2.4, 4.4), 0.63, expression(X, 1.5*X), col = verde)
-  text(0.12, 0.48, "Hoy: 66 millones", adj = 0, cex = 0.85)
-})()
+#| out-width: "100%"
+knitr::include_graphics("imagenes/cap02/c02-19.svg", auto_pdf = TRUE)
 ```
 
 El sistema que representa las condiciones contractuales es

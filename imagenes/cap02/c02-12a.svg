@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 265" width="680" height="265" role="img" aria-labelledby="title-c02-12a desc-c02-12a">
+  <title id="title-c02-12a">C02-12a-B-r01: Flujo del contrato con garantías</title>
+  <desc id="desc-c02-12a">Millones de COP. Años 0,1,2 con −100,+230,−132.</desc>
+  
+  <g id="capa-fondo">
+    <rect width="680" height="265" fill="#FFFFFF"/>
+    <rect x="44" y="38" width="592" height="104" rx="4" fill="#2E6B4F" fill-opacity="0.045"/>
+    <rect x="44" y="142" width="592" height="88" rx="4" fill="#9B2335" fill-opacity="0.045"/>
+  </g>
+  <g id="capa-ejes">
+    <line x1="70" y1="142" x2="615" y2="142" stroke="#4A5563" stroke-width="1.8"/>
+    <line x1="190" y1="136" x2="190" y2="148" stroke="#4A5563" stroke-width="1.5"/>
+    <line x1="380" y1="136" x2="380" y2="148" stroke="#4A5563" stroke-width="1.5"/>
+    <line x1="570" y1="136" x2="570" y2="148" stroke="#4A5563" stroke-width="1.5"/>
+  </g>
+  <g id="capa-flujos">
+    <line x1="190" y1="142" x2="190" y2="190" stroke="#9B2335" stroke-width="2.6"/>
+    <polygon points="190.00,192.00 185.00,180.00 195.00,180.00" fill="#9B2335"/>
+    <line x1="380" y1="142" x2="380" y2="66" stroke="#2E6B4F" stroke-width="2.6"/>
+    <polygon points="380.00,64.00 385.00,76.00 375.00,76.00" fill="#2E6B4F"/>
+    <line x1="570" y1="142" x2="570" y2="200" stroke="#9B2335" stroke-width="2.6"/>
+    <polygon points="570.00,202.00 565.00,190.00 575.00,190.00" fill="#9B2335"/>
+  </g>
+  <g id="capa-textos">
+    <text x="44" y="24" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" fill="#4A5563" letter-spacing="0.4">CONTRATO CON GARANTÍAS · PERSPECTIVA DE LA ASEGURADORA (MILLONES DE COP)</text>
+    <text x="58" y="56" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" fill="#2E6B4F" letter-spacing="0.4">INGRESO (+)</text>
+    <text x="58" y="162" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" fill="#9B2335" letter-spacing="0.4">SALIDAS (−)</text>
+    <text x="190" y="212" font-family="Merriweather, Georgia, serif" font-size="15" font-weight="700" text-anchor="middle" fill="#9B2335">−100</text>
+    <text x="380" y="56" font-family="Merriweather, Georgia, serif" font-size="15" font-weight="700" text-anchor="middle" fill="#2E6B4F">+230</text>
+    <text x="570" y="220" font-family="Merriweather, Georgia, serif" font-size="15" font-weight="700" text-anchor="middle" fill="#9B2335">−132</text>
+    <text x="190" y="128" font-family="Arial, Liberation Sans, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#1F4E79">Año 0</text>
+    <text x="380" y="162" font-family="Arial, Liberation Sans, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#1F4E79">Año 1</text>
+    <text x="570" y="128" font-family="Arial, Liberation Sans, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#1F4E79">Año 2</text>
+    
+  </g>
+</svg>

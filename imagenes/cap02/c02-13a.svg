@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 250" width="680" height="250" role="img" aria-labelledby="title-c02-13a desc-c02-13a">
+  <title id="title-c02-13a">C02-13a-B-r01: Recuperaciones de reaseguro con fechas calendario en 2027</title>
+  <desc id="desc-c02-13a">2027. 15 mar., 30 jun., 20 dic. Importes 18,32,24 millones de COP.</desc>
+  
+  <g id="capa-fondo">
+    <rect width="680" height="250" fill="#FFFFFF"/>
+    <rect x="44" y="40" width="592" height="128" rx="4" fill="#2E6B4F" fill-opacity="0.05"/>
+    <line x1="308.9" y1="40" x2="308.9" y2="168" stroke="#4A5563" stroke-width="0.9" stroke-dasharray="3,3" stroke-opacity="0.35"/>
+  </g>
+  <g id="capa-ejes">
+    <line x1="70" y1="168" x2="615" y2="168" stroke="#4A5563" stroke-width="1.8"/>
+    <line x1="135.0" y1="162" x2="135.0" y2="174" stroke="#4A5563" stroke-width="1.5"/>
+    <line x1="308.9" y1="162" x2="308.9" y2="174" stroke="#4A5563" stroke-width="1.5"/>
+    <line x1="590.0" y1="162" x2="590.0" y2="174" stroke="#4A5563" stroke-width="1.5"/>
+  </g>
+  <g id="capa-flujos">
+    <line x1="135.0" y1="168" x2="135.0" y2="118" stroke="#2E6B4F" stroke-width="2.6"/>
+    <polygon points="135.00,116.00 140.00,128.00 130.00,128.00" fill="#2E6B4F"/>
+    <line x1="308.9" y1="168" x2="308.9" y2="80" stroke="#2E6B4F" stroke-width="2.6"/>
+    <polygon points="308.90,78.00 313.90,90.00 303.90,90.00" fill="#2E6B4F"/>
+    <line x1="590.0" y1="168" x2="590.0" y2="102" stroke="#2E6B4F" stroke-width="2.6"/>
+    <polygon points="590.00,100.00 595.00,112.00 585.00,112.00" fill="#2E6B4F"/>
+  </g>
+  <g id="capa-textos">
+    <text x="44" y="24" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" fill="#4A5563" letter-spacing="0.4">RECUPERACIONES DE REASEGURO · 2027 · MILLONES DE COP (ESCALA EN DÍAS)</text>
+    <text x="58" y="58" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" fill="#2E6B4F" letter-spacing="0.4">COBROS (+)</text>
+    <text x="135.0" y="108" font-family="Merriweather, Georgia, serif" font-size="15" font-weight="700" text-anchor="middle" fill="#2E6B4F">+18</text>
+    <text x="308.9" y="70" font-family="Merriweather, Georgia, serif" font-size="15" font-weight="700" text-anchor="middle" fill="#2E6B4F">+32</text>
+    <text x="590.0" y="92" font-family="Merriweather, Georgia, serif" font-size="15" font-weight="700" text-anchor="middle" fill="#2E6B4F">+24</text>
+    <text x="135.0" y="190" font-family="Arial, Liberation Sans, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1F4E79">15 mar.</text>
+    <text x="135.0" y="206" font-family="Arial, Liberation Sans, sans-serif" font-size="11" text-anchor="middle" fill="#4A5563">Día 0</text>
+    <text x="308.9" y="190" font-family="Arial, Liberation Sans, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1F4E79">30 jun.</text>
+    <text x="308.9" y="206" font-family="Arial, Liberation Sans, sans-serif" font-size="11" text-anchor="middle" fill="#4A5563">Día 107</text>
+    <text x="590.0" y="190" font-family="Arial, Liberation Sans, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1F4E79">20 dic.</text>
+    <text x="590.0" y="206" font-family="Arial, Liberation Sans, sans-serif" font-size="11" text-anchor="middle" fill="#4A5563">Día 280</text>
+    <text x="340" y="236" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-style="italic" text-anchor="middle" fill="#4A5563">Distancias desde el 15 de marzo de 2027: 0, 107 y 280 días (convención Actual/365 Fixed).</text>
+  </g>
+</svg>
