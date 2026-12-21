@@ -18,8 +18,8 @@ stopifnot(round(datos_inv$dif_alpha[datos_inv$alternativa == "Banco Capital"], 2
 p_tasas <- ggplot(datos_inv, aes(x = tasa_ea, y = alternativa, colour = destacada)) +
   geom_point(size = 3, show.legend = FALSE) +
   geom_text(aes(label = sprintf("%.4f %%", tasa_ea)),
-            hjust = -0.16, size = 2.8, fontface = "bold", colour = "#1E293B") +
-  scale_colour_manual(values = c("Mejor" = "#196653", "Otra" = "#1F4E79")) +
+            hjust = -0.16, size = 2.8, fontface = "bold", colour = colores_libro[["gris"]]) +
+  scale_colour_manual(values = c("Mejor" = colores_libro[["verde"]], "Otra" = colores_libro[["azul"]])) +
   coord_cartesian(xlim = c(6.10, 6.35)) +
   labs(
     title = "A. Tasa efectiva anual",
@@ -31,13 +31,13 @@ p_tasas <- ggplot(datos_inv, aes(x = tasa_ea, y = alternativa, colour = destacad
   theme(
     panel.grid.minor = element_blank(),
     panel.grid.major.y = element_blank(),
-    plot.title = element_text(colour = "#1F4E79", face = "bold", size = 10.5),
-    plot.subtitle = element_text(colour = "#43576A", size = 9)
+    plot.title = element_text(colour = colores_libro[["azul"]], face = "bold", size = 10.5),
+    plot.subtitle = element_text(colour = colores_libro[["gris"]], size = 9)
   )
 
 # Panel B: Diferencia monetaria frente a Fondo Alpha (en t = 6 años)
 p_dif <- ggplot(datos_inv, aes(x = dif_alpha, y = alternativa, colour = destacada)) +
-  geom_vline(xintercept = 0, colour = "#196653", linetype = "dotted", linewidth = 0.9) +
+  geom_vline(xintercept = 0, colour = colores_libro[["verde"]], linetype = "dotted", linewidth = 0.9) +
   geom_segment(aes(x = 0, xend = dif_alpha, y = alternativa, yend = alternativa),
                linewidth = 1.4, show.legend = FALSE) +
   geom_point(size = 2.8, show.legend = FALSE) +
@@ -45,7 +45,7 @@ p_dif <- ggplot(datos_inv, aes(x = dif_alpha, y = alternativa, colour = destacad
     aes(label = ifelse(dif_alpha == 0, "Referencia", sprintf("USD %.2f", dif_alpha))),
     hjust = 1.12, show.legend = FALSE, size = 3.0, fontface = "bold"
   ) +
-  scale_colour_manual(values = c("Mejor" = "#196653", "Otra" = "#885A0C")) +
+  scale_colour_manual(values = c("Mejor" = colores_libro[["verde"]], "Otra" = colores_libro[["oro"]])) +
   coord_cartesian(xlim = c(-425, 20)) +
   labs(
     title = "B. Brecha frente al Fondo Alpha",
@@ -58,8 +58,8 @@ p_dif <- ggplot(datos_inv, aes(x = dif_alpha, y = alternativa, colour = destacad
     panel.grid.minor = element_blank(),
     panel.grid.major.y = element_blank(),
     axis.text.y = element_blank(),
-    plot.title = element_text(colour = "#885A0C", face = "bold", size = 10.5),
-    plot.subtitle = element_text(colour = "#43576A", size = 9)
+    plot.title = element_text(colour = colores_libro[["oro"]], face = "bold", size = 10.5),
+    plot.subtitle = element_text(colour = colores_libro[["gris"]], size = 9)
   )
 
 # Dos paneles con las dependencias del libro.

@@ -79,14 +79,17 @@ En 1582, Simon Stevin publicó una obra dedicada al estudio del interés, en la 
 #| fig-width: 5
 #| fig-height: 1.45
 #| out-width: "100%"
-#| fig-alt: "Antigüedad, ética del préstamo. Siglo IV a. e. c., préstamos marítimos. Tablas de Jean Trenchant en 1558, Simon Stevin en 1582 y Richard Witt en 1613."
+#| fig-alt: >-
+#|   Antigüedad, ética del préstamo. Siglo IV a. e. c., préstamos marítimos.
+#|   Tablas de Jean Trenchant en 1558, Simon Stevin en 1582 y Richard Witt en
+#|   1613.
 local({
   titulo <- "De los préstamos a las tablas de interés"
   nota <- "Secuencia cronológica sin escala temporal."
   fechas <- c("Antigüedad", "Siglo IV a. e. c.", "1558", "1582", "1613")
   hitos <- c("Ética del\npréstamo", "Préstamos\nmarítimos",
              "Jean\nTrenchant", "Simon\nStevin", "Richard\nWitt")
-  tonos <- rep(c("#93601e", "#1f4e79"), c(2, 3))
+  tonos <- rep(c(colores_libro[["oro"]], colores_libro[["azul"]]), c(2, 3))
   if (knitr::is_html_output()) {
     cat('
 <style>
@@ -115,13 +118,14 @@ background:radial-gradient(circle,currentColor 4px,transparent 5px),linear-gradi
     }
     grid::grid.newpage()
     grid::grid.text(titulo, .01, .91, just = "left",
-                    gp = estilo(9.5, "#1f4e79", "bold"))
-    grid::grid.lines(c(.1, .9), c(.57, .57), gp = grid::gpar(col = "#7997ab"))
+                    gp = estilo(9.5, colores_libro[["azul"]], "bold"))
+    grid::grid.lines(c(.1, .9), c(.57, .57),
+                     gp = grid::gpar(col = colores_libro[["gris"]]))
     grid::grid.circle(x, .57, r = grid::unit(2.8, "pt"),
                       gp = grid::gpar(fill = tonos, col = NA))
     grid::grid.text(fechas, x, .71, gp = estilo(7.8, tonos, "bold"))
-    grid::grid.text(hitos, x, .35, gp = estilo(8, "#141919"))
-    grid::grid.text(nota, .5, .08, gp = estilo(7.2, "#43576a", "italic"))
+    grid::grid.text(hitos, x, .35, gp = estilo(8, "black"))
+    grid::grid.text(nota, .5, .08, gp = estilo(7.2, colores_libro[["gris"]], "italic"))
   }
 })
 ```
@@ -263,8 +267,13 @@ Observe que, aunque los importes coinciden, los pagos se encuentran ubicados en 
 #| label: fig-bonificacion-paola
 #| echo: false
 #| out-width: "100%"
-#| fig-cap: "Paola recibe una sola bonificación. $X$ representa el valor en el año 5 de los USD 1 000 de la opción A."
-#| fig-alt: "La opción A paga USD 1 000 hoy y la opción B paga USD 1 000 al cabo de cinco años. La flecha inferior traslada el pago de A al año 5. X es su valor equivalente en esa fecha."
+#| fig-cap: >-
+#|   Paola recibe una sola bonificación. $X$ representa el valor en el año 5
+#|   de los USD 1 000 de la opción A.
+#| fig-alt: >-
+#|   La opción A paga USD 1 000 hoy y la opción B paga USD 1 000 al cabo de
+#|   cinco años. La flecha inferior traslada el pago de A al año 5. X es su
+#|   valor equivalente en esa fecha.
 knitr::include_graphics("imagenes/cap01/c01-04.svg", auto_pdf = TRUE)
 ```
 
@@ -443,8 +452,12 @@ Equivalentemente, $a(t)=A(t)/A(0)$. El monto que recibirá Paola al cabo de cinc
 #| label: fig-c01-saltos
 #| echo: false
 #| out-width: "100%"
-#| fig-cap: "Dos leyes que coinciden en cada aniversario. Los círculos abiertos excluyen el extremo derecho del escalón."
-#| fig-alt: "Al cabo de dos años y medio una unidad vale 1.21 o 1.269059 según la ley."
+#| fig-cap: >-
+#|   Dos leyes que coinciden en cada aniversario. Los círculos abiertos
+#|   excluyen el extremo derecho del escalón.
+#| fig-alt: >-
+#|   Al cabo de dos años y medio una unidad vale 1.21 o 1.269059 según la
+#|   ley.
 #| fig-width: 6
 #| fig-height: 3.3
 #| dev: png
@@ -785,8 +798,12 @@ Para $i>0$ el denominador aumenta mientras el numerador permanece constante. Por
 #| label: fig-c01-simple
 #| echo: false
 #| out-width: "100%"
-#| fig-cap: "Saldo e interés efectivo de cada año para una inversión al 10 % simple anual."
-#| fig-alt: "Los COP 10 millones aumentan un millón por año. La tasa efectiva baja del 10 % en el año 1 al 5.26 % en el año 10."
+#| fig-cap: >-
+#|   Saldo e interés efectivo de cada año para una inversión al 10 % simple
+#|   anual.
+#| fig-alt: >-
+#|   Los COP 10 millones aumentan un millón por año. La tasa efectiva baja
+#|   del 10 % en el año 1 al 5.26 % en el año 10.
 #| fig-width: 7.25
 #| fig-height: 3.3
 #| dev: png
@@ -1122,7 +1139,9 @@ Para $i>0$, la función $f(t)=(1+i)^t$ satisface $f''(t)=(1+i)^t[\ln(1+i)]^2>0$.
 #| echo: false
 #| out-width: "100%"
 #| fig-cap: "Interés simple y compuesto al 8 % anual."
-#| fig-alt: "En el primer año el simple supera al compuesto entre aniversarios. El segundo panel amplía los dos primeros años."
+#| fig-alt: >-
+#|   En el primer año el simple supera al compuesto entre aniversarios. El
+#|   segundo panel amplía los dos primeros años.
 #| fig-width: 7.25
 #| fig-height: 3.3
 #| dev: png
@@ -1146,7 +1165,9 @@ Paola quiere saber qué tasa efectiva anual le está reconociendo la cooperativa
 #| echo: false
 #| out-width: "100%"
 #| fig-cap: "Saldos observados e intervalo de interés."
-#| fig-alt: "Los saldos se conocen en los años 2 y 5. El octavo y noveno años van de 7 a 9."
+#| fig-alt: >-
+#|   Los saldos se conocen en los años 2 y 5. El octavo y noveno años van de
+#|   7 a 9.
 knitr::include_graphics("imagenes/cap01/c01-08b.svg", auto_pdf = TRUE)
 ```
 
@@ -1335,7 +1356,9 @@ Estos USD 747.26 representan, aproximadamente, el **valor presente** del pago. P
 #| echo: false
 #| out-width: "100%"
 #| fig-cap: "Dos valoraciones de la bonificación."
-#| fig-alt: "Acumular USD 747.26 durante cinco años al 6 % equivale aproximadamente a USD 1 000."
+#| fig-alt: >-
+#|   Acumular USD 747.26 durante cinco años al 6 % equivale aproximadamente a
+#|   USD 1 000.
 knitr::include_graphics("imagenes/cap01/c01-09.svg", auto_pdf = TRUE)
 ```
 
@@ -1705,7 +1728,9 @@ Veamos la ley completa en una gráfica. La franja sombreada es el intervalo $[1,
 ```{r}
 #| label: fig-ley-acumulacion-capitulo-01
 #| echo: false
-#| fig-alt: "Las alturas de la curva en los años 1 y 4 determinan los dos factores recíprocos."
+#| fig-alt: >-
+#|   Las alturas de la curva en los años 1 y 4 determinan los dos factores
+#|   recíprocos.
 #| fig-cap: >-
 #|   Ley de acumulación $a(t)=\exp(0.025t+0.0015t^2)$ y los puntos
 #|   que definen $a(1,4)$.
@@ -1741,7 +1766,7 @@ ggplot2::ggplot(curva_acumulacion, ggplot2::aes(x = t, y = a_t)) +
   ggplot2::geom_text(
     data = extremos_intervalo,
     ggplot2::aes(label = etiqueta),
-    nudge_x = 0.06, vjust = -0.9, hjust = 0, size = 3.1
+    nudge_x = -0.1, vjust = -0.6, hjust = 1, size = 3.1
   ) +
   ggplot2::labs(
     x = "Tiempo t (años)",
@@ -2027,7 +2052,9 @@ Una tasa nominal anual convertible $m$ veces no se usa directamente como tasa ef
 #| echo: false
 #| out-width: "100%"
 #| fig-cap: "De la tasa anual a la tasa de subperiodo y a la nominal."
-#| fig-alt: "La efectiva del subperiodo se obtiene por radicación y se multiplica por m para hallar la nominal."
+#| fig-alt: >-
+#|   La efectiva del subperiodo se obtiene por radicación y se multiplica por
+#|   m para hallar la nominal.
 knitr::include_graphics("imagenes/cap01/c01-11.svg", auto_pdf = TRUE)
 ```
 
@@ -2309,8 +2336,12 @@ Se debe tener presente un punto conceptual: dentro del límite hay que mantener 
 #| label: fig-c01-fuerza
 #| echo: false
 #| out-width: "100%"
-#| fig-cap: "Convergencia de las tasas nominales al aumentar la frecuencia de conversión."
-#| fig-alt: "Las tasas nominales de interés y descuento se aproximan al 7.6961 % desde arriba y desde abajo."
+#| fig-cap: >-
+#|   Convergencia de las tasas nominales al aumentar la frecuencia de
+#|   conversión.
+#| fig-alt: >-
+#|   Las tasas nominales de interés y descuento se aproximan al 7.6961 %
+#|   desde arriba y desde abajo.
 #| fig-width: 6
 #| fig-height: 3.3
 #| dev: png
@@ -2322,7 +2353,9 @@ source("R/figuras/c01-12a.R", local = new.env(parent = environment()))
 #| echo: false
 #| out-width: "100%"
 #| fig-cap: "Interpretación geométrica de la fuerza de interés en el origen."
-#| fig-alt: "La tangente en cero tiene pendiente ln(1.08). La curva exponencial queda por encima para t positivo."
+#| fig-alt: >-
+#|   La tangente en cero tiene pendiente ln(1.08). La curva exponencial queda
+#|   por encima para t positivo.
 #| fig-width: 6
 #| fig-height: 3.3
 #| dev: png
@@ -2873,7 +2906,7 @@ La supervivencia es no creciente. El signo negativo permite expresar su intensid
 :::
 
 
-## La función de acumulación como objeto unificador
+## Función de acumulación como objeto unificador
 
 Hasta aquí hemos visto varias convenciones para describir el crecimiento del dinero: interés simple, interés compuesto, tasas nominales, tasas de descuento y fuerza de interés. Todas se pueden expresar con un mismo objeto matemático: la función de acumulación.
 
@@ -2942,7 +2975,9 @@ $$
 #| echo: false
 #| out-width: "100%"
 #| fig-cap: "Relación entre acumulación, fuerza de interés y descuento."
-#| fig-alt: "La derivada logarítmica de a(t) da la fuerza de interés. El cociente a(t) sobre a(s) y su inverso permiten trasladar valores entre s y t."
+#| fig-alt: >-
+#|   La derivada logarítmica de a(t) da la fuerza de interés. El cociente
+#|   a(t) sobre a(s) y su inverso permiten trasladar valores entre s y t.
 knitr::include_graphics("imagenes/cap01/c01-13a.svg", auto_pdf = TRUE)
 ```
 
@@ -3147,7 +3182,8 @@ La tasa efectiva anual equivalente es aproximadamente $4.29\%$.
 #| echo: false
 #| out-width: "100%"
 #| fig-cap: "Fuerza por tramos y acumulación continua."
-#| fig-alt: "El área entre 1 y 6 es 0.210. El capital cambia de pendiente sin saltos."
+#| fig-alt: >-
+#|   El área entre 1 y 6 es 0.210. El capital cambia de pendiente sin saltos.
 #| fig-width: 7.25
 #| fig-height: 3.3
 #| dev: png
@@ -3324,7 +3360,9 @@ $$
 #| echo: false
 #| out-width: "100%"
 #| fig-cap: "El aporte separa los dos periodos de rendimiento."
-#| fig-alt: "El saldo pasa de USD 1 200 a USD 1 700 con el aporte de 500. Los rendimientos son 20 % y 3.53 %."
+#| fig-alt: >-
+#|   El saldo pasa de USD 1 200 a USD 1 700 con el aporte de 500. Los
+#|   rendimientos son 20 % y 3.53 %.
 knitr::include_graphics("imagenes/cap01/c01-13c.svg", auto_pdf = TRUE)
 ```
 
@@ -3712,8 +3750,11 @@ Fíjese que `standardize_interest()` está vectorizada: una sola llamada lleva l
 #| label: fig-c01-ofertas
 #| echo: false
 #| out-width: "100%"
-#| fig-cap: "Tasas equivalentes y diferencia al vencimiento frente al Fondo Alpha."
-#| fig-alt: "Las ofertas se ordenan por rendimiento. Banco Capital queda a USD 32.76 del Fondo Alpha."
+#| fig-cap: >-
+#|   Tasas equivalentes y diferencia al vencimiento frente al Fondo Alpha.
+#| fig-alt: >-
+#|   Las ofertas se ordenan por rendimiento. Banco Capital queda a USD 32.76
+#|   del Fondo Alpha.
 #| fig-width: 7.25
 #| fig-height: 3.3
 #| dev: png
@@ -3783,7 +3824,9 @@ Antes de decidir, Paola solicita las condiciones de retiro, las comisiones y las
 #| echo: false
 #| out-width: "100%"
 #| fig-cap: "De la tasa nominal a la efectiva anual."
-#| fig-alt: "El 12 % nominal mes vencido implica 1 % mensual y aproximadamente 12.68 % efectivo anual."
+#| fig-alt: >-
+#|   El 12 % nominal mes vencido implica 1 % mensual y aproximadamente 12.68
+#|   % efectivo anual.
 knitr::include_graphics("imagenes/cap01/c01-15.svg", auto_pdf = TRUE)
 ```
 
@@ -3933,7 +3976,9 @@ Antes de calcular, ubiquemos el problema en el tiempo. El capital es uno solo; l
 #| echo: false
 #| out-width: "100%"
 #| fig-cap: "Un mismo capital atraviesa tres regímenes consecutivos."
-#| fig-alt: "Un capital pasa por 30 meses de interés vencido, tres años de fuerza constante y ocho trimestres de descuento anticipado."
+#| fig-alt: >-
+#|   Un capital pasa por 30 meses de interés vencido, tres años de fuerza
+#|   constante y ocho trimestres de descuento anticipado.
 knitr::include_graphics("imagenes/cap01/c01-16.svg", auto_pdf = TRUE)
 ```
 
@@ -4154,7 +4199,9 @@ pesos más. En realidad no hacía falta calcular los dos montos para saber cuál
 #| echo: false
 #| out-width: "100%"
 #| fig-cap: "Saldos en los cambios de régimen y faltante al vencimiento."
-#| fig-alt: "Los COP 850 millones llegan a COP 1 419 036 721.48. Faltan COP 80 963 278.52 para la meta."
+#| fig-alt: >-
+#|   Los COP 850 millones llegan a COP 1 419 036 721.48. Faltan COP 80 963
+#|   278.52 para la meta.
 knitr::include_graphics("imagenes/cap01/c01-16b.svg", auto_pdf = TRUE)
 ```
 
@@ -4391,7 +4438,9 @@ Los ejercicios no buscan que repita de memoria las fórmulas del capítulo. En c
 #| echo: false
 #| out-width: "100%"
 #| fig-cap: "Guía para trabajar los ejercicios."
-#| fig-alt: "Los niveles son básico, intermedio, avanzado y desafío actuarial. Se combinan el análisis y el trabajo con R."
+#| fig-alt: >-
+#|   Los niveles son básico, intermedio, avanzado y desafío actuarial. Se
+#|   combinan el análisis y el trabajo con R.
 knitr::include_graphics("imagenes/cap01/c01-17.svg", auto_pdf = TRUE)
 ```
 
@@ -4765,7 +4814,10 @@ También vimos que los aportes y retiros obligan a precisar qué entendemos por 
 #| echo: false
 #| out-width: "100%"
 #| fig-cap: "De las convenciones de tasa a las aplicaciones actuariales."
-#| fig-alt: "La ley de acumulación permite valorar pagos y medir rendimientos. Las ecuaciones de valor llevan esta idea a varios pagos y el seguro de vida incorpora probabilidades."
+#| fig-alt: >-
+#|   La ley de acumulación permite valorar pagos y medir rendimientos. Las
+#|   ecuaciones de valor llevan esta idea a varios pagos y el seguro de vida
+#|   incorpora probabilidades.
 knitr::include_graphics("imagenes/cap01/c01-18.svg", auto_pdf = TRUE)
 ```
 
@@ -4805,7 +4857,7 @@ $$
 
 Primero identifique la operación y establezca su modelo. Utilice R para calcular, comparar y verificar los resultados.
 
-### La tasa de descuento en la práctica actuarial
+### Tasa de descuento en la práctica actuarial
 
 En una valoración actuarial, la tasa de descuento no siempre la escoge libremente el analista: puede venir dada por el contrato, por metodologías institucionales o por el marco técnico, contable o regulatorio aplicable.
 

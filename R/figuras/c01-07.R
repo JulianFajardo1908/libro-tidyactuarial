@@ -21,10 +21,10 @@ p_capital <- ggplot(datos_simple, aes(x = n, y = capital / 1e6)) +
   geom_rect(
     data = bandas, inherit.aes = FALSE,
     aes(xmin = xmin, xmax = xmax, ymin = -Inf, ymax = Inf),
-    fill = "#1F4E79", alpha = 0.05
+    fill = colores_libro[["azul"]], alpha = 0.05
   ) +
-  geom_line(colour = "#1F4E79", linewidth = 1.1) +
-  geom_point(colour = "#1F4E79", size = 2.5) +
+  geom_line(colour = colores_libro[["azul"]], linewidth = 1.1) +
+  geom_point(colour = colores_libro[["azul"]], size = 2.5) +
   scale_x_continuous(breaks = seq(1, 10, by = 1)) +
   scale_y_continuous(labels = function(x) format(x, big.mark = " ", scientific = FALSE)) +
   labs(
@@ -37,8 +37,8 @@ p_capital <- ggplot(datos_simple, aes(x = n, y = capital / 1e6)) +
   theme(
     panel.grid.minor = element_blank(),
     panel.grid.major.x = element_blank(),
-    plot.title = element_text(colour = "#1F4E79", face = "bold", size = 11),
-    plot.subtitle = element_text(colour = "#43576A", size = 9.5)
+    plot.title = element_text(colour = colores_libro[["azul"]], face = "bold", size = 11),
+    plot.subtitle = element_text(colour = colores_libro[["gris"]], size = 9.5)
   )
 
 # Panel B: Tasa efectiva del año n (porcentaje decreciente)
@@ -46,14 +46,14 @@ p_tasa <- ggplot(datos_simple, aes(x = n, y = tasa_efectiva * 100)) +
   geom_rect(
     data = bandas, inherit.aes = FALSE,
     aes(xmin = xmin, xmax = xmax, ymin = -Inf, ymax = Inf),
-    fill = "#196653", alpha = 0.05
+    fill = colores_libro[["verde"]], alpha = 0.05
   ) +
-  geom_hline(yintercept = i * 100, colour = "#885A0C", linetype = "dotted", linewidth = 0.8) +
-  geom_line(colour = "#196653", linewidth = 1.1, linetype = "longdash") +
-  geom_point(colour = "#196653", size = 2.5) +
+  geom_hline(yintercept = i * 100, colour = colores_libro[["oro"]], linetype = "dotted", linewidth = 0.8) +
+  geom_line(colour = colores_libro[["verde"]], linewidth = 1.1, linetype = "longdash") +
+  geom_point(colour = colores_libro[["verde"]], size = 2.5) +
   annotate(
     "text", x = 9.8, y = 10.25, label = "Tasa simple del 10 %",
-    hjust = 1, colour = "#885A0C", fontface = "bold", size = 3
+    hjust = 1, colour = colores_libro[["oro"]], fontface = "bold", size = 3
   ) +
   scale_x_continuous(breaks = seq(1, 10, by = 1)) +
   scale_y_continuous(limits = c(4.5, 11.0), labels = function(x) paste0(x, " %")) +
@@ -67,8 +67,8 @@ p_tasa <- ggplot(datos_simple, aes(x = n, y = tasa_efectiva * 100)) +
   theme(
     panel.grid.minor = element_blank(),
     panel.grid.major.x = element_blank(),
-    plot.title = element_text(colour = "#196653", face = "bold", size = 11),
-    plot.subtitle = element_text(colour = "#43576A", size = 9.5)
+    plot.title = element_text(colour = colores_libro[["verde"]], face = "bold", size = 11),
+    plot.subtitle = element_text(colour = colores_libro[["gris"]], size = 9.5)
   )
 
 # Dos paneles con las dependencias del libro.

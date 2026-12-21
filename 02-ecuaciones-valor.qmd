@@ -113,7 +113,9 @@ Observe que en ambas expresiones escribimos primero la fecha más temprana y des
 ```{r}
 #| label: sentido-traslado
 #| echo: false
-#| fig-alt: "La acumulación lleva el capital de s a t y el descuento lo devuelve de t a s."
+#| fig-alt: >-
+#|   La acumulación lleva el capital de s a t y el descuento lo devuelve de t
+#|   a s.
 #| out-width: "100%"
 knitr::include_graphics("imagenes/cap02/c02-03.svg", auto_pdf = TRUE)
 ```
@@ -175,14 +177,17 @@ plot_cash_flow(
 ```{r}
 #| label: flujo-convencion-signos
 #| echo: false
-#| fig-alt: "Desde la perspectiva del inversionista, una flecha hacia abajo indica una salida de 1 000 en el año 0 y una flecha hacia arriba una entrada de 1 200 en el año 2."
+#| fig-alt: >-
+#|   Desde la perspectiva del inversionista, una flecha hacia abajo indica
+#|   una salida de 1 000 en el año 0 y una flecha hacia arriba una entrada de
+#|   1 200 en el año 2.
 #| out-width: "100%"
 knitr::include_graphics("imagenes/cap02/c02-04.svg", auto_pdf = TRUE)
 ```
 
 El primer elemento del vector `C` corresponde al primer elemento del vector `t`, el segundo al segundo y así sucesivamente.
 
-En consecuencia, los vectores
+Así pues, los vectores
 
 $$
 C=(-1\,000,\;1\,200)
@@ -390,7 +395,10 @@ Elijamos como fecha focal el final del primer año.
 ```{r}
 #| label: inversion-fecha-intermedia
 #| echo: false
-#| fig-alt: "Salida de 1 000 en el año 0 y entrada de 1 200 en el año 2. Las flechas horizontales convergen en el año 1. Se acumula la salida y se descuenta la entrada."
+#| fig-alt: >-
+#|   Salida de 1 000 en el año 0 y entrada de 1 200 en el año 2. Las flechas
+#|   horizontales convergen en el año 1. Se acumula la salida y se descuenta
+#|   la entrada.
 #| out-width: "100%"
 knitr::include_graphics("imagenes/cap02/c02-05.svg", auto_pdf = TRUE)
 ```
@@ -548,7 +556,7 @@ $$
 a(t)=\exp\left(\int_0^t\delta(u)\,du\right).
 $$
 
-En consecuencia,
+Así pues,
 
 $$
 \begin{aligned}
@@ -571,7 +579,7 @@ La diferencia práctica consiste en que, cuando la fuerza de interés es variabl
 
 Encontraremos esta situación más adelante, cuando estudiemos operaciones financieras en las que las tasas de interés cambian por intervalos.
 
-### Una precisión importante sobre el interés simple
+### Precisión importante sobre el interés simple
 
 El interés simple nos ofrece una excelente oportunidad para comprender por qué es necesaria la coherencia de los factores de traslado.
 
@@ -634,7 +642,9 @@ En el segundo procedimiento, los intereses generados durante el primer año se i
 ```{r}
 #| label: recorridos-interes-simple
 #| echo: false
-#| fig-alt: "El traslado directo de 100 al año 2 da 120. Al capitalizar en el año 1, los 110 generan 11 de interés en el segundo año y el resultado es 121."
+#| fig-alt: >-
+#|   El traslado directo de 100 al año 2 da 120. Al capitalizar en el año 1,
+#|   los 110 generan 11 de interés en el segundo año y el resultado es 121.
 #| out-width: "100%"
 knitr::include_graphics("imagenes/cap02/c02-06.svg", auto_pdf = TRUE)
 ```
@@ -849,7 +859,10 @@ Elegimos como fecha focal el final del segundo año.
 ```{r}
 #| label: flujo-obligaciones-originales
 #| echo: false
-#| fig-alt: "En el contrato original se acumulan los 800 del año 1 y se descuentan los 1 200 del año 3 hasta el año 2. En la línea inferior, un único pago X en el año 2 sustituye ambas obligaciones."
+#| fig-alt: >-
+#|   En el contrato original se acumulan los 800 del año 1 y se descuentan
+#|   los 1 200 del año 3 hasta el año 2. En la línea inferior, un único pago
+#|   X en el año 2 sustituye ambas obligaciones.
 #| out-width: "100%"
 knitr::include_graphics("imagenes/cap02/c02-08.svg", auto_pdf = TRUE)
 ```
@@ -1188,7 +1201,10 @@ El resultado coincide con el intervalo que habíamos establecido previamente.
 ```{r}
 #| label: fecha-pago-interseccion
 #| echo: false
-#| fig-alt: "El valor presente de 12 000 disminuye con el plazo. La curva cruza la horizontal de 8 848.91 entre los años 3 y 4. La ampliación sitúa el cruce en 3.9580, antes del año 4."
+#| fig-alt: >-
+#|   El valor presente de 12 000 disminuye con el plazo. La curva cruza la
+#|   horizontal de 8 848.91 entre los años 3 y 4. La ampliación sitúa el
+#|   cruce en 3.9580, antes del año 4.
 #| fig-width: 7
 #| fig-height: 6.4
 print(source("R/figuras/cap02/c02-09.R", local = new.env(parent = environment()))$value)
@@ -1473,7 +1489,9 @@ flujo_inversion |>
 ```{r}
 #| label: flujo-general-grafico
 #| echo: false
-#| fig-alt: "Ingresos de 800, 1 200 y 1 500 en los años 1, 3 y 6 y un aporte de 500 en el año 5."
+#| fig-alt: >-
+#|   Ingresos de 800, 1 200 y 1 500 en los años 1, 3 y 6 y un aporte de 500
+#|   en el año 5.
 #| out-width: "100%"
 knitr::include_graphics("imagenes/cap02/c02-10.svg", auto_pdf = TRUE)
 ```
@@ -1653,7 +1671,7 @@ Dependiendo de la estructura de los flujos, podemos encontrarnos con tres situac
 2. Una transformación algebraica permite obtener una ecuación conocida.
 3. Es necesario recurrir a un procedimiento numérico.
 
-### Un caso con solución algebraica
+### Caso con solución algebraica
 
 ::: {.callout-tip title="Ejemplo. Tasa desconocida con solución algebraica" icon=false}
 Una cooperativa desembolsa COP 18 millones al comienzo de una operación financiera y recibe COP 7 millones al finalizar el segundo año y COP 15 millones al finalizar el cuarto.
@@ -1811,7 +1829,7 @@ $$
 F'(i)<0.
 $$
 
-En consecuencia, $F$ es estrictamente decreciente y solo puede anularse una vez. $\square$
+Luego $F$ es estrictamente decreciente y solo puede anularse una vez. $\square$
 
 ### ¿Podemos anticipar el signo de la tasa?
 
@@ -1972,7 +1990,8 @@ $$
 ```{r}
 #| label: perfil-vpn-aseguradora
 #| echo: false
-#| fig-alt: "El VPN es positivo al 5 %, se anula al 5.9143 % y es negativo al 6 %."
+#| fig-alt: >-
+#|   El VPN es positivo al 5 %, se anula al 5.9143 % y es negativo al 6 %.
 #| fig-width: 7
 #| fig-height: 4.2
 print(source("R/figuras/cap02/c02-11c.R", local = new.env(parent = environment()))$value)
@@ -1983,9 +2002,12 @@ La tangente a la curva en la aproximación inicial corta el eje horizontal en la
 ```{r}
 #| label: tangente-newton-aseguradora
 #| echo: false
-#| fig-alt: "La tangente trazada en el 6 % corta el eje en 5.914120 %. La curva de VPN lo corta un poco más a la derecha, en 5.914297 %."
+#| fig-alt: >-
+#|   La tangente trazada en el 6 % toca la curva de VPN en ese punto y casi
+#|   coincide con ella hasta el eje. En la ampliación, la tangente corta el
+#|   eje en 5.914120 % y la curva un poco más a la derecha, en 5.914297 %.
 #| fig-width: 7
-#| fig-height: 4.2
+#| fig-height: 7
 print(source("R/figuras/cap02/c02-11d.R", local = new.env(parent = environment()))$value)
 ```
 
@@ -2203,7 +2225,9 @@ Este resultado tiene una consecuencia financiera que puede parecer sorprendente.
 ```{r}
 #| label: vpn-dos-tasas-paola
 #| echo: false
-#| fig-alt: "El VPN se anula al 10 % y al 20 %. Es positivo entre ambas tasas, como al 15 %, y negativo fuera de ese intervalo, como al 8 % y al 25 %."
+#| fig-alt: >-
+#|   El VPN se anula al 10 % y al 20 %. Es positivo entre ambas tasas, como
+#|   al 15 %, y negativo fuera de ese intervalo, como al 8 % y al 25 %.
 #| fig-width: 7
 #| fig-height: 4.2
 print(source("R/figuras/cap02/c02-12b.R", local = new.env(parent = environment()))$value)
@@ -2323,7 +2347,7 @@ También puede presentar dificultades para detectar raíces muy próximas entre 
 En nuestro ejemplo sabemos que existen exactamente dos soluciones porque hemos resuelto la ecuación cuadrática y comprobado ambas raíces.
 :::
 
-### La decisión de Paola
+### Decisión de Paola
 
 Paola comprendió que presentar al comité únicamente una de las dos tasas de rendimiento podía conducir a una decisión equivocada.
 
@@ -2379,7 +2403,7 @@ Observe que el número de días transcurridos es el mismo en ambos casos. Lo que
 ::: {.callout-note title="Una precisión sobre los años bisiestos" icon=false}
 Bajo la convención Actual/365 Fixed, el denominador permanece igual a 365, incluso cuando el intervalo incluye el 29 de febrero.
 
-En consecuencia, un intervalo de 366 días representa
+Así, un intervalo de 366 días representa
 
 $$
 \frac{366}{365}\approx1.002740
@@ -2434,7 +2458,8 @@ días.
 ```{r}
 #| label: flujo-fechas-calendario-grafico
 #| echo: false
-#| fig-alt: "2027. 15 mar., 30 jun., 20 dic. Importes 18,32,24 millones de COP."
+#| fig-alt: >-
+#|   2027. 15 mar., 30 jun., 20 dic. Importes 18,32,24 millones de COP.
 #| out-width: "100%"
 knitr::include_graphics("imagenes/cap02/c02-13a.svg", auto_pdf = TRUE)
 ```
@@ -2442,7 +2467,7 @@ knitr::include_graphics("imagenes/cap02/c02-13a.svg", auto_pdf = TRUE)
 
 ### Valor de las obligaciones en la primera fecha
 
-Para facilitar la lectura de las expresiones, trabajaremos inicialmente en millones de pesos.
+Para que las expresiones sean más fáciles de leer, trabajaremos inicialmente en millones de pesos.
 
 El primer pago ya se encuentra en la fecha focal. Los dos pagos restantes deben descontarse.
 
@@ -2501,7 +2526,11 @@ Consideremos ahora el 31 de mayo como fecha focal.
 ```{r}
 #| label: traslados-reaseguro-mayo
 #| echo: false
-#| fig-alt: "En 2027 se acumulan 18 millones desde el 15 de marzo durante 77 días hasta el 31 de mayo. A esa fecha se descuentan 32 millones del 30 de junio durante 30 días y 24 millones del 20 de diciembre durante 203 días."
+#| fig-alt: >-
+#|   En 2027 se acumulan 18 millones desde el 15 de marzo durante 77 días
+#|   hasta el 31 de mayo. A esa fecha se descuentan 32 millones del 30 de
+#|   junio durante 30 días y 24 millones del 20 de diciembre durante 203
+#|   días.
 #| out-width: "100%"
 knitr::include_graphics("imagenes/cap02/c02-13b.svg", auto_pdf = TRUE)
 ```
@@ -2709,7 +2738,7 @@ Cuando utilizamos `pv_flow()` y `fv_flow()` con fechas calendario, la fecha más
 Si deseamos valorar la corriente en una fecha anterior al primer pago, podemos incorporar explícitamente esa fecha mediante un flujo de importe cero.
 :::
 
-### La recomendación de Paola
+### Recomendación de Paola
 
 Paola tenía ahora elementos suficientes para sustentar su recomendación.
 
@@ -2783,7 +2812,9 @@ Desde la perspectiva del acreedor, los calendarios de pagos son los siguientes.
 ```{r}
 #| label: flujo-obligaciones-meses
 #| echo: false
-#| fig-alt: "El acreedor recibe 1 000 en el mes 6 y 1 800 en el mes 18. El pago sustituto se propone para el mes 12."
+#| fig-alt: >-
+#|   El acreedor recibe 1 000 en el mes 6 y 1 800 en el mes 18. El pago
+#|   sustituto se propone para el mes 12.
 #| out-width: "100%"
 knitr::include_graphics("imagenes/cap02/c02-14.svg", auto_pdf = TRUE)
 ```
@@ -2923,7 +2954,7 @@ tibble(
   )
 ```
 
-### Un error frecuente
+### Error frecuente
 
 ¿Qué sucedería si interpretáramos equivocadamente la tasa nominal anual del $12\%$ como una tasa efectiva anual?
 
@@ -3237,12 +3268,14 @@ Si al finalizar el segundo año la asociación retira el saldo completo, los flu
 ```{r}
 #| label: flujo-tasas-variables-grafico
 #| echo: false
-#| fig-alt: "Millones de COP. −Q, −1.5Q y +29.4 en 0,1,2. Q=10.02802569 aproximadamente."
+#| fig-alt: >-
+#|   Millones de COP. −Q, −1.5Q y +29.4 en 0,1,2. Q=10.02802569
+#|   aproximadamente.
 #| out-width: "100%"
 knitr::include_graphics("imagenes/cap02/c02-15a.svg", auto_pdf = TRUE)
 ```
 
-### Una segunda forma de resolver el problema
+### Segunda forma de resolver el problema
 
 ¿Era indispensable plantear inicialmente un sistema de dos ecuaciones para determinar la tasa de interés?
 
@@ -3307,7 +3340,10 @@ a_fondo <- function(t) {
 ```{r}
 #| label: fondo-curva-tramos
 #| echo: false
-#| fig-alt: "Aportes de Q y 1.5Q en los años 0 y 1 y saldo de 29.4 millones en el año 2. La función de acumulación parte de 1, pasa por 1.076586 y alcanza 1.225. Su pendiente aumenta en el año 1 sin salto en el valor."
+#| fig-alt: >-
+#|   Aportes de Q y 1.5Q en los años 0 y 1 y saldo de 29.4 millones en el año
+#|   2. La función de acumulación parte de 1, pasa por 1.076586 y alcanza
+#|   1.225. Su pendiente aumenta en el año 1 sin salto en el valor.
 #| fig-width: 7
 #| fig-height: 6.4
 print(source("R/figuras/cap02/c02-15b.R", local = new.env(parent = environment()))$value)
@@ -3399,7 +3435,10 @@ Paola desea alcanzar **exactamente** los saldos de 65 y 120 millones en las fech
 ```{r}
 #| label: vivienda-metas-calendario
 #| echo: false
-#| fig-alt: "Año 1, CDT de 25 y aporte X. Año 2, fondo de 23 y aporte Y. El saldo de 65 continúa invertido. Año 3, bono de 49.8 y meta total de 120 millones de COP."
+#| fig-alt: >-
+#|   Año 1, CDT de 25 y aporte X. Año 2, fondo de 23 y aporte Y. El saldo de
+#|   65 continúa invertido. Año 3, bono de 49.8 y meta total de 120 millones
+#|   de COP.
 #| out-width: "100%"
 knitr::include_graphics("imagenes/cap02/c02-16a.svg", auto_pdf = TRUE)
 ```
@@ -3475,7 +3514,10 @@ $$
 ```{r}
 #| label: vivienda-interseccion-restricciones
 #| echo: false
-#| fig-alt: "Las rectas de los saldos de 65 y 120 millones casi coinciden. La ampliación muestra su única intersección en X igual a 750 sobre 107 e Y igual a 7.5 millones."
+#| fig-alt: >-
+#|   Las rectas de los saldos de 65 y 120 millones casi coinciden. La
+#|   ampliación muestra su única intersección en X igual a 750 sobre 107 e Y
+#|   igual a 7.5 millones.
 #| fig-width: 7
 #| fig-height: 6.4
 print(source("R/figuras/cap02/c02-16b.R", local = new.env(parent = environment()))$value)
@@ -3517,8 +3559,8 @@ A <- matrix(
 b <- c(15, 16.2)              # Necesidades de financiación
 det(A)                        # Determinante
 aportes <- solve(A, b)        # Solución del sistema
-X <- aportes[1]               # Primer aporte
-Y <- aportes[2]               # Segundo aporte
+X <- dplyr::first(aportes)     # Primer aporte
+Y <- dplyr::last(aportes)      # Segundo aporte
 ```
 
 ### Verificación con `tidyactuarial`
@@ -3597,7 +3639,7 @@ tibble(
 
 Cada posición financiera se valora conforme a sus propias condiciones contractuales. El $8\%$ corresponde a la reinversión de los recursos existentes, el $7\%$ al aporte $X$ y el $9\%$ al aporte $Y$. Una vez trasladados los recursos hasta la fecha correspondiente, podemos sumar sus valores equivalentes.
 
-### El plan de ahorro de Paola
+### Plan de ahorro de Paola
 
 Paola ya podía determinar cuánto debía ahorrar y en qué momento efectuar cada aporte. También había comprobado que los 65 millones acreditados ante la entidad financiera seguirían invertidos y contribuirían a reunir los 120 millones necesarios para la compra.
 
@@ -3646,7 +3688,7 @@ La primera derivada determina el sentido de la variación del valor presente. La
 En particular, como $V'(i)<0$ y $V''(i)>0$, la magnitud de la pendiente disminuye conforme aumenta la tasa de valoración.
 
 ::: {.callout-note title="Alcance del resultado" icon=false}
-Cuando la corriente contiene flujos de signos diferentes, los términos de ambas derivadas pueden actuar en sentidos opuestos. En consecuencia, la monotonía y la convexidad deben estudiarse para cada operación.
+Cuando la corriente contiene flujos de signos diferentes, los términos de ambas derivadas pueden actuar en sentidos opuestos. Por eso la monotonía y la convexidad deben estudiarse para cada operación.
 :::
 
 ::: {.callout-tip title="Ejemplo. Sensibilidad de una corriente de pagos" icon=false}
@@ -3714,7 +3756,9 @@ sensibilidad <- tibble(
 ```{r}
 #| label: sensibilidad-tasa-grafico
 #| echo: false
-#| fig-alt: "V(i)=1000/(1+i)^2+2500/(1+i)^5 de 3 % a 8 %, pasos de un punto porcentual."
+#| fig-alt: >-
+#|   V(i)=1000/(1+i)^2+2500/(1+i)^5 de 3 % a 8 %, pasos de un punto
+#|   porcentual.
 #| fig-width: 7
 #| fig-height: 4.2
 print(source("R/figuras/cap02/c02-17a.R", local = new.env(parent = environment()))$value)
@@ -3893,13 +3937,16 @@ sensibilidad |>
 ```{r}
 #| label: tangente-y-error-taylor
 #| echo: false
-#| fig-alt: "Arriba, el valor presente y su tangente al 5 %. Abajo, al elevar la tasa al 6 %, el primer orden subestima el valor en 2.8507 y el segundo lo sobrestima en 0.0612."
+#| fig-alt: >-
+#|   Arriba, el valor presente y su tangente al 5 %. Abajo, al elevar la tasa
+#|   al 6 %, el primer orden subestima el valor en 2.8507 y el segundo lo
+#|   sobrestima en 0.0612.
 #| fig-width: 7
 #| fig-height: 6.4
 print(source("R/figuras/cap02/c02-17b.R", local = new.env(parent = environment()))$value)
 ```
 
-### Una primera aproximación al riesgo de tasa de interés
+### Primera aproximación al riesgo de tasa de interés
 
 Consideremos la expresión
 
@@ -4033,7 +4080,7 @@ $$
 V(i)=\sum_{j=1}^{n}C_j(i)(1+i)^{-t_j}.
 $$
 
-En consecuencia,
+Derivando término a término,
 
 $$
 \begin{aligned}
@@ -4191,8 +4238,9 @@ raiz_fm <- (-3.2 + sqrt(3.2^2 + 4*5.5*11.5/q_fm^72)) / (2*5.5)
 n_exacto <- -log(raiz_fm)/log(q_fm)
 vecinos <- floor(n_exacto) + 0:1
 saldos <- vapply(vecinos, valor_final_meses, numeric(1))
-stopifnot(abs(n_umbral - n_exacto) < 1e-7, n_max == vecinos[1],
-          saldos[1] >= 11.5e6, saldos[2] < 11.5e6)
+stopifnot(abs(n_umbral - n_exacto) < 1e-7, n_max == dplyr::first(vecinos),
+          dplyr::first(saldos) >= 11.5e6,
+          dplyr::last(saldos) < 11.5e6)
 tibble(
   magnitud = c("Umbral continuo (meses)", paste("Saldo en millones, n =", vecinos)),
   analitico = c(n_exacto, 3.2*q_fm^(72-vecinos) + 5.5*q_fm^(72-2*vecinos)),
@@ -4385,7 +4433,9 @@ Observe que $1\leq x\leq3$ implica $3\leq x+2\leq5$. Si $x=1$, el segundo pago c
 ```{r}
 #| label: soa-reaseguro-tramos
 #| echo: false
-#| fig-alt: "El pago de 66 millones de hoy se sustituye por X en x y por 1.5X en x más dos. La tasa del 5 % cambia al 8 % al finalizar el año 3."
+#| fig-alt: >-
+#|   El pago de 66 millones de hoy se sustituye por X en x y por 1.5X en x
+#|   más dos. La tasa del 5 % cambia al 8 % al finalizar el año 3.
 #| out-width: "100%"
 knitr::include_graphics("imagenes/cap02/c02-19.svg", auto_pdf = TRUE)
 ```

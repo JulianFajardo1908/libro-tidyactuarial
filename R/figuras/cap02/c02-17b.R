@@ -25,10 +25,10 @@ d_top <- tibble(
   pivot_longer(-i, names_to = "Serie", values_to = "valor")
 
 p_top <- ggplot(d_top, aes(x = i * 100, y = valor, colour = Serie, linetype = Serie)) +
-  annotate("rect", xmin = 5, xmax = 6, ymin = -Inf, ymax = Inf, fill = "#B8860B", alpha = 0.09) +
+  annotate("rect", xmin = 5, xmax = 6, ymin = -Inf, ymax = Inf, fill = colores_libro[["oro"]], alpha = 0.09) +
   geom_line(linewidth = 1.15) +
-  annotate("point", x = 5, y = V_f(i0), colour = "#1F4E79", size = 3.0) +
-  scale_colour_manual(values = c("Valor directo V(i)" = "#1F4E79", "Tangente en 5 %" = "#9B2335")) +
+  annotate("point", x = 5, y = V_f(i0), colour = colores_libro[["azul"]], size = 3.0) +
+  scale_colour_manual(values = c("Valor directo V(i)" = colores_libro[["azul"]], "Tangente en 5 %" = colores_libro[["rojo"]])) +
   scale_linetype_manual(values = c("Valor directo V(i)" = "solid", "Tangente en 5 %" = "longdash")) +
   scale_y_continuous(labels = function(x) format(x, big.mark = " ", scientific = FALSE)) +
   labs(
@@ -42,8 +42,8 @@ p_top <- ggplot(d_top, aes(x = i * 100, y = valor, colour = Serie, linetype = Se
   theme(
     panel.grid.minor = element_blank(),
     legend.position = "top",
-    plot.title = element_text(colour = "#1F4E79", face = "bold", size = 10.5),
-    plot.subtitle = element_text(colour = "#4A5563", size = 9)
+    plot.title = element_text(colour = colores_libro[["azul"]], face = "bold", size = 10.5),
+    plot.subtitle = element_text(colour = colores_libro[["gris"]], size = 9)
   )
 
 # Panel B: Errores con signo (aproximación - valor directo) de 5 % a 6 %
@@ -58,17 +58,17 @@ err1_6 <- (V_f(i0) + dV_f(i0) * h) - V_f(i0 + h)                      # -2.8507
 err2_6 <- (V_f(i0) + dV_f(i0) * h + 0.5 * d2V_f(i0) * h^2) - V_f(i0 + h) # +0.0612
 
 p_err <- ggplot(d_err, aes(x = i * 100, y = error, colour = Orden, linetype = Orden)) +
-  annotate("rect", xmin = 5, xmax = 6, ymin = -Inf, ymax = 0, fill = "#9B2335", alpha = 0.04) +
-  annotate("rect", xmin = 5, xmax = 6, ymin = 0, ymax = Inf, fill = "#2E6B4F", alpha = 0.04) +
-  geom_hline(yintercept = 0, colour = "#4A5563", linetype = "dotted", linewidth = 0.8) +
+  annotate("rect", xmin = 5, xmax = 6, ymin = -Inf, ymax = 0, fill = colores_libro[["rojo"]], alpha = 0.04) +
+  annotate("rect", xmin = 5, xmax = 6, ymin = 0, ymax = Inf, fill = colores_libro[["verde"]], alpha = 0.04) +
+  geom_hline(yintercept = 0, colour = colores_libro[["gris"]], linetype = "dotted", linewidth = 0.8) +
   geom_line(linewidth = 1.2) +
-  annotate("point", x = 6, y = err1_6, shape = 21, fill = "#FFFFFF", colour = "#9B2335", size = 3.0, stroke = 1.3) +
-  annotate("point", x = 6, y = err2_6, shape = 16, colour = "#1F4E79", size = 3.0) +
+  annotate("point", x = 6, y = err1_6, shape = 21, fill = "white", colour = colores_libro[["rojo"]], size = 3.0, stroke = 1.3) +
+  annotate("point", x = 6, y = err2_6, shape = 16, colour = colores_libro[["azul"]], size = 3.0) +
   annotate("text", x = 6.02, y = err1_6, label = sprintf("%+.4f", err1_6),
-           hjust = 0, colour = "#9B2335", fontface = "bold", size = 3.1) +
+           hjust = 0, colour = colores_libro[["rojo"]], fontface = "bold", size = 3.1) +
   annotate("text", x = 6.02, y = err2_6 + 0.14, label = sprintf("%+.4f", err2_6),
-           hjust = 0, colour = "#1F4E79", fontface = "bold", size = 3.1) +
-  scale_colour_manual(values = c("Primer orden" = "#9B2335", "Segundo orden" = "#1F4E79")) +
+           hjust = 0, colour = colores_libro[["azul"]], fontface = "bold", size = 3.1) +
+  scale_colour_manual(values = c("Primer orden" = colores_libro[["rojo"]], "Segundo orden" = colores_libro[["azul"]])) +
   scale_linetype_manual(values = c("Primer orden" = "longdash", "Segundo orden" = "solid")) +
   coord_cartesian(xlim = c(5.0, 6.20), ylim = c(-3.2, 0.55)) +
   labs(
@@ -82,8 +82,8 @@ p_err <- ggplot(d_err, aes(x = i * 100, y = error, colour = Orden, linetype = Or
   theme(
     panel.grid.minor = element_blank(),
     legend.position = "bottom",
-    plot.title = element_text(colour = "#1F4E79", face = "bold", size = 10.5),
-    plot.subtitle = element_text(colour = "#4A5563", size = 9)
+    plot.title = element_text(colour = colores_libro[["azul"]], face = "bold", size = 10.5),
+    plot.subtitle = element_text(colour = colores_libro[["gris"]], size = 9)
   )
 
 p_top / p_err

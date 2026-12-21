@@ -18,50 +18,94 @@ i0 <- 0.06                                     # aproximación inicial (6 %)
 i1 <- i0 - F_vpn(i0) / dF_vpn(i0)              # primer corte de la tangente ≈ 0.05914120
 tir <- uniroot(F_vpn, interval = c(0.05, 0.06), tol = 1e-13)$root  # raíz numérica ≈ 0.05914297
 
-x_grid <- seq(i1 - 1.5e-6, tir + 1.5e-6, length.out = 300)
+nombres <- c(vpn = "Curva VPN", tangente = "Tangente en 6 %")
 
-datos_newton <- tibble(
-  tasa_pct = x_grid * 100,
-  vpn_cop = F_vpn(x_grid) * 1e6,
-  tang_cop = (F_vpn(i0) + dF_vpn(i0) * (x_grid - i0)) * 1e6
+# Datos en formato largo: una sola capa de líneas para que la leyenda
+# muestre el color y el trazo de cada serie.
+datos_lineas <- function(x) {
+  tibble(
+    tasa_pct = x * 100,
+    vpn = F_vpn(x) * 1e6,
+    tangente = (F_vpn(i0) + dF_vpn(i0) * (x - i0)) * 1e6
+  ) |>
+    tidyr::pivot_longer(-tasa_pct, names_to = "serie", values_to = "cop") |>
+    dplyr::mutate(serie = factor(serie, levels = c("vpn", "tangente")))
+}
+
+escalas <- list(
+  scale_colour_manual(
+    values = c(vpn = colores_libro[["azul"]],
+               tangente = colores_libro[["verde"]]),
+    labels = nombres
+  ),
+  scale_linetype_manual(
+    values = c(vpn = "solid", tangente = "longdash"),
+    labels = nombres
+  ),
+  theme_minimal(base_family = "sans", base_size = 10.5),
+  theme(
+    panel.grid.minor = element_blank(),
+    legend.position = "top",
+    plot.title = element_text(colour = colores_libro[["azul"]],
+                              face = "bold", size = 11),
+    plot.subtitle = element_text(colour = colores_libro[["gris"]], size = 9.5)
+  )
 )
 
-ggplot(datos_newton, aes(x = tasa_pct)) +
-  # Banda suave Estilo B entre la aproximación i_1 y la raíz numérica
-  annotate("rect", xmin = i1 * 100, xmax = tir * 100, ymin = -Inf, ymax = Inf,
-           fill = "#B8860B", alpha = 0.09) +
-  geom_hline(yintercept = 0, colour = "#4A5563", linewidth = 0.7) +
-  geom_line(aes(y = vpn_cop, linetype = "Curva VPN"),
-            colour = "#1F4E79", linewidth = 1.2) +
-  geom_line(aes(y = tang_cop, linetype = "Tangente en 6 %"),
-            colour = "#2E6B4F", linewidth = 1.1) +
-  annotate("point", x = i1 * 100, y = 0, shape = 21, fill = "#FFFFFF",
-           colour = "#2E6B4F", size = 3.2, stroke = 1.3) +
+# Panel A: la tangente toca la curva en el 6 % y corta el eje cerca de la raíz.
+panel_a <- ggplot(datos_lineas(seq(0.0585, 0.0605, length.out = 300)),
+                  aes(x = tasa_pct, y = cop / 1e3)) +
+  geom_hline(yintercept = 0, colour = colores_libro[["gris"]],
+             linewidth = 0.7) +
+  geom_line(aes(colour = serie, linetype = serie), linewidth = 1.1) +
+  annotate("point", x = i0 * 100, y = F_vpn(i0) * 1e3, shape = 21,
+           fill = colores_libro[["oro"]], colour = colores_libro[["oro"]],
+           size = 3) +
+  annotate("text", x = i0 * 100, y = F_vpn(i0) * 1e3 - 14,
+           label = "Punto de tangencia\ni = 6 %", hjust = 1,
+           colour = colores_libro[["oro"]], fontface = "bold", size = 3) +
+  scale_x_continuous(labels = function(x) sprintf("%.2f %%", x)) +
+  labs(
+    title = "A. Tangente en la aproximación inicial",
+    subtitle = "Lejos del 6 % la recta y la curva casi no se separan",
+    x = "Tasa efectiva anual (%)",
+    y = "VPN (miles de COP)",
+    colour = NULL, linetype = NULL
+  ) +
+  escalas
+
+# Panel B: ampliación del corte con el eje horizontal.
+panel_b <- ggplot(datos_lineas(seq(i1 - 1.5e-6, tir + 1.5e-6,
+                                   length.out = 300)),
+                  aes(x = tasa_pct, y = cop)) +
+  annotate("rect", xmin = i1 * 100, xmax = tir * 100, ymin = -Inf,
+           ymax = Inf, fill = colores_libro[["oro"]], alpha = 0.09) +
+  geom_hline(yintercept = 0, colour = colores_libro[["gris"]],
+             linewidth = 0.7) +
+  geom_line(aes(colour = serie, linetype = serie), linewidth = 1.1) +
+  annotate("point", x = i1 * 100, y = 0, shape = 21, fill = "white",
+           colour = colores_libro[["verde"]], size = 3.2, stroke = 1.3) +
   annotate("point", x = tir * 100, y = 0, shape = 16,
-           colour = "#1F4E79", size = 3.2) +
+           colour = colores_libro[["azul"]], size = 3.2) +
   annotate("text", x = i1 * 100, y = -36,
            label = sprintf("Tangente: %.6f %%", i1 * 100),
-           hjust = 0.5, colour = "#2E6B4F", fontface = "bold", size = 3.0) +
+           colour = colores_libro[["verde"]], fontface = "bold", size = 3) +
   annotate("text", x = tir * 100, y = 36,
            label = sprintf("Raíz: %.6f %%", tir * 100),
-           hjust = 0.5, colour = "#1F4E79", fontface = "bold", size = 3.0) +
+           colour = colores_libro[["azul"]], fontface = "bold", size = 3) +
   scale_x_continuous(
     breaks = c(i1 * 100, tir * 100),
     labels = sprintf("%.6f %%", c(i1 * 100, tir * 100))
   ) +
-  scale_linetype_manual(values = c("Curva VPN" = "solid", "Tangente en 6 %" = "longdash")) +
   coord_cartesian(ylim = c(-180, 180)) +
   labs(
-    title = "Primer paso de Newton · Detalle del cruce",
-    subtitle = "Banda dorada: brecha entre la primera aproximación (i_1) y la raíz numérica",
+    title = "B. Ampliación del corte",
+    subtitle = "Banda dorada: brecha entre la primera aproximación y la raíz",
     x = "Tasa efectiva anual (%)",
     y = "VPN (COP)",
-    linetype = NULL
+    colour = NULL, linetype = NULL
   ) +
-  theme_minimal(base_family = "sans", base_size = 10.5) +
-  theme(
-    panel.grid.minor = element_blank(),
-    legend.position = "top",
-    plot.title = element_text(colour = "#1F4E79", face = "bold", size = 11),
-    plot.subtitle = element_text(colour = "#4A5563", size = 9.5)
-  )
+  escalas
+
+patchwork::wrap_plots(panel_a, panel_b, ncol = 1, guides = "collect") &
+  theme(legend.position = "top")

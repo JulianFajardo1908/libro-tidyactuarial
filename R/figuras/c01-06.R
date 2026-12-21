@@ -45,51 +45,51 @@ grafico <- ggplot() +
   geom_rect(
     data = bandas_anuales,
     aes(xmin = xmin, xmax = xmax, ymin = -Inf, ymax = Inf),
-    fill = "#43576A", alpha = 0.05
+    fill = colores_libro[["gris"]], alpha = 0.05
   ) +
   # Guía vertical en t = 2.5
   geom_vline(
     xintercept = t_eval,
-    colour = "#885A0C", linetype = "dotted", linewidth = 0.7
+    colour = colores_libro[["oro"]], linetype = "dotted", linewidth = 0.7
   ) +
   # Curva continua 1.10^t (azul sólido)
   geom_line(
     data = curva_continua,
     aes(x = t, y = a_t),
-    colour = "#1F4E79", linewidth = 1.1
+    colour = colores_libro[["azul"]], linewidth = 1.1
   ) +
   # Función escalonada 1.10^floor(t) (verde discontinuo largo)
   geom_segment(
     data = tramos_escalonada,
     aes(x = x, xend = xend, y = y, yend = y),
-    colour = "#196653", linewidth = 1.05, linetype = "longdash"
+    colour = colores_libro[["verde"]], linewidth = 1.05, linetype = "longdash"
   ) +
   # Extremos cerrados (relleno verde) y abiertos (blanco con borde verde)
   geom_point(
     data = puntos_cerrados,
     aes(x = t, y = a_t),
-    colour = "#196653", fill = "#196653", shape = 21, size = 2.6
+    colour = colores_libro[["verde"]], fill = colores_libro[["verde"]], shape = 21, size = 2.6
   ) +
   geom_point(
     data = puntos_abiertos,
     aes(x = t, y = a_t),
-    colour = "#196653", fill = "#FFFFFF", shape = 21, size = 2.6, stroke = 1.1
+    colour = colores_libro[["verde"]], fill = "white", shape = 21, size = 2.6, stroke = 1.1
   ) +
   # Puntos destacados en t = 2.5
   geom_point(
     aes(x = c(t_eval, t_eval), y = c(val_esc_25, val_con_25)),
-    colour = "#885A0C", size = 2.8
+    colour = colores_libro[["oro"]], size = 2.8
   ) +
   # Etiquetas directas en t = 2.5
   annotate(
     "text", x = t_eval - 0.08, y = val_con_25 + 0.045,
     label = sprintf("Continua ≈ %.4f", val_con_25),
-    hjust = 1, colour = "#1F4E79", fontface = "bold", size = 3.2
+    hjust = 1, colour = colores_libro[["azul"]], fontface = "bold", size = 3.2
   ) +
   annotate(
     "text", x = t_eval + 0.08, y = val_esc_25 - 0.04,
     label = sprintf("Escalonada = %.4f", val_esc_25),
-    hjust = 0, colour = "#196653", fontface = "bold", size = 3.2
+    hjust = 0, colour = colores_libro[["verde"]], fontface = "bold", size = 3.2
   ) +
   scale_x_continuous(breaks = c(0, 1, 2, 2.5, 3, 4), labels = c("0", "1", "2", "2.5", "3", "4")) +
   scale_y_continuous(limits = c(0.95, 1.52), breaks = seq(1.0, 1.5, by = 0.1)) +
@@ -102,7 +102,7 @@ grafico <- ggplot() +
   theme(
     panel.grid.minor = element_blank(),
     panel.grid.major.x = element_blank(),
-    plot.subtitle = element_text(colour = "#43576A", size = 10)
+    plot.subtitle = element_text(colour = colores_libro[["gris"]], size = 10)
   )
 
 print(grafico)
