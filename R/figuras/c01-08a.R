@@ -14,9 +14,9 @@ datos_30 <- tibble(
   pivot_longer(-t, names_to = "Ley", values_to = "a_t")
 
 p_largo <- ggplot(datos_30, aes(x = t, y = a_t, colour = Ley, linetype = Ley)) +
-  annotate("rect", xmin = 0, xmax = 2, ymin = -Inf, ymax = Inf, fill = "#885A0C", alpha = 0.09) +
+  annotate("rect", xmin = 0, xmax = 2, ymin = -Inf, ymax = Inf, fill = colores_libro[["oro"]], alpha = 0.09) +
   geom_line(linewidth = 1.1) +
-  scale_colour_manual(values = c("Compuesto" = "#1F4E79", "Simple" = "#196653")) +
+  scale_colour_manual(values = c("Compuesto" = colores_libro[["azul"]], "Simple" = colores_libro[["verde"]])) +
   scale_linetype_manual(values = c("Compuesto" = "solid", "Simple" = "longdash")) +
   labs(
     title = "A. Horizonte de 30 años (8 %)",
@@ -29,8 +29,8 @@ p_largo <- ggplot(datos_30, aes(x = t, y = a_t, colour = Ley, linetype = Ley)) +
   theme(
     panel.grid.minor = element_blank(),
     legend.position = "top",
-    plot.title = element_text(colour = "#1F4E79", face = "bold", size = 11),
-    plot.subtitle = element_text(colour = "#43576A", size = 9.5)
+    plot.title = element_text(colour = colores_libro[["azul"]], face = "bold", size = 11),
+    plot.subtitle = element_text(colour = colores_libro[["gris"]], size = 9.5)
   )
 
 # Panel B: Ampliación primeros 2 años (0 a 2 años)
@@ -42,17 +42,17 @@ datos_2 <- tibble(
   pivot_longer(-t, names_to = "Ley", values_to = "a_t")
 
 p_zoom <- ggplot(datos_2, aes(x = t, y = a_t, colour = Ley, linetype = Ley)) +
-  annotate("rect", xmin = 0, xmax = 1, ymin = -Inf, ymax = Inf, fill = "#196653", alpha = 0.06) +
-  annotate("rect", xmin = 1, xmax = 2, ymin = -Inf, ymax = Inf, fill = "#1F4E79", alpha = 0.06) +
-  geom_vline(xintercept = 1, colour = "#885A0C", linetype = "dotted", linewidth = 0.8) +
+  annotate("rect", xmin = 0, xmax = 1, ymin = -Inf, ymax = Inf, fill = colores_libro[["verde"]], alpha = 0.06) +
+  annotate("rect", xmin = 1, xmax = 2, ymin = -Inf, ymax = Inf, fill = colores_libro[["azul"]], alpha = 0.06) +
+  geom_vline(xintercept = 1, colour = colores_libro[["oro"]], linetype = "dotted", linewidth = 0.8) +
   geom_line(linewidth = 1.1) +
   geom_point(data = tibble(t = c(0, 1), a_t = c(1, 1.08)), inherit.aes = FALSE,
-             aes(x = t, y = a_t), colour = "#885A0C", size = 2.6) +
+             aes(x = t, y = a_t), colour = colores_libro[["oro"]], size = 2.6) +
   annotate("text", x = 0.5, y = 1.16, label = "0 < t < 1:\nSimple mayor",
-           colour = "#196653", fontface = "bold", size = 2.9) +
+           colour = colores_libro[["verde"]], fontface = "bold", size = 2.9) +
   annotate("text", x = 1.5, y = 1.02, label = "t > 1:\nCompuesto mayor",
-           colour = "#1F4E79", fontface = "bold", size = 2.9) +
-  scale_colour_manual(values = c("Compuesto" = "#1F4E79", "Simple" = "#196653")) +
+           colour = colores_libro[["azul"]], fontface = "bold", size = 2.9) +
+  scale_colour_manual(values = c("Compuesto" = colores_libro[["azul"]], "Simple" = colores_libro[["verde"]])) +
   scale_linetype_manual(values = c("Compuesto" = "solid", "Simple" = "longdash")) +
   labs(
     title = "B. Ampliación: primeros 2 años",
@@ -65,8 +65,8 @@ p_zoom <- ggplot(datos_2, aes(x = t, y = a_t, colour = Ley, linetype = Ley)) +
   theme(
     panel.grid.minor = element_blank(),
     legend.position = "top",
-    plot.title = element_text(colour = "#1F4E79", face = "bold", size = 11),
-    plot.subtitle = element_text(colour = "#43576A", size = 9.5)
+    plot.title = element_text(colour = colores_libro[["azul"]], face = "bold", size = 11),
+    plot.subtitle = element_text(colour = colores_libro[["gris"]], size = 9.5)
   )
 
 # Dos paneles con las dependencias del libro.

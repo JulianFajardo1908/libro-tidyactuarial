@@ -17,19 +17,19 @@ datos_conv <- tibble(
 grafico <- ggplot(datos_conv, aes(x = m, y = tasa, colour = Serie, linetype = Serie)) +
   # Bandas suaves Estilo B separando la zona superior (> delta) y la inferior (< delta)
   annotate("rect", xmin = 1, xmax = 365, ymin = delta * 100, ymax = 8.15,
-           fill = "#1F4E79", alpha = 0.05) +
+           fill = colores_libro[["azul"]], alpha = 0.05) +
   annotate("rect", xmin = 1, xmax = 365, ymin = 7.30, ymax = delta * 100,
-           fill = "#196653", alpha = 0.05) +
-  geom_hline(yintercept = delta * 100, colour = "#885A0C", linetype = "dotted", linewidth = 0.9) +
+           fill = colores_libro[["verde"]], alpha = 0.05) +
+  geom_hline(yintercept = delta * 100, colour = colores_libro[["oro"]], linetype = "dotted", linewidth = 0.9) +
   geom_line(linewidth = 1.1) +
   geom_point(size = 2.6) +
   annotate("text", x = 365, y = delta * 100 + 0.055,
            label = sprintf("δ = ln(1.08) ≈ %.4f %%", delta * 100),
-           hjust = 1, colour = "#885A0C", fontface = "bold", size = 3.1) +
+           hjust = 1, colour = colores_libro[["oro"]], fontface = "bold", size = 3.1) +
   scale_x_log10(breaks = m_vals, labels = as.character(m_vals)) +
   scale_colour_manual(values = c(
-    "i^(m) (nominal interés)" = "#1F4E79",
-    "d^(m) (nominal descuento)" = "#196653"
+    "i^(m) (nominal interés)" = colores_libro[["azul"]],
+    "d^(m) (nominal descuento)" = colores_libro[["verde"]]
   )) +
   scale_linetype_manual(values = c(
     "i^(m) (nominal interés)" = "solid",
@@ -45,7 +45,7 @@ grafico <- ggplot(datos_conv, aes(x = m, y = tasa, colour = Serie, linetype = Se
   theme(
     panel.grid.minor = element_blank(),
     legend.position = "top",
-    plot.subtitle = element_text(colour = "#43576A", size = 9.5)
+    plot.subtitle = element_text(colour = colores_libro[["gris"]], size = 9.5)
   )
 
 print(grafico)

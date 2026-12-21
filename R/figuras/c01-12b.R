@@ -14,31 +14,40 @@ datos_tang <- tibble(
 grafico <- ggplot(datos_tang, aes(x = t)) +
   # Banda suave Estilo B destacando el entorno cercano al origen [0, 2]
   annotate("rect", xmin = 0, xmax = 2, ymin = -Inf, ymax = Inf,
-           fill = "#885A0C", alpha = 0.07) +
-  geom_line(aes(y = exponencial, linetype = "Exponencial: a(t) = exp(δt)"),
-            colour = "#1F4E79", linewidth = 1.2) +
-  geom_line(aes(y = tangente, linetype = "Tangente en t = 0: y = 1 + δt"),
-            colour = "#196653", linewidth = 1.05) +
-  annotate("point", x = 0, y = 1, colour = "#885A0C", size = 2.8) +
+           fill = colores_libro[["oro"]], alpha = 0.07) +
+  geom_line(
+    data = tidyr::pivot_longer(datos_tang, -t, names_to = "serie",
+                               values_to = "valor"),
+    aes(y = valor, colour = serie, linetype = serie), linewidth = 1.1
+  ) +
+  annotate("point", x = 0, y = 1, colour = colores_libro[["oro"]], size = 2.8) +
   annotate("text", x = 1.4, y = 2.02, label = "Cerca de t = 0:\nexp(δt) ≈ 1 + δt",
-           colour = "#885A0C", fontface = "bold", size = 3.0) +
+           colour = colores_libro[["oro"]], fontface = "bold", size = 3.0) +
   annotate("text", x = 2.4, y = 1.02, hjust = 0, label = "Pendiente en el origen: a'(0) = δ",
-           colour = "#1F4E79", fontface = "bold", size = 3.2) +
-  scale_linetype_manual(values = c(
-    "Exponencial: a(t) = exp(δt)" = "solid",
-    "Tangente en t = 0: y = 1 + δt" = "longdash"
-  )) +
+           colour = colores_libro[["azul"]], fontface = "bold", size = 3.2) +
+  scale_colour_manual(
+    values = c(exponencial = colores_libro[["azul"]],
+               tangente = colores_libro[["verde"]]),
+    labels = c(exponencial = "Exponencial: a(t) = exp(δt)",
+               tangente = "Tangente en t = 0: y = 1 + δt")
+  ) +
+  scale_linetype_manual(
+    values = c(exponencial = "solid", tangente = "longdash"),
+    labels = c(exponencial = "Exponencial: a(t) = exp(δt)",
+               tangente = "Tangente en t = 0: y = 1 + δt")
+  ) +
   labs(
     x = "Tiempo t (años)",
     y = "Valor acumulado",
     subtitle = "Interpretación geométrica de δ = a'(0) / a(0) para δ = ln(1.08)",
+    colour = NULL,
     linetype = NULL
   ) +
   theme_minimal(base_family = "sans", base_size = 10.5) +
   theme(
     panel.grid.minor = element_blank(),
     legend.position = "top",
-    plot.subtitle = element_text(colour = "#43576A", size = 9.5)
+    plot.subtitle = element_text(colour = colores_libro[["gris"]], size = 9.5)
   )
 
 print(grafico)

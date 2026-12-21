@@ -22,17 +22,18 @@ datos_curva <- tibble(
 
 ggplot() +
   # Bandas suaves alternadas por punto porcentual (Estilo B)
-  annotate("rect", xmin = 3, xmax = 4, ymin = -Inf, ymax = Inf, fill = "#1F4E79", alpha = 0.045) +
-  annotate("rect", xmin = 5, xmax = 6, ymin = -Inf, ymax = Inf, fill = "#1F4E79", alpha = 0.045) +
-  annotate("rect", xmin = 7, xmax = 8, ymin = -Inf, ymax = Inf, fill = "#1F4E79", alpha = 0.045) +
-  geom_line(data = datos_curva, aes(x = tasa_pct, y = vp), colour = "#1F4E79", linewidth = 1.2) +
-  geom_point(data = datos_pts, aes(x = tasa_pct, y = vp), colour = "#1F4E79", size = 3.0) +
+  annotate("rect", xmin = 3, xmax = 4, ymin = -Inf, ymax = Inf, fill = colores_libro[["azul"]], alpha = 0.045) +
+  annotate("rect", xmin = 5, xmax = 6, ymin = -Inf, ymax = Inf, fill = colores_libro[["azul"]], alpha = 0.045) +
+  annotate("rect", xmin = 7, xmax = 8, ymin = -Inf, ymax = Inf, fill = colores_libro[["azul"]], alpha = 0.045) +
+  geom_line(data = datos_curva, aes(x = tasa_pct, y = vp), colour = colores_libro[["azul"]], linewidth = 1.2) +
+  geom_point(data = datos_pts, aes(x = tasa_pct, y = vp), colour = colores_libro[["azul"]], size = 3.0) +
   geom_text(
     data = datos_pts,
     aes(x = tasa_pct, y = vp, label = format(round(vp, 2), big.mark = " ", nsmall = 2)),
-    vjust = -1.1, size = 2.9, fontface = "bold", colour = "#4A5563"
+    hjust = 1.15, vjust = 1.7, size = 2.9, fontface = "bold", colour = colores_libro[["gris"]]
   ) +
-  scale_x_continuous(breaks = 3:8, labels = paste0(3:8, " %")) +
+  scale_x_continuous(breaks = 3:8, labels = paste0(3:8, " %"),
+                     expand = expansion(add = c(0.6, 0.2))) +
   scale_y_continuous(
     limits = c(2500, 3180),
     labels = function(x) format(x, big.mark = " ", scientific = FALSE)
@@ -47,6 +48,6 @@ ggplot() +
   theme(
     panel.grid.minor = element_blank(),
     panel.grid.major.x = element_blank(),
-    plot.title = element_text(colour = "#1F4E79", face = "bold", size = 11),
-    plot.subtitle = element_text(colour = "#4A5563", size = 9.5)
+    plot.title = element_text(colour = colores_libro[["azul"]], face = "bold", size = 11),
+    plot.subtitle = element_text(colour = colores_libro[["gris"]], size = 9.5)
   )

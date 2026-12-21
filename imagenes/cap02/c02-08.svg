@@ -50,7 +50,7 @@
   <!-- CAPA 4: TEXTOS, MONTOS Y NOTACIÓN -->
   <g id="capa-textos">
     <!-- Encabezado contextual -->
-    <text x="28" y="22" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" fill="#4A5563" letter-spacing="0.4">DOS CONTRATOS · UNA FECHA FOCAL · i = 6 % EA</text>
+    <text x="28" y="22" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" fill="#4A5563" letter-spacing="0.4">DOS CONTRATOS · i = 6 % EA</text>
 
     <!-- Etiqueta Fecha focal (gris oscuro/azul para evitar oro en texto pequeño) -->
     <text x="400" y="28" font-family="Arial, Liberation Sans, sans-serif" font-size="11" font-weight="700" text-anchor="middle" fill="#1F4E79" letter-spacing="0.4">FECHA FOCAL</text>
