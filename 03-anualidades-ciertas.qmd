@@ -17,7 +17,7 @@ $$
 
 ## Propósito del capítulo
 
-En el capítulo anterior estudiamos las ecuaciones de valor para corrientes generales de pagos: cada flujo se ubica en el tiempo y se traslada a una fecha focal con la ley financiera correspondiente. Muchas operaciones financieras tienen, además, una estructura adicional: los pagos son de igual monto y se hacen a intervalos regulares.
+En el capítulo anterior estudiamos las ecuaciones de valor para corrientes generales de pagos: cada flujo se ubica en el tiempo y se traslada a una fecha focal con la ley financiera correspondiente. Muchas operaciones financieras tienen, además, una estructura adicional: los pagos son de igual monto y se hacen a intervalos regulares. Es el caso con el que cerramos aquel capítulo: los 36 depósitos mensuales iguales con los que Paola quiere alcanzar una meta en tres años.
 
 Paola, contadora de formación que trabaja en el área actuarial de una aseguradora, encuentra esa estructura en casi todo lo que hace. La cuota del crédito con el que piensa comprar su carro es la misma todos los meses. Lo que ahorra para la cuota inicial de su apartamento lo deposita en montos iguales cada año. Y muchas de las rentas que la aseguradora paga a sus beneficiarios son pagos iguales durante un plazo fijo.
 
@@ -27,17 +27,19 @@ Recorreremos el tema en este orden: el valor presente y el valor acumulado de la
 
 $$
 \boxed{
+\begin{gathered}
 \text{contrato}
 \longrightarrow
 \text{calendario}
 \longrightarrow
-\text{tasa compatible}
+\text{tasa compatible}\\
 \longrightarrow
 \text{ecuación de valor}
 \longrightarrow
 \text{factor actuarial}
 \longrightarrow
 \text{auditoría}.
+\end{gathered}
 }
 $$
 
@@ -132,6 +134,9 @@ Veamos la diferencia en un diagrama antes de calcular. Usamos `plot_cash_flow()`
 ```{r}
 #| label: flujo-anualidad-inmediata
 #| fig-cap: "Cinco pagos unitarios de una anualidad inmediata."
+#| fig-alt: >-
+#|   Cinco flechas iguales hacia arriba, de una unidad cada una, en los años 1
+#|   a 5. No hay pago en el año 0.
 
 plot_cash_flow(
   C = rep(1, 5),                   # cinco pagos unitarios
@@ -150,6 +155,9 @@ plot_cash_flow(
 ```{r}
 #| label: flujo-anualidad-anticipada
 #| fig-cap: "Cinco pagos unitarios de una anualidad anticipada."
+#| fig-alt: >-
+#|   Cinco flechas iguales hacia arriba, de una unidad cada una, en los años 0
+#|   a 4. No hay pago en el año 5.
 
 plot_cash_flow(
   C = rep(1, 5),                   # cinco pagos unitarios
@@ -932,6 +940,9 @@ Antes de calcular, representemos el calendario. Para $h=3$ y pagos anuales, una 
 ```{r}
 #| label: flujo-anualidad-diferida
 #| fig-cap: "Anualidad inmediata de diez pagos, diferida tres años."
+#| fig-alt: >-
+#|   Diez flechas iguales hacia arriba, de una unidad cada una, en los años 4
+#|   a 13. No hay pagos en los primeros tres años.
 
 plot_cash_flow(
   C = rep(1, 10),                         # diez pagos unitarios
@@ -1117,7 +1128,7 @@ $$
 R_1=\frac{33.72}{a_{\angl{5}}}=\frac{33.72}{3.6048}=9.35
 $$
 
-millones por año. Es lo mismo que plantear la ecuación de valor en $t=0$ con una anualidad diferida: $24=R_1\,{}_{3|}a_{\angl{5}}$ al $12\%$.
+millones por año. Es lo mismo que plantear la ecuación de valor en $t=0$ con una anualidad diferida: $24=R_1\cdot{}_{3|}a_{\angl{5}}$ al $12\%$.
 
 **Caso 2: no se causan intereses durante la gracia.** La deuda sigue siendo de 24 millones en $t=3$, y
 
@@ -1643,6 +1654,16 @@ VF
 R\frac{(1+j_k)^{nk}-1}{j_k}
 }.
 $$
+
+Con la segunda expresión respondemos la pregunta que quedó abierta al final del capítulo 2. Si Paola quiere reunir una meta $S$ en tres años, con depósitos iguales al final de cada mes, entonces $n=3$, $k=12$, $nk=36$ y la tasa mensual es $j_{12}$. Al despejar el pago,
+
+$$
+R
+=
+S\,\frac{j_{12}}{(1+j_{12})^{36}-1}.
+$$
+
+La suma de 36 términos que escribimos entonces quedó reducida a un solo cociente.
 
 Para pagos anticipados, con
 
@@ -3044,6 +3065,9 @@ Antes de formular la ecuación, conviene visualizar la estructura temporal.
 ```{r}
 #| label: problema-fm-2-flujo
 #| fig-cap: "Tres etapas del ahorro: aportes, pausa y aportes finales."
+#| fig-alt: >-
+#|   Diez depósitos iguales en los años 0 a 9, ninguno en los años 10 a 19 y
+#|   diez depósitos menores en los años 20 a 29.
 
 flujo_relativo_fm2 <- tibble::tibble(
   t = c(0:9, 20:29),                       # años con depósito
@@ -3058,8 +3082,7 @@ flujo_relativo_fm2 |>
     title = "Estructura del fondo de ahorro de Paola",
     subtitle = "Depósitos anticipados, con una pausa de 10 años",
     x_label = "Tiempo, en años",
-    amount_label = "Depósito (altura relativa)",
-    normalize = TRUE                       # alturas relativas
+    amount_label = "Depósito (altura relativa)"
   )
 ```
 
@@ -3637,15 +3660,17 @@ Todas estas fórmulas son representaciones compactas de ecuaciones de valor, y s
 
 $$
 \boxed{
+\begin{gathered}
 \text{calendario}
 \longrightarrow
 \text{tasa compatible}
 \longrightarrow
-\text{ecuación de valor}
+\text{ecuación de valor}\\
 \longrightarrow
 \text{factor actuarial}
 \longrightarrow
 \text{auditoría}
+\end{gathered}
 }.
 $$
 
