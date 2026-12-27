@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 318" width="680" height="318" role="img" aria-labelledby="title-c03-09 desc-c03-09">
+  <title id="title-c03-09">c03-09: Pagar cada trimestre no es convertir cada mes</title>
+  <desc id="desc-c03-09">Un año dividido en doce conversiones mensuales del 1 % y cuatro pagos trimestrales de COP 7.5 millones en los meses 3, 6, 9 y 12. Tres conversiones forman la tasa trimestral, 3.0301 %.</desc>
+  <g id="capa-fondo">
+    <rect width="680" height="318" fill="#FFFFFF"/>
+    <rect x="24" y="20" width="632" height="86" rx="6" fill="#2E6B4F" fill-opacity="0.05"/>
+    <rect x="60" y="54" width="138" height="44" rx="4" fill="#B8860B" fill-opacity="0.11"/>
+    <rect x="24" y="150" width="632" height="106" rx="6" fill="#1F4E79" fill-opacity="0.045"/>
+  </g>
+  <g id="capa-ejes">
+    <line x1="60" y1="84" x2="612" y2="84" stroke="#4A5563" stroke-width="1.8"/>
+    <line x1="60" y1="84" x2="198" y2="84" stroke="#2E6B4F" stroke-width="3"/>
+    <line x1="60" y1="77" x2="60" y2="91" stroke="#B8860B" stroke-width="1.8"/>
+    <line x1="106" y1="79.5" x2="106" y2="88.5" stroke="#4A5563" stroke-width="1.3"/>
+    <line x1="152" y1="79.5" x2="152" y2="88.5" stroke="#4A5563" stroke-width="1.3"/>
+    <line x1="198" y1="77" x2="198" y2="91" stroke="#B8860B" stroke-width="1.8"/>
+    <line x1="244" y1="79.5" x2="244" y2="88.5" stroke="#4A5563" stroke-width="1.3"/>
+    <line x1="290" y1="79.5" x2="290" y2="88.5" stroke="#4A5563" stroke-width="1.3"/>
+    <line x1="336" y1="77" x2="336" y2="91" stroke="#4A5563" stroke-width="1.8"/>
+    <line x1="382" y1="79.5" x2="382" y2="88.5" stroke="#4A5563" stroke-width="1.3"/>
+    <line x1="428" y1="79.5" x2="428" y2="88.5" stroke="#4A5563" stroke-width="1.3"/>
+    <line x1="474" y1="77" x2="474" y2="91" stroke="#4A5563" stroke-width="1.8"/>
+    <line x1="520" y1="79.5" x2="520" y2="88.5" stroke="#4A5563" stroke-width="1.3"/>
+    <line x1="566" y1="79.5" x2="566" y2="88.5" stroke="#4A5563" stroke-width="1.3"/>
+    <line x1="612" y1="77" x2="612" y2="91" stroke="#4A5563" stroke-width="1.8"/>
+    <line x1="60" y1="224" x2="612" y2="224" stroke="#4A5563" stroke-width="1.8"/>
+    <line x1="60" y1="218" x2="60" y2="230" stroke="#4A5563" stroke-width="1.6"/>
+    <line x1="106" y1="220.5" x2="106" y2="227.5" stroke="#4A5563" stroke-width="1.0"/>
+    <line x1="152" y1="220.5" x2="152" y2="227.5" stroke="#4A5563" stroke-width="1.0"/>
+    <line x1="198" y1="218" x2="198" y2="230" stroke="#4A5563" stroke-width="1.6"/>
+    <line x1="244" y1="220.5" x2="244" y2="227.5" stroke="#4A5563" stroke-width="1.0"/>
+    <line x1="290" y1="220.5" x2="290" y2="227.5" stroke="#4A5563" stroke-width="1.0"/>
+    <line x1="336" y1="218" x2="336" y2="230" stroke="#4A5563" stroke-width="1.6"/>
+    <line x1="382" y1="220.5" x2="382" y2="227.5" stroke="#4A5563" stroke-width="1.0"/>
+    <line x1="428" y1="220.5" x2="428" y2="227.5" stroke="#4A5563" stroke-width="1.0"/>
+    <line x1="474" y1="218" x2="474" y2="230" stroke="#4A5563" stroke-width="1.6"/>
+    <line x1="520" y1="220.5" x2="520" y2="227.5" stroke="#4A5563" stroke-width="1.0"/>
+    <line x1="566" y1="220.5" x2="566" y2="227.5" stroke="#4A5563" stroke-width="1.0"/>
+    <line x1="612" y1="218" x2="612" y2="230" stroke="#4A5563" stroke-width="1.6"/>
+  </g>
+  <g id="capa-flujos">
+    <path d="M 60,98 L 60,114 L 198,114 L 198,98" fill="none" stroke="#B8860B" stroke-width="2"/>
+    <line x1="198" y1="114" x2="198" y2="152" stroke="#B8860B" stroke-width="2" stroke-dasharray="4,3"/>
+    <polygon points="198,158 192,146 204,146" fill="#B8860B"/>
+    <line x1="198" y1="222" x2="198" y2="192" stroke="#1F4E79" stroke-width="2.6"/>
+    <polygon points="198,182 192.5,194 203.5,194" fill="#1F4E79"/>
+    <line x1="336" y1="222" x2="336" y2="192" stroke="#1F4E79" stroke-width="2.6"/>
+    <polygon points="336,182 330.5,194 341.5,194" fill="#1F4E79"/>
+    <line x1="474" y1="222" x2="474" y2="192" stroke="#1F4E79" stroke-width="2.6"/>
+    <polygon points="474,182 468.5,194 479.5,194" fill="#1F4E79"/>
+    <line x1="612" y1="222" x2="612" y2="192" stroke="#1F4E79" stroke-width="2.6"/>
+    <polygon points="612,182 606.5,194 617.5,194" fill="#1F4E79"/>
+  </g>
+  <g id="capa-textos">
+    <text x="60" y="42" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#2E6B4F">Conversiones de la tasa, <tspan font-style="italic">m</tspan> = 12</text>
+    <text x="83" y="71" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#2E6B4F">1 %</text>
+    <text x="129" y="71" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#2E6B4F">1 %</text>
+    <text x="175" y="71" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#2E6B4F">1 %</text>
+    <text x="214" y="71" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#2E6B4F">y así cada mes</text>
+    <text x="214" y="134" font-family="Arial, Liberation Sans, sans-serif" font-size="17" font-weight="700" text-anchor="start" fill="#4A5563">(1.01)<tspan font-size="14" dy="-8">3</tspan><tspan dy="8"> − 1 = </tspan><tspan fill="#2E6B4F">3.0301 %</tspan></text>
+    <text x="60" y="174" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#1F4E79">Pagos, <tspan font-style="italic">k</tspan> = 4</text>
+    <text x="198" y="174" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#1F4E79">7.5</text>
+    <text x="336" y="174" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#1F4E79">7.5</text>
+    <text x="474" y="174" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#1F4E79">7.5</text>
+    <text x="612" y="174" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#1F4E79">7.5</text>
+    <text x="60" y="246" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#4A5563">0</text>
+    <text x="198" y="246" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#4A5563">3</text>
+    <text x="336" y="246" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#4A5563">6</text>
+    <text x="474" y="246" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#4A5563">9</text>
+    <text x="612" y="246" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#4A5563">12</text>
+    <text x="626" y="246" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#4A5563">mes</text>
+    <text x="340" y="280" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="400" text-anchor="middle" fill="#4A5563">Tasa del 12 % nominal anual, convertible mensualmente.</text>
+    <text x="340" y="300" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="400" text-anchor="middle" fill="#4A5563">Pagos en millones de COP. Se muestra el primer año.</text>
+  </g>
+</svg>

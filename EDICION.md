@@ -393,3 +393,13 @@ Quitado: nada. Modificado: hipótesis del paso 3, primera frase del ejemplo del 
 ### 27 de diciembre de 2026 · Continuidad de Paola
 
 El autor decide dejar el problema FM 2 como está y pide conciliar la maestría con el capítulo 1. §3.7: es la misma maestría; la admiten antes de lo previsto, la bonificación de USD 25 000 sigue invertida a seis años y pagaría con otros ahorros. Cifras iguales.
+
+### 27 de diciembre de 2026 · Figuras
+
+Encargo del autor: integrar las seis figuras diseñadas por Gemini. Se comprobaron fecha por fecha contra los datos del capítulo.
+
+- §3.5 c03-05 (reemplaza el borrador), §3.6 c03-06, §3.7 c03-07a, §3.9 c03-09, §3.10 c03-10a, §3.12 c03-12 (en la interpretación del problema 3, para no adelantar la respuesta).
+- Ajustes: c03-12 tenía menos de cinco pagos por año en la parte mensual y ahora tiene doce; c03-09 marca las tres conversiones del 1 %; c03-10a acerca el rótulo del octavo pago a su flecha; exponentes más legibles en c03-06 y c03-09.
+- Gráficas nuevas en R: deuda de la maestría (§3.7), fracción de la perpetuidad (§3.8) y raíz de la tasa (§3.10).
+
+Quitado: nada. Las cuatro gráficas de `plot_cash_flow()` siguen igual.

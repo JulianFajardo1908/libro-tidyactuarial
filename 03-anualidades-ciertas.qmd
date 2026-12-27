@@ -707,6 +707,23 @@ s_{\angl{n}}
 }.
 $$
 
+Con cinco pagos de una unidad al $6\%$, los dos valores se ven así:
+
+```{r}
+#| label: dos-fechas-focales
+#| echo: false
+#| out-width: "100%"
+#| fig-cap: >-
+#|   Los mismos cinco pagos valorados en dos fechas: el factor de
+#|   acumulación lleva de una a la otra.
+#| fig-alt: >-
+#|   Cinco pagos de una unidad en los tiempos 1 a 5, con una tasa del 6 %.
+#|   Valorados en el tiempo 0 dan 4.2124 y valorados en el tiempo 5 dan
+#|   5.6371. Una flecha lleva del primer valor al segundo al multiplicar por
+#|   1.3382, que es (1 + i) elevado a 5.
+knitr::include_graphics("imagenes/cap03/c03-06.svg", auto_pdf = TRUE)
+```
+
 De manera análoga,
 
 $$
@@ -945,6 +962,23 @@ a_{\angl{h+n}}-a_{\angl{h}}
 $$
 
 Se comprueba con las fórmulas cerradas: $a_{\angl{h+n}}-a_{\angl{h}}=\dfrac{(1-v^{h+n})-(1-v^h)}{i}=v^h\dfrac{1-v^n}{i}$.
+
+Con $h=3$ y $n=5$, los tres primeros pagos se cancelan en la resta y solo quedan los de $t=4,\ldots,8$.
+
+```{r}
+#| label: diferida-como-resta
+#| echo: false
+#| out-width: "100%"
+#| fig-cap: >-
+#|   Una anualidad diferida como diferencia de dos inmediatas, con h = 3 y
+#|   n = 5.
+#| fig-alt: >-
+#|   Tres líneas de tiempo del 0 al 8, con pagos de una unidad y una tasa del
+#|   6 %. La primera tiene ocho pagos y vale 6.2098. La segunda tiene los tres
+#|   primeros y vale 2.6730. Al restarlas quedan los pagos de los tiempos 4
+#|   a 8, que valen 3.5368.
+knitr::include_graphics("imagenes/cap03/c03-07a.svg", auto_pdf = TRUE)
+```
 
 ### Anualidad anticipada diferida
 
@@ -1204,6 +1238,79 @@ En el caso 1, financiarse le cuesta a Paola el equivalente a COP 29.65 millones 
 La diferencia entre las dos conclusiones no la produce el periodo sin cuotas, que es igual en los dos casos, sino la causación de intereses durante ese periodo.
 :::
 
+La siguiente gráfica muestra la deuda en los dos casos, al final de cada año y después de pagar la cuota. La distancia que aparece durante la gracia se paga después, con cuotas más altas.
+
+```{r}
+#| label: grafica-deuda-gracia
+#| echo: false
+#| fig-cap: >-
+#|   Deuda de la maestría al final de cada año, con y sin causación de
+#|   intereses durante la gracia.
+#| fig-alt: >-
+#|   Dos líneas parten de 24 millones de COP en el año 0. Con causación, la
+#|   deuda sube hasta 33.72 en el año 3; sin causación, sigue en 24. Desde el
+#|   año 4 las dos bajan con cada cuota y llegan a cero en el año 8.
+
+anios_deuda <- 0:8
+factor_saldo <- (1 - 1.12^(-(8 - anios_deuda))) / (1 - 1.12^(-5))
+
+deuda_maestria <- tibble::tibble(
+  anio = anios_deuda,
+  con = dplyr::if_else(anio <= 3, 24 * 1.12^anio,
+                       24 * 1.12^3 * factor_saldo),
+  sin = dplyr::if_else(anio <= 3, 24, 24 * factor_saldo)
+) |>
+  tidyr::pivot_longer(
+    cols = c(con, sin),
+    names_to = "caso",
+    values_to = "deuda"
+  ) |>
+  dplyr::mutate(
+    caso = dplyr::recode(
+      caso,
+      con = "Caso 1: con causación",
+      sin = "Caso 2: sin causación"
+    )
+  )
+
+ggplot2::ggplot(
+  deuda_maestria,
+  ggplot2::aes(x = anio, y = deuda, colour = caso, linetype = caso)
+) +
+  ggplot2::annotate(
+    "rect", xmin = 0, xmax = 3, ymin = 0, ymax = 38,
+    fill = colores_libro["gris"], alpha = 0.08
+  ) +
+  ggplot2::annotate(
+    "text", x = 1.5, y = 36.3, label = "Periodo de gracia",
+    colour = colores_libro["gris"], size = 3.4
+  ) +
+  ggplot2::geom_line(linewidth = 0.9) +
+  ggplot2::geom_point(size = 2, show.legend = FALSE) +
+  ggplot2::annotate(
+    "text", x = 3.15, y = 34.2, label = "33.72", hjust = 0,
+    colour = colores_libro["rojo"], size = 3.4
+  ) +
+  ggplot2::annotate(
+    "text", x = 3, y = 21.8, label = "24", hjust = 1,
+    colour = colores_libro["azul"], size = 3.4
+  ) +
+  escala_color_libro(values = colores_libro[c("rojo", "azul")]) +
+  ggplot2::scale_linetype_manual(values = c("solid", "dashed")) +
+  ggplot2::scale_x_continuous(breaks = 0:8) +
+  ggplot2::labs(
+    x = "Año",
+    y = "Deuda (millones de COP)",
+    colour = NULL,
+    linetype = NULL
+  ) +
+  ggplot2::theme_minimal() +
+  ggplot2::theme(
+    legend.position = "bottom",
+    legend.key.width = grid::unit(1.2, "cm")
+  )
+```
+
 ```{r}
 #| label: periodo-gracia-paola
 
@@ -1418,6 +1525,60 @@ $$
 Esta cantidad es el valor presente de todos los pagos posteriores al pago número $n$. También se puede ver como una perpetuidad diferida: en $t=n$, los pagos restantes forman una perpetuidad inmediata que vale $R/i$, y $v^n$ la trae a $t=0$.
 
 Visto como proporción, los primeros $n$ pagos aportan una fracción $1-v^n$ del valor de la perpetuidad. Al $6\%$, los primeros 10 pagos aportan el $44.2\%$; los primeros 20, el $68.8\%$, y los primeros 50, el $94.6\%$. Los infinitos pagos que siguen al número 50 valen, todos juntos, menos del $6\%$ del total.
+
+```{r}
+#| label: grafica-fraccion-perpetuidad
+#| echo: false
+#| fig-cap: >-
+#|   Parte del valor de una perpetuidad que aportan los primeros n pagos,
+#|   con i = 6 %.
+#| fig-alt: >-
+#|   Curva creciente que parte de 0 % y se acerca a 100 % sin llegar. Los
+#|   primeros 10 pagos aportan el 44.2 % del valor, los primeros 20 el
+#|   68.8 % y los primeros 50 el 94.6 %.
+
+fraccion_perpetuidad <- tibble::tibble(
+  n = 0:80,
+  fraccion = 1 - 1.06^(-n)
+)
+
+fraccion_marcada <- fraccion_perpetuidad |>
+  dplyr::filter(n %in% c(10, 20, 50)) |>
+  dplyr::mutate(
+    etiqueta = paste0(formatC(100 * fraccion, format = "f", digits = 1), " %")
+  )
+
+ggplot2::ggplot(
+  fraccion_perpetuidad,
+  ggplot2::aes(x = n, y = fraccion)
+) +
+  ggplot2::geom_hline(
+    yintercept = 1, linetype = "dashed", colour = colores_libro["gris"]
+  ) +
+  ggplot2::annotate(
+    "text", x = 0, y = 1.05, label = "Valor de la perpetuidad",
+    hjust = 0, colour = colores_libro["gris"], size = 3.4
+  ) +
+  ggplot2::geom_line(colour = colores_libro["azul"], linewidth = 0.9) +
+  ggplot2::geom_point(
+    data = fraccion_marcada, colour = colores_libro["oro"], size = 2.6
+  ) +
+  ggplot2::geom_text(
+    data = fraccion_marcada, ggplot2::aes(label = etiqueta),
+    hjust = -0.15, vjust = 1.5, size = 3.4, colour = colores_libro["gris"]
+  ) +
+  ggplot2::scale_x_continuous(breaks = seq(0, 80, by = 10)) +
+  ggplot2::scale_y_continuous(
+    breaks = seq(0, 1, by = 0.25),
+    labels = \(y) paste(100 * y, "%"),
+    limits = c(0, 1.08)
+  ) +
+  ggplot2::labs(
+    x = "Número de pagos, n",
+    y = "Fracción del valor total"
+  ) +
+  ggplot2::theme_minimal()
+```
 
 ::: {.callout-tip title="Ejemplo. Fondo permanente" icon=false}
 Una fundación quiere disponer de USD 2400 al final de cada año para financiar una actividad permanente. Suponga que el fondo obtiene una tasa efectiva anual constante del $6\%$.
@@ -2035,6 +2196,21 @@ j_4
 =
 0.030301.
 $$
+
+```{r}
+#| label: conversiones-y-pagos
+#| echo: false
+#| out-width: "100%"
+#| fig-cap: >-
+#|   Tres conversiones mensuales del 1 % forman la tasa del trimestre en que
+#|   se hace cada pago.
+#| fig-alt: >-
+#|   Dos líneas de tiempo de doce meses. En la primera, la tasa se convierte
+#|   cada mes al 1 %; tres conversiones dan 1.01 al cubo menos 1, que es
+#|   3.0301 %. En la segunda hay pagos de 7.5 millones de COP en los meses 3,
+#|   6, 9 y 12.
+knitr::include_graphics("imagenes/cap03/c03-09.svg", auto_pdf = TRUE)
+```
 
 El valor presente es
 
@@ -2775,7 +2951,23 @@ $$
 \boxed{\text{USD }9\,754.46}.
 $$
 
-Como debía ocurrir, $2254.46(1.05)=2367.18$. Comprobemos con `pv_flow()` que los dos calendarios valen exactamente lo que tiene el fondo.
+Como debía ocurrir, $2254.46(1.05)=2367.18$. La figura compara los dos calendarios.
+
+```{r}
+#| label: reducido-y-globo
+#| echo: false
+#| out-width: "100%"
+#| fig-cap: >-
+#|   Pago final reducido y pago globo: el mismo saldo pagado en dos fechas.
+#| fig-alt: >-
+#|   Dos calendarios que valen hoy USD 50 000 al 5 %. En el primero hay ocho
+#|   pagos de 7 500 y uno reducido de 2 367.18 en el año 9. En el segundo hay
+#|   siete pagos de 7 500 y un octavo de 9 754.46, que incluye un pago globo de
+#|   2 254.46. El globo multiplicado por 1.05 da el pago reducido.
+knitr::include_graphics("imagenes/cap03/c03-10a.svg", auto_pdf = TRUE)
+```
+
+Comprobemos con `pv_flow()` que los dos calendarios valen exactamente lo que tiene el fondo.
 
 ```{r}
 #| label: drop-balloon-pv-flow
@@ -2902,6 +3094,45 @@ mientras que
 $$
 f(0.20)\approx-21\,221.30<0.
 $$
+
+```{r}
+#| label: grafica-raiz-tasa
+#| echo: false
+#| fig-cap: >-
+#|   La función f(i) es decreciente y cruza el cero una sola vez.
+#| fig-alt: >-
+#|   Curva decreciente de f(i) para tasas entre 0 % y 20 %. Empieza en
+#|   10 000, cruza el cero cerca de 4.24 % y termina en -21 221.30.
+
+funcion_tasa <- tibble::tibble(
+  i = seq(0, 0.20, by = 0.001),
+  f = purrr::map_dbl(
+    i,
+    \(tasa) 7500 * sum((1 + tasa)^(-(1:8))) - 50000
+  )
+)
+
+ggplot2::ggplot(funcion_tasa, ggplot2::aes(x = i, y = f)) +
+  ggplot2::geom_hline(yintercept = 0, colour = colores_libro["gris"]) +
+  ggplot2::geom_line(colour = colores_libro["azul"], linewidth = 0.9) +
+  ggplot2::annotate(
+    "point", x = 0.0423946432, y = 0,
+    colour = colores_libro["rojo"], size = 2.8
+  ) +
+  ggplot2::annotate(
+    "text", x = 0.048, y = 2600, label = "raíz: 4.2395 %", hjust = 0,
+    colour = colores_libro["rojo"], size = 3.4
+  ) +
+  ggplot2::scale_x_continuous(labels = \(x) paste(100 * x, "%")) +
+  ggplot2::scale_y_continuous(
+    labels = scales::label_number(big.mark = " ", accuracy = 1)
+  ) +
+  ggplot2::labs(
+    x = "Tasa efectiva anual, i",
+    y = "f(i), en USD"
+  ) +
+  ggplot2::theme_minimal()
+```
 
 Como $f$ es continua, el teorema del valor intermedio garantiza una raíz en $(0,0.20)$, y la monotonía garantiza que es única. Resolviendo numéricamente,
 
@@ -3555,6 +3786,21 @@ $$
 #### Interpretación del resultado
 
 El cliente cambia ocho pagos de 51.60 millones por tres de 38 millones y una mensualidad de 1.61 millones para siempre, que equivale a unos 19.3 millones por año. La sustitución tiene sentido si el cliente prefiere un ingreso permanente a uno que se acaba en ocho años; en valor presente, a la tasa del $8\%$, las dos opciones son iguales.
+
+```{r}
+#| label: sustitucion-renta
+#| echo: false
+#| out-width: "100%"
+#| fig-cap: >-
+#|   Lo que queda de la renta original y el nuevo esquema, vistos desde la
+#|   fecha de sustitución.
+#| fig-alt: >-
+#|   Dos esquemas comparados en el tiempo 3, donde ambos valen 296.55 millones
+#|   de COP. La renta original tiene ocho pagos anuales de 51.60 en los años 4
+#|   a 11. El nuevo esquema tiene tres pagos anuales de 38 en los años 4 a 6 y
+#|   después pagos mensuales perpetuos de 1.61.
+knitr::include_graphics("imagenes/cap03/c03-12.svg", auto_pdf = TRUE)
+```
 
 #### Verificación con `tidyactuarial`
 
