@@ -46,7 +46,7 @@ jobs:
         uses: r-lib/actions/setup-r-dependencies@v2
         with:
           packages: |
-            any::tidyactuarial
+            github::JulianFajardo1908/tidyactuarial
             any::tidyverse
             any::knitr
             any::rmarkdown
@@ -56,7 +56,7 @@ jobs:
       - name: Verificar version de tidyactuarial
         shell: bash
         run: |
-          Rscript -e 'stopifnot(utils::packageVersion("tidyactuarial") >= "0.2.1"); print(utils::packageVersion("tidyactuarial"))'
+          Rscript -e 'stopifnot(utils::packageVersion("tidyactuarial") >= "0.3.0"); print(utils::packageVersion("tidyactuarial"))'
 
       - name: Compilar el libro en HTML
         run: quarto render --to html

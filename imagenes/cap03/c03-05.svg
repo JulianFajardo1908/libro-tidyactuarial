@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 378" width="680" height="378" role="img" aria-labelledby="title-c03-05 desc-c03-05">
+  <title id="title-c03-05">c03-05: Una unidad invertida vuelve en intereses y capital</title>
+  <desc id="desc-c03-05">Se invierte una unidad en t = 0. Cada periodo paga un interés i, desde 1 hasta n, y en n se devuelve la unidad. Debajo, una barra reparte el valor presente entre los intereses, 0.2527, y el capital, 0.7473, con i = 6 % y n = 5.</desc>
+
+  <!-- CAPA 1: FONDO Y BANDAS SUAVES (ESTILO B) -->
+  <g id="capa-fondo">
+    <rect width="680" height="378" fill="#FFFFFF"/>
+    <rect x="24" y="20" width="632" height="202" rx="6" fill="#1F4E79" fill-opacity="0.045"/>
+    <rect x="24" y="236" width="632" height="106" rx="6" fill="#2E6B4F" fill-opacity="0.045"/>
+    <line x1="24" y1="229" x2="656" y2="229" stroke="#4A5563" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.4"/>
+  </g>
+
+  <!-- CAPA 2: LÍNEA DE TIEMPO Y MARCAS -->
+  <g id="capa-ejes">
+    <line x1="56" y1="142" x2="628" y2="142" stroke="#4A5563" stroke-width="1.8"/>
+    <line x1="90" y1="136" x2="90" y2="148" stroke="#4A5563" stroke-width="1.6"/>
+    <line x1="210" y1="136" x2="210" y2="148" stroke="#4A5563" stroke-width="1.6"/>
+    <line x1="330" y1="136" x2="330" y2="148" stroke="#4A5563" stroke-width="1.6"/>
+    <line x1="570" y1="136" x2="570" y2="148" stroke="#4A5563" stroke-width="1.6"/>
+  </g>
+
+  <!-- CAPA 3: FLUJOS (FLECHAS CON POLÍGONOS, SIN MARKERS) -->
+  <g id="capa-flujos">
+    <line x1="90" y1="144" x2="90" y2="184" stroke="#9B2335" stroke-width="3.8"/>
+    <polygon points="90,197 82,182 98,182" fill="#9B2335"/>
+    <line x1="210" y1="140" x2="210" y2="104" stroke="#1F4E79" stroke-width="2.4"/>
+    <polygon points="210,93 204,106 216,106" fill="#1F4E79"/>
+    <line x1="330" y1="140" x2="330" y2="104" stroke="#1F4E79" stroke-width="2.4"/>
+    <polygon points="330,93 324,106 336,106" fill="#1F4E79"/>
+    <line x1="570" y1="140" x2="570" y2="104" stroke="#1F4E79" stroke-width="2.4"/>
+    <polygon points="570,93 564,106 576,106" fill="#1F4E79"/>
+    <line x1="570" y1="91" x2="570" y2="57" stroke="#2E6B4F" stroke-width="4.2"/>
+    <polygon points="570,44 561,59 579,59" fill="#2E6B4F"/>
+  </g>
+
+  <!-- CAPA 4: BARRA DE VALOR PRESENTE EN t = 0 (A ESCALA) -->
+  <g id="capa-barra">
+    <rect x="90" y="270" width="121.3" height="44" rx="2" fill="#1F4E79"/>
+    <rect x="211.3" y="270" width="358.7" height="44" rx="2" fill="#E1EFE7" stroke="#2E6B4F" stroke-width="2"/>
+  </g>
+
+  <!-- CAPA 5: TEXTOS, SÍMBOLOS Y ÁNGULO ACTUARIAL -->
+  <g id="capa-textos">
+    <text x="270" y="37" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#1F4E79">intereses, cada periodo</text>
+    <text x="570" y="37" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#2E6B4F">capital, al final</text>
+    <text x="210" y="84" font-family="Arial, Liberation Sans, sans-serif" font-size="18" font-weight="700" font-style="italic" text-anchor="middle" fill="#1F4E79">i</text>
+    <text x="330" y="84" font-family="Arial, Liberation Sans, sans-serif" font-size="18" font-weight="700" font-style="italic" text-anchor="middle" fill="#1F4E79">i</text>
+    <text x="550" y="122" font-family="Arial, Liberation Sans, sans-serif" font-size="18" font-weight="700" font-style="italic" text-anchor="middle" fill="#1F4E79">i</text>
+    <text x="594" y="75" font-family="Arial, Liberation Sans, sans-serif" font-size="18" font-weight="700" text-anchor="middle" fill="#2E6B4F">1</text>
+    <text x="450" y="122" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="700" text-anchor="middle" fill="#1F4E79">…</text>
+    <text x="72" y="164" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#4A5563">0</text>
+    <text x="210" y="164" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#4A5563">1</text>
+    <text x="330" y="164" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#4A5563">2</text>
+    <text x="450" y="164" font-family="Arial, Liberation Sans, sans-serif" font-size="16" font-weight="700" text-anchor="middle" fill="#4A5563">…</text>
+    <text x="570" y="164" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" font-style="italic" text-anchor="middle" fill="#4A5563">n</text>
+    <text x="90" y="214" font-family="Arial, Liberation Sans, sans-serif" font-size="18" font-weight="700" text-anchor="middle" fill="#9B2335">1</text>
+    <text x="108" y="214" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="400" text-anchor="start" fill="#9B2335">se invierte hoy</text>
+    <text x="90" y="258" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#4A5563">Valor presente en <tspan font-style="italic">t</tspan> = 0</text>
+    <text x="128" y="298" font-family="Arial, Liberation Sans, sans-serif" font-size="19" font-weight="700" font-style="italic" fill="#FFFFFF">i<tspan dx="5">a</tspan><tspan font-size="14" dx="4" dy="6">n</tspan></text>
+    <path d="M 152,291 h 14 v 14" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+    <text x="390" y="299" font-family="Arial, Liberation Sans, sans-serif" font-size="19" font-weight="700" font-style="italic" text-anchor="middle" fill="#2E6B4F">v<tspan font-size="14" dx="1" dy="-7">n</tspan></text>
+    <text x="150.7" y="334" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#1F4E79">0.2527</text>
+    <text x="390.7" y="334" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#2E6B4F">0.7473</text>
+    <text x="340" y="364" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="400" text-anchor="middle" fill="#4A5563">Con <tspan font-style="italic">i</tspan> = 6 % y <tspan font-style="italic">n</tspan> = 5, las dos partes suman 1.</text>
+  </g>
+</svg>

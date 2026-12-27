@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 360" width="680" height="360" role="img" aria-labelledby="title-c03-07a desc-c03-07a">
+  <title id="title-c03-07a">c03-07a: Una anualidad diferida es una diferencia</title>
+  <desc id="desc-c03-07a">Tres renglones. Ocho pagos en los años 1 a 8, menos tres pagos en los años 1 a 3, dejan cinco pagos en los años 4 a 8. Sus valores presentes al 6 % son 6.2098, 2.6730 y 3.5368.</desc>
+  <g id="capa-fondo">
+    <rect width="680" height="360" fill="#FFFFFF"/>
+    <rect x="24" y="56" width="632" height="64" rx="5" fill="#1F4E79" fill-opacity="0.045"/>
+    <rect x="24" y="132" width="632" height="64" rx="5" fill="#9B2335" fill-opacity="0.045"/>
+    <rect x="24" y="208" width="632" height="82" rx="5" fill="#2E6B4F" fill-opacity="0.05"/>
+    <rect x="120" y="46" width="160" height="244" rx="5" fill="#B8860B" fill-opacity="0.10"/>
+    <line x1="120" y1="46" x2="120" y2="290" stroke="#B8860B" stroke-width="1.2" stroke-dasharray="4,3" stroke-opacity="0.65"/>
+    <line x1="280" y1="46" x2="280" y2="290" stroke="#B8860B" stroke-width="1.2" stroke-dasharray="4,3" stroke-opacity="0.65"/>
+  </g>
+  <g id="capa-ejes">
+    <line x1="68" y1="104" x2="572" y2="104" stroke="#4A5563" stroke-width="1.6"/>
+    <line x1="80" y1="100" x2="80" y2="108" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="140" y1="100" x2="140" y2="108" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="200" y1="100" x2="200" y2="108" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="260" y1="100" x2="260" y2="108" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="320" y1="100" x2="320" y2="108" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="380" y1="100" x2="380" y2="108" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="440" y1="100" x2="440" y2="108" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="500" y1="100" x2="500" y2="108" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="560" y1="100" x2="560" y2="108" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="68" y1="180" x2="572" y2="180" stroke="#4A5563" stroke-width="1.6"/>
+    <line x1="80" y1="176" x2="80" y2="184" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="140" y1="176" x2="140" y2="184" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="200" y1="176" x2="200" y2="184" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="260" y1="176" x2="260" y2="184" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="320" y1="176" x2="320" y2="184" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="380" y1="176" x2="380" y2="184" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="440" y1="176" x2="440" y2="184" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="500" y1="176" x2="500" y2="184" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="560" y1="176" x2="560" y2="184" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="68" y1="256" x2="572" y2="256" stroke="#4A5563" stroke-width="1.6"/>
+    <line x1="80" y1="252" x2="80" y2="260" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="140" y1="252" x2="140" y2="260" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="200" y1="252" x2="200" y2="260" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="260" y1="252" x2="260" y2="260" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="320" y1="252" x2="320" y2="260" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="380" y1="252" x2="380" y2="260" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="440" y1="252" x2="440" y2="260" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="500" y1="252" x2="500" y2="260" stroke="#4A5563" stroke-width="1.4"/>
+    <line x1="560" y1="252" x2="560" y2="260" stroke="#4A5563" stroke-width="1.4"/>
+  </g>
+  <g id="capa-flujos">
+    <line x1="140" y1="102" x2="140" y2="83" stroke="#1F4E79" stroke-width="2.4"/>
+    <polygon points="140,74 135,84 145,84" fill="#1F4E79"/>
+    <line x1="200" y1="102" x2="200" y2="83" stroke="#1F4E79" stroke-width="2.4"/>
+    <polygon points="200,74 195,84 205,84" fill="#1F4E79"/>
+    <line x1="260" y1="102" x2="260" y2="83" stroke="#1F4E79" stroke-width="2.4"/>
+    <polygon points="260,74 255,84 265,84" fill="#1F4E79"/>
+    <line x1="320" y1="102" x2="320" y2="83" stroke="#1F4E79" stroke-width="2.4"/>
+    <polygon points="320,74 315,84 325,84" fill="#1F4E79"/>
+    <line x1="380" y1="102" x2="380" y2="83" stroke="#1F4E79" stroke-width="2.4"/>
+    <polygon points="380,74 375,84 385,84" fill="#1F4E79"/>
+    <line x1="440" y1="102" x2="440" y2="83" stroke="#1F4E79" stroke-width="2.4"/>
+    <polygon points="440,74 435,84 445,84" fill="#1F4E79"/>
+    <line x1="500" y1="102" x2="500" y2="83" stroke="#1F4E79" stroke-width="2.4"/>
+    <polygon points="500,74 495,84 505,84" fill="#1F4E79"/>
+    <line x1="560" y1="102" x2="560" y2="83" stroke="#1F4E79" stroke-width="2.4"/>
+    <polygon points="560,74 555,84 565,84" fill="#1F4E79"/>
+    <line x1="140" y1="178" x2="140" y2="159" stroke="#9B2335" stroke-width="2.4" stroke-dasharray="4,3"/>
+    <polygon points="140,150 135,160 145,160" fill="#9B2335"/>
+    <line x1="200" y1="178" x2="200" y2="159" stroke="#9B2335" stroke-width="2.4" stroke-dasharray="4,3"/>
+    <polygon points="200,150 195,160 205,160" fill="#9B2335"/>
+    <line x1="260" y1="178" x2="260" y2="159" stroke="#9B2335" stroke-width="2.4" stroke-dasharray="4,3"/>
+    <polygon points="260,150 255,160 265,160" fill="#9B2335"/>
+    <line x1="320" y1="254" x2="320" y2="235" stroke="#2E6B4F" stroke-width="3.2"/>
+    <polygon points="320,226 315,236 325,236" fill="#2E6B4F"/>
+    <line x1="380" y1="254" x2="380" y2="235" stroke="#2E6B4F" stroke-width="3.2"/>
+    <polygon points="380,226 375,236 385,236" fill="#2E6B4F"/>
+    <line x1="440" y1="254" x2="440" y2="235" stroke="#2E6B4F" stroke-width="3.2"/>
+    <polygon points="440,226 435,236 445,236" fill="#2E6B4F"/>
+    <line x1="500" y1="254" x2="500" y2="235" stroke="#2E6B4F" stroke-width="3.2"/>
+    <polygon points="500,226 495,236 505,236" fill="#2E6B4F"/>
+    <line x1="560" y1="254" x2="560" y2="235" stroke="#2E6B4F" stroke-width="3.2"/>
+    <polygon points="560,226 555,236 565,236" fill="#2E6B4F"/>
+  </g>
+  <g id="capa-textos">
+    <text x="200" y="38" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#4A5563">se cancelan</text>
+    <text x="44" y="178" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="700" text-anchor="middle" fill="#9B2335">−</text>
+    <text x="44" y="254" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="700" text-anchor="middle" fill="#2E6B4F">=</text>
+    <text x="80" y="278" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#4A5563">0</text>
+    <text x="140" y="278" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#4A5563">1</text>
+    <text x="200" y="278" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#4A5563">2</text>
+    <text x="260" y="278" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#4A5563">3</text>
+    <text x="320" y="278" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#4A5563">4</text>
+    <text x="380" y="278" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#4A5563">5</text>
+    <text x="440" y="278" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#4A5563">6</text>
+    <text x="500" y="278" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#4A5563">7</text>
+    <text x="560" y="278" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#4A5563">8</text>
+    <text x="606" y="100" font-family="Arial, Liberation Sans, sans-serif" font-size="20" font-weight="700" fill="#1F4E79"><tspan font-style="italic">a</tspan><tspan font-size="14" dx="4" dy="6">8</tspan></text>
+    <path d="M 620,93 h 14 v 14" fill="none" stroke="#1F4E79" stroke-width="1.5"/>
+    <text x="606" y="176" font-family="Arial, Liberation Sans, sans-serif" font-size="20" font-weight="700" fill="#9B2335"><tspan font-style="italic">a</tspan><tspan font-size="14" dx="4" dy="6">3</tspan></text>
+    <path d="M 620,169 h 14 v 14" fill="none" stroke="#9B2335" stroke-width="1.5"/>
+    <text x="590" y="258" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" fill="#2E6B4F">3|</text>
+    <text x="606" y="252" font-family="Arial, Liberation Sans, sans-serif" font-size="20" font-weight="700" fill="#2E6B4F"><tspan font-style="italic">a</tspan><tspan font-size="14" dx="4" dy="6">5</tspan></text>
+    <path d="M 620,245 h 14 v 14" fill="none" stroke="#2E6B4F" stroke-width="1.5"/>
+    <text x="340" y="318" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#4A5563"><tspan fill="#1F4E79">6.2098</tspan> − <tspan fill="#9B2335">2.6730</tspan> = <tspan fill="#2E6B4F">3.5368</tspan></text>
+    <text x="340" y="342" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="400" text-anchor="middle" fill="#4A5563">Pagos de una unidad, <tspan font-style="italic">i</tspan> = 6 %.</text>
+  </g>
+</svg>
