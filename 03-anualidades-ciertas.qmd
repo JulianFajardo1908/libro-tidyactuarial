@@ -2962,8 +2962,8 @@ Como debía ocurrir, $2254.46(1.05)=2367.18$. La figura compara los dos calendar
 #| fig-alt: >-
 #|   Dos calendarios que valen hoy USD 50 000 al 5 %. En el primero hay ocho
 #|   pagos de 7 500 y uno reducido de 2 367.18 en el año 9. En el segundo hay
-#|   siete pagos de 7 500 y un octavo de 9 754.46, que incluye un pago globo de
-#|   2 254.46. El globo multiplicado por 1.05 da el pago reducido.
+#|   siete pagos de 7 500 y un octavo de 9 754.46, que incluye un pago globo
+#|   de 2 254.46. El globo multiplicado por 1.05 da el pago reducido.
 knitr::include_graphics("imagenes/cap03/c03-10a.svg", auto_pdf = TRUE)
 ```
 
