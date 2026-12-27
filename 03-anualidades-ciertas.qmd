@@ -1160,9 +1160,9 @@ La misma pregunta aparece en los créditos educativos con periodo de gracia y en
 [^circular-007]: Superintendencia Financiera de Colombia, Circular Externa 007 del 17 de marzo de 2020, instrucción primera, numeral i.
 
 ::: {.callout-tip title="Ejemplo. Pagar ahora o pagar dentro de tres años" icon=false}
-Paola fue admitida a una maestría que cuesta COP 24 millones, pagaderos hoy. Tiene dos opciones:
+¿Recuerda la maestría en Ciencia Actuarial que Paola empezó a planear en el capítulo 1? La admitieron antes de lo que esperaba. El programa cuesta COP 24 millones, pagaderos hoy. La bonificación de USD 25 000 con la que pensaba financiarlo está invertida a seis años, y Paola prefiere no tocarla antes del vencimiento. Le quedan dos opciones:
 
-- **Pagar de contado** con sus ahorros, que hoy le rinden un $8\%$ efectivo anual.
+- **Pagar de contado** con otros ahorros, distintos de los del apartamento, que hoy le rinden un $8\%$ efectivo anual.
 - **Tomar un crédito educativo** del tipo “estudie hoy y pague después”: durante tres años no paga nada y luego paga cinco cuotas anuales vencidas, la primera en $t=4$. La tasa del crédito es del $12\%$ efectivo anual.
 
 El folleto del crédito no dice qué pasa con los intereses durante la gracia. Paola analiza los dos casos posibles.

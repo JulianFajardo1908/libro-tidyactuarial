@@ -389,3 +389,7 @@ Encargo del autor: incluir `financial_contract()` (tidyactuarial 0.3.0) desde es
 - §3.11: errores 12 a 15. §3.12: «Error frecuente» en los tres problemas; «entre 21 y 30 años» en el 2. §3.13: valores de control en los ejercicios 2 a 8 y ejercicio 14. §3.14: fila k corregida, contrato e identidad.
 
 Quitado: nada. Modificado: hipótesis del paso 3, primera frase del ejemplo del ahorro, «Además» por «En nuestro caso» en §3.10, «treinta años» en FM 2 y la fila k de la síntesis. Requiere tidyactuarial >= 0.3.0. Sin confirmar: autoría de Sutton en la parte I.
+
+### 27 de diciembre de 2026 · Continuidad de Paola
+
+El autor decide dejar el problema FM 2 como está y pide conciliar la maestría con el capítulo 1. §3.7: es la misma maestría; la admiten antes de lo previsto, la bonificación de USD 25 000 sigue invertida a seis años y pagaría con otros ahorros. Cifras iguales.
