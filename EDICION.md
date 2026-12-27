@@ -431,3 +431,7 @@ Encargo del autor: integrar las cinco figuras diseñadas por Gemini. Fechas, mon
 - Ajustes de forma: ángulo de a5 en c04-05a, números sobre líneas en c04-05b, monto fuera de la banda en c04-07, espacio tras el subíndice en c04-07 y c04-12, rótulo junto a la retícula en c04-10 y márgenes vacíos en c04-05a y c04-10.
 
 Quitado: nada. Las dos gráficas de `plot_cash_flow()` siguen igual. Pendiente: aprobación del autor.
+
+### 27 de diciembre de 2026 · Aprobación del capítulo 4
+
+El autor aprueba el capítulo 4 completo, con sus figuras («esta perfecto... subelo»). No se publica en la web hasta su última lectura.
