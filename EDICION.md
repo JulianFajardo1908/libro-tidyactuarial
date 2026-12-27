@@ -355,3 +355,37 @@ Julián autorizó subir la revisión y las figuras a la rama editorial. La prime
 - Se integraron 15 diagramas de Gemini adaptados en imagenes/cap02. Cada SVG tiene su PDF vectorial homónimo para impresión. Regenerarlo con librsvg al editar el original. Se sustituyeron los marcadores de flecha por polígonos explícitos, se ajustó la tipografía y se corrigió la perspectiva del acreedor en §2.14.
 - Ocho scripts de R/figuras/cap02 usan ggplot2, tibble, tidyr y patchwork. Se cargan en entornos separados. En §§2.4 y 2.10 se conserva el código docente y se oculta la salida gráfica redundante.
 - Control estático de 22 secciones, 91 etiquetas únicas, correspondencia de recursos y revisión monocromática de los 15 PDF vectoriales. Falta ejecutar en R, renderizar con Quarto en HTML y PDF sin reutilizar resultados anteriores, comprobar la lectura móvil y revisar las ocho gráficas generadas. Siguen pendientes el enlace Folger y la transición al capítulo 3. Sin autorización para fusionar ni publicar.
+
+## Capítulo 3 · Edición a fondo
+
+Base: PR 11.
+
+### 25 de diciembre de 2026 · §3.1-A, B y C aprobadas e incorporadas en la copia de trabajo
+
+A: los depósitos iguales pasan a ser el plan alternativo de vivienda (concilia con §2.16). B: párrafo nuevo con las dos preguntas de Paola. C: el recorrido anuncia los periodos de gracia. Quitado: nada. Pendiente: el ejemplo de los ocho años, en §3.6.
+
+### 25 de diciembre de 2026 · §3.2-A a E incorporadas en la copia de trabajo
+
+Aprobadas con «sigue», tras recomendar las cinco. A: enlace con Colson y Witt (cap. 2). B: título de De Witt según la portada de 1671. C: origen de la notación en el Text-Book, parte II. D: exámenes desde 1896 y fusión de 1949; Kellison, «una de las referencias». E: nota de Ulpiano ampliada. Quitado: nada. Sin confirmar: autoría de Sutton en la parte I (1882), ciudad de Kellison; Todhunter 1931 solo por títulos de reseñas.
+
+### 25 de diciembre de 2026 · §3.3-A a E aprobadas e incorporadas en la copia de trabajo
+
+A: cuatro filas nuevas en la tabla de símbolos. B: doble uso de n. C: a^(k) como valor presente. D: por qué j_k y no j_m. E: traducción de la suma de los 36 depósitos. Quitado: nada. Pendiente fuera de este capítulo: el 4 llama P al pago constante.
+
+### 27 de diciembre de 2026 · §3.4-A a D incorporadas en la copia de trabajo
+
+Incorporadas tras «sigamos con el cap 3» (sin comentario punto por punto; reversibles). A: nombre «inmediata» y términos en inglés. B: intervalos regulares en símbolos. C: por qué la suma es geométrica, y J=n. D: caso pequeño de cinco pagos al 6 % (4.2124). Quitado: nada.
+
+### 27 de diciembre de 2026 · Última repasada, §3.5 a §3.15, para revisión
+
+Encargo del autor: incluir `financial_contract()` (tidyactuarial 0.3.0) desde este capítulo y hacer una última repasada antes de publicar.
+
+- §3.5: hipótesis i > -1, i distinto de 0; caso i = 0; identidad 1 = i a + v^n en recuadro con ejemplo; figura c03-05; convenio a_0 = 0.
+- §3.6: caso i = 0; el ahorro a ocho años pasa a ser un plan anterior a fijar la compra en tres (cifras iguales).
+- §3.7: caso numérico de diferimiento y valor acumulado; la diferencia entre 12 % y 8 % sigue durante las cuotas; cálculo de la TIR de 5.66 % con `irr_flow()`.
+- §3.8: fracción del valor que aportan los primeros n pagos.
+- §3.9: depósito mensual de Paola con números (COP 401 334); apartado nuevo de `financial_contract()`.
+- §3.10: condiciones VP i < R y nR > VP.
+- §3.11: errores 12 a 15. §3.12: «Error frecuente» en los tres problemas; «entre 21 y 30 años» en el 2. §3.13: valores de control en los ejercicios 2 a 8 y ejercicio 14. §3.14: fila k corregida, contrato e identidad.
+
+Quitado: nada. Modificado: hipótesis del paso 3, primera frase del ejemplo del ahorro, «Además» por «En nuestro caso» en §3.10, «treinta años» en FM 2 y la fila k de la síntesis. Requiere tidyactuarial >= 0.3.0. Sin confirmar: autoría de Sutton en la parte I.
