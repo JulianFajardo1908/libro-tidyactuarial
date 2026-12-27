@@ -403,3 +403,7 @@ Encargo del autor: integrar las seis figuras diseñadas por Gemini. Se comprobar
 - Gráficas nuevas en R: deuda de la maestría (§3.7), fracción de la perpetuidad (§3.8) y raíz de la tasa (§3.10).
 
 Quitado: nada. Las cuatro gráficas de `plot_cash_flow()` siguen igual.
+
+### 27 de diciembre de 2026 · Aprobación
+
+El autor aprueba el capítulo 3 completo, con sus figuras («aprobado. esta super»).
