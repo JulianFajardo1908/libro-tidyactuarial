@@ -459,6 +459,23 @@ $$
 
 y como $a_{\angl{n-1}}=a_{\angl{n}}-v^n$, el numerador es $a_{\angl{n}}-nv^n$. Llegamos a la misma fórmula, esta vez con un significado muy concreto: $Q$ multiplica el valor de una escalera de anualidades diferidas.
 
+En la figura, con $n=5$, la escalera se lee por renglones: cada renglón de bloques $Q$ es una anualidad que empieza un año más tarde y tiene un pago menos.
+
+```{r}
+#| label: figura-escalera-anualidades
+#| echo: false
+#| out-width: "92%"
+#| fig-cap: >-
+#|   Una anualidad creciente es una base de nivel más una escalera de
+#|   anualidades diferidas.
+#| fig-alt: >-
+#|   Cinco columnas de bloques en los años 1 a 5. Todas tienen una base P.
+#|   Encima, la columna 2 tiene un bloque Q y la columna 5 tiene cuatro. Cada
+#|   nivel de bloques Q es una anualidad de nivel que empieza un año después
+#|   que la anterior.
+knitr::include_graphics("imagenes/cap04/c04-05a.svg", auto_pdf = TRUE)
+```
+
 ::: {.callout-important title="Resultado. Valor presente de una anualidad aritmética vencida" icon=false}
 Para
 
@@ -631,6 +648,20 @@ $$
 =
 (n+1)a_{\angl{n}}.
 $$
+
+```{r}
+#| label: figura-creciente-decreciente
+#| echo: false
+#| out-width: "92%"
+#| fig-cap: >-
+#|   La corriente creciente y la decreciente completan un rectángulo de
+#|   altura n + 1.
+#| fig-alt: >-
+#|   Cinco columnas de seis cuadros. Los azules suben de 1 a 5 y los dorados
+#|   bajan de 5 a 1, de modo que cada columna suma 6. Los valores presentes
+#|   al 6 % son 12.1469 y 13.1273, y suman 25.2742, seis veces 4.2124.
+knitr::include_graphics("imagenes/cap04/c04-05b.svg", auto_pdf = TRUE)
+```
 
 Despejando y usando la expresión de $(Ia)_{\angl{n}}$,
 
@@ -2229,6 +2260,20 @@ V_2
 \end{aligned}
 $$
 
+```{r}
+#| label: figura-fecha-focal-intermedia
+#| echo: false
+#| out-width: "92%"
+#| fig-cap: >-
+#|   Los cuatro pagos de la matrícula, valorados en t = 2.
+#| fig-alt: >-
+#|   Cuatro pagos de 10, 12, 15 y 18 millones en los años 1 a 4, valorados en
+#|   el año 2 al 6 %. El primero se acumula y vale 10.60, el segundo queda en
+#|   12.00, y los dos últimos se descuentan y valen 14.15 y 16.02. La suma es
+#|   52.77.
+knitr::include_graphics("imagenes/cap04/c04-07.svg", auto_pdf = TRUE)
+```
+
 Es la misma corriente en otra fecha: $V_2=VP(1.06)^2$. Del mismo modo, el valor acumulado en $t=4$ se obtiene con
 
 $$
@@ -3682,6 +3727,22 @@ $$
 
 millones de COP.
 
+En la figura, una franja de ancho $dt$ representa lo que se paga alrededor de $t=3$. Al descontarla se encoge, y el valor presente reúne todas las franjas descontadas.
+
+```{r}
+#| label: figura-corriente-franja
+#| echo: false
+#| out-width: "92%"
+#| fig-cap: >-
+#|   El valor presente es el área bajo la intensidad descontada.
+#| fig-alt: >-
+#|   Una recta azul sube de 12 a 22 millones por año entre los años 0 y 5.
+#|   Debajo, una curva roja discontinua sube de 12 a 18.01: es la misma
+#|   intensidad descontada. En t = 3, una franja delgada baja de 18 a 15.96.
+#|   El área bajo la curva roja es 76.28 millones, el valor presente.
+knitr::include_graphics("imagenes/cap04/c04-10.svg", auto_pdf = TRUE)
+```
+
 Como
 
 $$
@@ -5068,6 +5129,20 @@ $$
 #### Interpretación del resultado
 
 Un error frecuente es igualar $500000$ directamente con $P/0.04$, lo que da $P=20000$: ese sería el primer pago si empezara en $t=1$. Diferir el primer pago tres años permite que el capital crezca y financie un pago mayor.
+
+```{r}
+#| label: figura-perpetuidad-diferida
+#| echo: false
+#| out-width: "92%"
+#| fig-cap: >-
+#|   La fórmula de la perpetuidad da el valor en t = 3; de ahí a hoy faltan
+#|   tres años.
+#| fig-alt: >-
+#|   Una perpetuidad con pagos que crecen 2 % anual empieza en el año 4 con
+#|   23 820. Su valor en el año 3 es 595 508. Al descontarlo tres años al 6 %
+#|   se obtienen los 500 000 disponibles hoy.
+knitr::include_graphics("imagenes/cap04/c04-12.svg", auto_pdf = TRUE)
+```
 
 #### Verificación con `tidyactuarial`
 

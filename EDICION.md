@@ -422,3 +422,12 @@ Encargo del autor: «sigue el 4 […] hagamosle», con los criterios del capítu
 - Forma: seis títulos según las reglas del libro, cuatro fórmulas que se salían del margen y versión del paquete actualizada a 0.3.0.
 
 Quitado: nada. Requiere tidyactuarial >= 0.3.0. Pendiente: aprobación del autor y cinco figuras de Gemini.
+
+### 27 de diciembre de 2026 · Capítulo 4, figuras
+
+Encargo del autor: integrar las cinco figuras diseñadas por Gemini. Fechas, montos y valores comprobados contra el capítulo.
+
+- §4.5 c04-05a (escalera) y c04-05b (creciente más decreciente), §4.7 c04-07 (fecha focal en t = 2), §4.10 c04-10 (franja de la corriente continua), §4.12 c04-12 (interpretación del problema 3).
+- Ajustes de forma: ángulo de a5 en c04-05a, números sobre líneas en c04-05b, monto fuera de la banda en c04-07, espacio tras el subíndice en c04-07 y c04-12, rótulo junto a la retícula en c04-10 y márgenes vacíos en c04-05a y c04-10.
+
+Quitado: nada. Las dos gráficas de `plot_cash_flow()` siguen igual. Pendiente: aprobación del autor.

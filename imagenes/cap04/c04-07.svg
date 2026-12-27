@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 380" width="680" height="380" role="img" aria-labelledby="title-c04-07 desc-c04-07">
+  <title id="title-c04-07">c04-07: Una fecha focal en medio de la corriente</title>
+  <desc id="desc-c04-07">Cuatro pagos de 10, 12, 15 y 18 millones en los años 1 a 4, valorados en el año 2 al 6 %. El primero se acumula y vale 10.60, el segundo queda en 12.00, y los dos últimos se descuentan y valen 14.15 y 16.02. La suma es 52.77.</desc>
+
+  <!-- CAPA 1: FONDO, BANDAS Y FRANJA FECHA FOCAL (ESTILO B) -->
+  <g id="capa-fondo">
+    <rect width="680" height="380" fill="#FFFFFF"/>
+    <!-- Banda izquierda (acumula) y banda derecha (descuentan) -->
+    <rect x="24" y="38" width="316" height="298" rx="6" fill="#2E6B4F" fill-opacity="0.045"/>
+    <rect x="340" y="38" width="316" height="298" rx="6" fill="#9B2335" fill-opacity="0.045"/>
+    <!-- Franja vertical suave oro en t = 2 (x = 340) -->
+    <rect x="322" y="44" width="36" height="252" rx="4" fill="#B8860B" fill-opacity="0.11"/>
+    <!-- Línea discontinua oro en t = 2 interrumpida para no cruzar "12", "2" ni "12.00" -->
+    <line x1="340" y1="44" x2="340" y2="62" stroke="#B8860B" stroke-width="1.6" stroke-dasharray="5,4"/>
+    <line x1="340" y1="226" x2="340" y2="296" stroke="#B8860B" stroke-width="1.6" stroke-dasharray="5,4"/>
+  </g>
+
+  <!-- CAPA 2: EJE TEMPORAL Y MARCAS -->
+  <g id="capa-ejes">
+    <line x1="60" y1="152" x2="626" y2="152" stroke="#4A5563" stroke-width="1.8"/>
+    <line x1="90" y1="148" x2="90" y2="157" stroke="#4A5563" stroke-width="1.5"/>
+    <line x1="215" y1="148" x2="215" y2="157" stroke="#4A5563" stroke-width="1.5"/>
+    <line x1="340" y1="148" x2="340" y2="157" stroke="#B8860B" stroke-width="1.8"/>
+    <line x1="465" y1="148" x2="465" y2="157" stroke="#4A5563" stroke-width="1.5"/>
+    <line x1="590" y1="148" x2="590" y2="157" stroke="#4A5563" stroke-width="1.5"/>
+  </g>
+
+  <!-- CAPA 3: FLUJOS Y TRASLADOS EN ESCUADRA (POLÍGONOS, SIN MARKERS) -->
+  <g id="capa-flujos">
+    <line x1="215" y1="150" x2="215" y2="113" stroke="#1F4E79" stroke-width="2.6"/>
+    <polygon points="215,102 209.5,114 220.5,114" fill="#1F4E79"/>
+    <line x1="340" y1="150" x2="340" y2="103" stroke="#1F4E79" stroke-width="2.6"/>
+    <polygon points="340,92 334.5,104 345.5,104" fill="#1F4E79"/>
+    <line x1="465" y1="150" x2="465" y2="88" stroke="#1F4E79" stroke-width="2.6"/>
+    <polygon points="465,77 459.5,89 470.5,89" fill="#1F4E79"/>
+    <line x1="590" y1="150" x2="590" y2="73" stroke="#1F4E79" stroke-width="2.6"/>
+    <polygon points="590,62 584.5,74 595.5,74" fill="#1F4E79"/>
+
+    <!-- Traslado desde t = 1 hacia t = 2 (verde sólido, derecha) -->
+    <path d="M 215,184 L 215,232 L 316,232" fill="none" stroke="#2E6B4F" stroke-width="2.2"/>
+    <polygon points="328,232 315,226 315,238" fill="#2E6B4F"/>
+
+    <!-- Traslado desde t = 3 hacia t = 2 (rojo discontinuo, izquierda) -->
+    <path d="M 465,184 L 465,232 L 364,232" fill="none" stroke="#9B2335" stroke-width="2.2" stroke-dasharray="6,3"/>
+    <polygon points="352,232 365,226 365,238" fill="#9B2335"/>
+
+    <!-- Traslado desde t = 4 hacia t = 2 (rojo discontinuo, izquierda) -->
+    <path d="M 590,184 L 590,278 L 364,278" fill="none" stroke="#9B2335" stroke-width="2.2" stroke-dasharray="6,3"/>
+    <polygon points="352,278 365,272 365,284" fill="#9B2335"/>
+  </g>
+
+  <!-- CAPA 4: RECUADRO VALOR FINAL V_2 -->
+  <g id="capa-recuadros">
+    <rect x="266" y="296" width="148" height="40" rx="6" fill="#FFFFFF" stroke="#B8860B" stroke-width="2"/>
+  </g>
+
+  <!-- CAPA 5: TEXTOS Y RÓTULOS -->
+  <g id="capa-textos">
+    <!-- Encabezado fecha focal -->
+    <text x="340" y="34" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#B8860B">fecha focal, <tspan font-style="italic">t</tspan> = 2</text>
+
+    <!-- Montos sobre las flechas -->
+    <text x="215" y="94" font-family="Arial, Liberation Sans, sans-serif" font-size="16" font-weight="700" text-anchor="middle" fill="#1F4E79">10</text>
+    <text x="340" y="84" font-family="Arial, Liberation Sans, sans-serif" font-size="16" font-weight="700" text-anchor="middle" fill="#1F4E79">12</text>
+    <text x="465" y="69" font-family="Arial, Liberation Sans, sans-serif" font-size="16" font-weight="700" text-anchor="middle" fill="#1F4E79">15</text>
+    <text x="590" y="54" font-family="Arial, Liberation Sans, sans-serif" font-size="16" font-weight="700" text-anchor="middle" fill="#1F4E79">18</text>
+
+    <!-- Fechas debajo del eje -->
+    <text x="90" y="175" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#4A5563">0</text>
+    <text x="215" y="175" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#4A5563">1</text>
+    <text x="340" y="175" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#B8860B">2</text>
+    <text x="465" y="175" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#4A5563">3</text>
+    <text x="590" y="175" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#4A5563">4</text>
+
+    <!-- Rótulos de zona -->
+    <text x="115" y="206" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#2E6B4F">se acumula</text>
+    <text x="530" y="206" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#9B2335">se descuentan</text>
+
+    <!-- Etiquetas de los traslados -->
+    <text x="268" y="222" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#2E6B4F">× 1.06</text>
+    <text x="268" y="252" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#2E6B4F">10.60</text>
+
+    <!-- En t = 2: 12.00 sin flecha -->
+    <text x="340" y="210" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#1F4E79">12.00</text>
+
+    <!-- Desde t = 3 -->
+    <text x="412" y="222" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#9B2335">÷ 1.06</text>
+    <text x="412" y="252" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#9B2335">14.15</text>
+
+    <!-- Desde t = 4 -->
+    <text x="476" y="268" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#9B2335">÷ 1.06<tspan font-size="14" dy="-5">2</tspan></text>
+    <text x="530" y="298" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#9B2335">16.02</text>
+
+    <!-- Recuadro V_2 = 52.77 -->
+    <text x="340" y="322" font-family="Arial, Liberation Sans, sans-serif" font-size="18" font-weight="700" text-anchor="middle" fill="#1F4E79"><tspan font-style="italic">V</tspan><tspan font-size="14" dy="5">2</tspan><tspan dy="-5" dx="5">= 52.77</tspan></text>
+
+    <!-- Nota al pie -->
+    <text x="340" y="364" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="400" text-anchor="middle" fill="#4A5563">Pagos en millones de COP, <tspan font-style="italic">i</tspan> = 6 % anual.</text>
+  </g>
+</svg>

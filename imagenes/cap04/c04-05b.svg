@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 360" width="680" height="360" role="img" aria-labelledby="title-c04-05b desc-c04-05b">
+  <title id="title-c04-05b">c04-05b: Creciente más decreciente da un rectángulo</title>
+  <desc id="desc-c04-05b">Cinco columnas de seis cuadros. Los azules suben de 1 a 5 y los dorados bajan de 5 a 1, de modo que cada columna suma 6. Los valores presentes al 6 % son 12.1469 y 13.1273, y suman 25.2742, seis veces 4.2124.</desc>
+
+  <!-- CAPA 1: FONDO Y BANDAS SUAVES (ESTILO B) -->
+  <g id="capa-fondo">
+    <rect width="680" height="360" fill="#FFFFFF"/>
+    <rect x="20" y="34" width="640" height="266" rx="6" fill="#4A5563" fill-opacity="0.035"/>
+  </g>
+
+  <!-- CAPA 2: RECTÁNGULO DE CUADROS -->
+  <g id="capa-bloques">
+    <rect x="100" y="224" width="60" height="34" fill="#1F4E79" stroke="#FFFFFF" stroke-width="1.5"/>
+    <rect x="100" y="54" width="60" height="170" fill="#F8EFE0" stroke="#B8860B" stroke-width="1.6"/>
+    <line x1="101" y1="190" x2="159" y2="190" stroke="#B8860B" stroke-width="0.9" stroke-opacity="0.45"/>
+    <line x1="101" y1="156" x2="159" y2="156" stroke="#B8860B" stroke-width="0.9" stroke-opacity="0.45"/>
+    <line x1="101" y1="122" x2="159" y2="122" stroke="#B8860B" stroke-width="0.9" stroke-opacity="0.45"/>
+    <line x1="101" y1="88" x2="159" y2="88" stroke="#B8860B" stroke-width="0.9" stroke-opacity="0.45"/>
+    <rect x="180" y="190" width="60" height="68" fill="#1F4E79" stroke="#FFFFFF" stroke-width="1.5"/>
+    <line x1="181" y1="224" x2="239" y2="224" stroke="#FFFFFF" stroke-width="0.9" stroke-opacity="0.45"/>
+    <rect x="180" y="54" width="60" height="136" fill="#F8EFE0" stroke="#B8860B" stroke-width="1.6"/>
+    <line x1="181" y1="156" x2="239" y2="156" stroke="#B8860B" stroke-width="0.9" stroke-opacity="0.45"/>
+    <line x1="181" y1="122" x2="239" y2="122" stroke="#B8860B" stroke-width="0.9" stroke-opacity="0.45"/>
+    <line x1="181" y1="88" x2="239" y2="88" stroke="#B8860B" stroke-width="0.9" stroke-opacity="0.45"/>
+    <rect x="260" y="156" width="60" height="102" fill="#1F4E79" stroke="#FFFFFF" stroke-width="1.5"/>
+    <line x1="261" y1="224" x2="319" y2="224" stroke="#FFFFFF" stroke-width="0.9" stroke-opacity="0.45"/>
+    <line x1="261" y1="190" x2="319" y2="190" stroke="#FFFFFF" stroke-width="0.9" stroke-opacity="0.45"/>
+    <rect x="260" y="54" width="60" height="102" fill="#F8EFE0" stroke="#B8860B" stroke-width="1.6"/>
+    <line x1="261" y1="122" x2="319" y2="122" stroke="#B8860B" stroke-width="0.9" stroke-opacity="0.45"/>
+    <line x1="261" y1="88" x2="319" y2="88" stroke="#B8860B" stroke-width="0.9" stroke-opacity="0.45"/>
+    <rect x="340" y="122" width="60" height="136" fill="#1F4E79" stroke="#FFFFFF" stroke-width="1.5"/>
+    <line x1="341" y1="224" x2="399" y2="224" stroke="#FFFFFF" stroke-width="0.9" stroke-opacity="0.45"/>
+    <line x1="341" y1="190" x2="399" y2="190" stroke="#FFFFFF" stroke-width="0.9" stroke-opacity="0.45"/>
+    <line x1="341" y1="156" x2="399" y2="156" stroke="#FFFFFF" stroke-width="0.9" stroke-opacity="0.45"/>
+    <rect x="340" y="54" width="60" height="68" fill="#F8EFE0" stroke="#B8860B" stroke-width="1.6"/>
+    <line x1="341" y1="88" x2="399" y2="88" stroke="#B8860B" stroke-width="0.9" stroke-opacity="0.45"/>
+    <rect x="420" y="88" width="60" height="170" fill="#1F4E79" stroke="#FFFFFF" stroke-width="1.5"/>
+    <line x1="421" y1="224" x2="479" y2="224" stroke="#FFFFFF" stroke-width="0.9" stroke-opacity="0.45"/>
+    <line x1="421" y1="190" x2="479" y2="190" stroke="#FFFFFF" stroke-width="0.9" stroke-opacity="0.45"/>
+    <line x1="421" y1="156" x2="479" y2="156" stroke="#FFFFFF" stroke-width="0.9" stroke-opacity="0.45"/>
+    <line x1="421" y1="122" x2="479" y2="122" stroke="#FFFFFF" stroke-width="0.9" stroke-opacity="0.45"/>
+    <rect x="420" y="54" width="60" height="34" fill="#F8EFE0" stroke="#B8860B" stroke-width="1.6"/>
+      <rect x="201" y="112" width="18" height="20" fill="#F8EFE0"/>
+    <rect x="361" y="78" width="18" height="20" fill="#F8EFE0"/>
+    <rect x="201" y="214" width="18" height="20" fill="#1F4E79"/>
+    <rect x="361" y="180" width="18" height="20" fill="#1F4E79"/>
+  </g>
+
+  <!-- CAPA 3: EJE TEMPORAL Y LLAVE IZQUIERDA -->
+  <g id="capa-ejes">
+    <line x1="92" y1="258" x2="492" y2="258" stroke="#4A5563" stroke-width="1.8"/>
+    <line x1="130" y1="254" x2="130" y2="263" stroke="#4A5563" stroke-width="1.6"/>
+    <line x1="210" y1="254" x2="210" y2="263" stroke="#4A5563" stroke-width="1.6"/>
+    <line x1="290" y1="254" x2="290" y2="263" stroke="#4A5563" stroke-width="1.6"/>
+    <line x1="370" y1="254" x2="370" y2="263" stroke="#4A5563" stroke-width="1.6"/>
+    <line x1="450" y1="254" x2="450" y2="263" stroke="#4A5563" stroke-width="1.6"/>
+    <!-- Llave a la izquierda cubriendo toda la altura (y = 54 a 258) -->
+    <path d="M 92,54 C 84,54 84,58 84,64 L 84,146 C 84,152 80,156 76,156 C 80,156 84,160 84,166 L 84,248 C 84,254 84,258 92,258" fill="none" stroke="#4A5563" stroke-width="1.8"/>
+  </g>
+
+  <!-- CAPA 4: RECUADROS DERECHOS -->
+  <g id="capa-recuadros">
+    <!-- Recuadro (Da)_5| en oro -->
+    <rect x="502" y="76" width="146" height="62" rx="6" fill="#F8EFE0" stroke="#B8860B" stroke-width="1.8"/>
+    <!-- Recuadro (Ia)_5| en azul -->
+    <rect x="502" y="176" width="146" height="62" rx="6" fill="#FFFFFF" stroke="#1F4E79" stroke-width="1.8"/>
+  </g>
+
+  <!-- CAPA 5: TEXTOS, SÍMBOLOS Y NOTA AL PIE -->
+  <g id="capa-textos">
+    <text x="130" y="247.0" font-family="Arial, Liberation Sans, sans-serif" font-size="18" font-weight="700" text-anchor="middle" fill="#FFFFFF">1</text>
+    <text x="130" y="145.0" font-family="Arial, Liberation Sans, sans-serif" font-size="18" font-weight="700" text-anchor="middle" fill="#B8860B">5</text>
+    <text x="210" y="230.0" font-family="Arial, Liberation Sans, sans-serif" font-size="18" font-weight="700" text-anchor="middle" fill="#FFFFFF">2</text>
+    <text x="210" y="128.0" font-family="Arial, Liberation Sans, sans-serif" font-size="18" font-weight="700" text-anchor="middle" fill="#B8860B">4</text>
+    <text x="290" y="213.0" font-family="Arial, Liberation Sans, sans-serif" font-size="18" font-weight="700" text-anchor="middle" fill="#FFFFFF">3</text>
+    <text x="290" y="111.0" font-family="Arial, Liberation Sans, sans-serif" font-size="18" font-weight="700" text-anchor="middle" fill="#B8860B">3</text>
+    <text x="370" y="196.0" font-family="Arial, Liberation Sans, sans-serif" font-size="18" font-weight="700" text-anchor="middle" fill="#FFFFFF">4</text>
+    <text x="370" y="94.0" font-family="Arial, Liberation Sans, sans-serif" font-size="18" font-weight="700" text-anchor="middle" fill="#B8860B">2</text>
+    <text x="450" y="179.0" font-family="Arial, Liberation Sans, sans-serif" font-size="18" font-weight="700" text-anchor="middle" fill="#FFFFFF">5</text>
+    <text x="450" y="77.0" font-family="Arial, Liberation Sans, sans-serif" font-size="18" font-weight="700" text-anchor="middle" fill="#B8860B">1</text>
+    <text x="130" y="282" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#4A5563">1</text>
+    <text x="210" y="282" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#4A5563">2</text>
+    <text x="290" y="282" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#4A5563">3</text>
+    <text x="370" y="282" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#4A5563">4</text>
+    <text x="450" y="282" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#4A5563">5</text>
+
+    <!-- Rótulo llave izquierda: n + 1 = 6 -->
+    <text x="70" y="150" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="end" fill="#4A5563"><tspan font-style="italic">n</tspan> + 1</text>
+    <text x="70" y="170" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="end" fill="#4A5563">= 6</text>
+
+    <!-- Rótulo derecho (Da)_5| = 13.1273 -->
+    <text x="542" y="102" font-family="Arial, Liberation Sans, sans-serif" font-size="18" font-weight="700" fill="#B8860B">(D<tspan font-style="italic">a</tspan>)<tspan font-size="14" dx="3" dy="5">5</tspan></text>
+    <path d="M 581,95 h 13 v 13" fill="none" stroke="#B8860B" stroke-width="1.4"/>
+    <text x="575" y="128" font-family="Arial, Liberation Sans, sans-serif" font-size="16" font-weight="700" text-anchor="middle" fill="#B8860B">= 13.1273</text>
+
+    <!-- Rótulo derecho (Ia)_5| = 12.1469 -->
+    <text x="546" y="202" font-family="Arial, Liberation Sans, sans-serif" font-size="18" font-weight="700" fill="#1F4E79">(I<tspan font-style="italic">a</tspan>)<tspan font-size="14" dx="3" dy="5">5</tspan></text>
+    <path d="M 578,195 h 13 v 13" fill="none" stroke="#1F4E79" stroke-width="1.4"/>
+    <text x="575" y="228" font-family="Arial, Liberation Sans, sans-serif" font-size="16" font-weight="700" text-anchor="middle" fill="#1F4E79">= 12.1469</text>
+
+    <!-- Nota al pie -->
+    <text x="340" y="334" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="400" text-anchor="middle" fill="#4A5563">Con <tspan font-style="italic">i</tspan> = 6 %: 12.1469 + 13.1273 = 25.2742 = 6 (4.2124).</text>
+  </g>
+</svg>
