@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 34 680 366" width="680" height="366" role="img" aria-labelledby="title-c04-10 desc-c04-10">
+  <title id="title-c04-10">c04-10: Una corriente continua, franja por franja</title>
+  <desc id="desc-c04-10">Una recta azul sube de 12 a 22 millones por año entre los años 0 y 5. Debajo, una curva roja discontinua sube de 12 a 18.01: es la misma intensidad descontada. En t = 3, una franja delgada baja de 18 a 15.96. El área bajo la curva roja es 76.28 millones, el valor presente.</desc>
+
+  <!-- CAPA 1: FONDO Y ÁREA BAJO LA CURVA DESCONTADA (ESTILO B) -->
+  <g id="capa-fondo">
+    <rect width="680" height="400" fill="#FFFFFF"/>
+    <!-- Área sombreada bajo la curva roja descontada -->
+    <path d="M 90.0,198.0 L 99.6,196.3 L 109.2,194.7 L 118.8,193.1 L 128.4,191.4 L 138.0,189.8 L 147.6,188.2 L 157.2,186.7 L 166.8,185.1 L 176.4,183.6 L 186.0,182.0 L 195.6,180.5 L 205.2,179.0 L 214.8,177.5 L 224.4,176.1 L 234.0,174.6 L 243.6,173.2 L 253.2,171.7 L 262.8,170.3 L 272.4,168.9 L 282.0,167.5 L 291.6,166.2 L 301.2,164.8 L 310.8,163.4 L 320.4,162.1 L 330.0,160.8 L 339.6,159.5 L 349.2,158.2 L 358.8,156.9 L 368.4,155.6 L 378.0,154.4 L 387.6,153.1 L 397.2,151.9 L 406.8,150.7 L 416.4,149.5 L 426.0,148.3 L 435.6,147.1 L 445.2,146.0 L 454.8,144.8 L 464.4,143.7 L 474.0,142.5 L 483.6,141.4 L 493.2,140.3 L 502.8,139.2 L 512.4,138.1 L 522.0,137.1 L 531.6,136.0 L 541.2,134.9 L 550.8,133.9 L 560.4,132.9 L 570.0,131.9 L 570.0,330.0 L 90.0,330.0 Z" fill="#9B2335" fill-opacity="0.11"/>
+    <!-- Retícula horizontal suave -->
+    <line x1="90" y1="264.0" x2="570" y2="264.0" stroke="#4A5563" stroke-width="0.7" stroke-opacity="0.22"/>
+    <line x1="90" y1="198.0" x2="570" y2="198.0" stroke="#4A5563" stroke-width="0.7" stroke-opacity="0.22"/>
+    <line x1="90" y1="132.0" x2="570" y2="132.0" stroke="#4A5563" stroke-width="0.7" stroke-opacity="0.22"/>
+    <line x1="90" y1="66.0" x2="570" y2="66.0" stroke="#4A5563" stroke-width="0.7" stroke-opacity="0.22"/>
+  </g>
+
+  <!-- CAPA 2: FRANJA EN t = 3 -->
+  <g id="capa-franja">
+    <!-- Relleno rojo más fuerte hasta 15.96 -->
+    <rect x="371.0" y="154.4" width="14" height="175.6" fill="#9B2335" fill-opacity="0.32" stroke="#9B2335" stroke-width="1.2"/>
+    <!-- Contorno azul hasta 18 -->
+    <rect x="371.0" y="132.0" width="14" height="198.0" fill="none" stroke="#1F4E79" stroke-width="1.8"/>
+  </g>
+
+  <!-- CAPA 3: EJES Y CURVAS -->
+  <g id="capa-curvas">
+    <!-- Ejes -->
+    <line x1="90" y1="330" x2="582" y2="330" stroke="#4A5563" stroke-width="1.8"/>
+    <line x1="90" y1="54" x2="90" y2="330" stroke="#4A5563" stroke-width="1.8"/>
+    <line x1="85" y1="330.0" x2="90" y2="330.0" stroke="#4A5563" stroke-width="1.5"/>
+    <line x1="85" y1="264.0" x2="90" y2="264.0" stroke="#4A5563" stroke-width="1.5"/>
+    <line x1="85" y1="198.0" x2="90" y2="198.0" stroke="#4A5563" stroke-width="1.5"/>
+    <line x1="85" y1="132.0" x2="90" y2="132.0" stroke="#4A5563" stroke-width="1.5"/>
+    <line x1="85" y1="66.0" x2="90" y2="66.0" stroke="#4A5563" stroke-width="1.5"/>
+    <line x1="90.0" y1="330" x2="90.0" y2="336" stroke="#4A5563" stroke-width="1.5"/>
+    <line x1="186.0" y1="330" x2="186.0" y2="336" stroke="#4A5563" stroke-width="1.5"/>
+    <line x1="282.0" y1="330" x2="282.0" y2="336" stroke="#4A5563" stroke-width="1.5"/>
+    <line x1="378.0" y1="330" x2="378.0" y2="336" stroke="#4A5563" stroke-width="1.5"/>
+    <line x1="474.0" y1="330" x2="474.0" y2="336" stroke="#4A5563" stroke-width="1.5"/>
+    <line x1="570.0" y1="330" x2="570.0" y2="336" stroke="#4A5563" stroke-width="1.5"/>
+
+    <!-- Curva 1: recta azul continua c(t) = 12 + 2t -->
+    <line x1="90.0" y1="198.0" x2="570.0" y2="88.0" stroke="#1F4E79" stroke-width="2.6"/>
+
+    <!-- Curva 2: roja discontinua c(t) v(0, t) -->
+    <path d="M 90.0,198.0 L 99.6,196.3 L 109.2,194.7 L 118.8,193.1 L 128.4,191.4 L 138.0,189.8 L 147.6,188.2 L 157.2,186.7 L 166.8,185.1 L 176.4,183.6 L 186.0,182.0 L 195.6,180.5 L 205.2,179.0 L 214.8,177.5 L 224.4,176.1 L 234.0,174.6 L 243.6,173.2 L 253.2,171.7 L 262.8,170.3 L 272.4,168.9 L 282.0,167.5 L 291.6,166.2 L 301.2,164.8 L 310.8,163.4 L 320.4,162.1 L 330.0,160.8 L 339.6,159.5 L 349.2,158.2 L 358.8,156.9 L 368.4,155.6 L 378.0,154.4 L 387.6,153.1 L 397.2,151.9 L 406.8,150.7 L 416.4,149.5 L 426.0,148.3 L 435.6,147.1 L 445.2,146.0 L 454.8,144.8 L 464.4,143.7 L 474.0,142.5 L 483.6,141.4 L 493.2,140.3 L 502.8,139.2 L 512.4,138.1 L 522.0,137.1 L 531.6,136.0 L 541.2,134.9 L 550.8,133.9 L 560.4,132.9 L 570.0,131.9" fill="none" stroke="#9B2335" stroke-width="2.6" stroke-dasharray="8,4"/>
+
+    <!-- Flecha corta señalando la bajada de la franja en t = 3 (18 -> 15.96) -->
+    <line x1="395" y1="134.0" x2="395" y2="145.4" stroke="#B8860B" stroke-width="2.2"/>
+    <polygon points="395,154.4 390,145.4 400,145.4" fill="#B8860B"/>
+  </g>
+
+  <!-- CAPA 4: TEXTOS Y RÓTULOS -->
+  <g id="capa-textos">
+    <!-- Etiqueta eje vertical -->
+    <text x="34" y="192" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#4A5563" transform="rotate(-90 34 192)">millones de COP / año</text>
+    <text x="78" y="335.0" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="end" fill="#4A5563">0</text>
+    <text x="78" y="269.0" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="end" fill="#4A5563">6</text>
+    <text x="78" y="203.0" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="end" fill="#4A5563">12</text>
+    <text x="78" y="137.0" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="end" fill="#4A5563">18</text>
+    <text x="78" y="71.0" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="end" fill="#4A5563">24</text>
+    <text x="90.0" y="354" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#4A5563">0</text>
+    <text x="186.0" y="354" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#4A5563">1</text>
+    <text x="282.0" y="354" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#4A5563">2</text>
+    <text x="378.0" y="354" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#4A5563">3</text>
+    <text x="474.0" y="354" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#4A5563">4</text>
+    <text x="570.0" y="354" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#4A5563">5</text>
+    <text x="596" y="354" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#4A5563"><tspan font-style="italic">t</tspan> (años)</text>
+
+    <!-- Rótulos de las curvas -->
+    <text x="578" y="92" font-family="Arial, Liberation Sans, sans-serif" font-size="16" font-weight="700" text-anchor="start" fill="#1F4E79"><tspan font-style="italic">c</tspan>(<tspan font-style="italic">t</tspan>)</text>
+    <text x="578" y="138" font-family="Arial, Liberation Sans, sans-serif" font-size="16" font-weight="700" text-anchor="start" fill="#9B2335"><tspan font-style="italic">c</tspan>(<tspan font-style="italic">t</tspan>) <tspan font-style="italic">v</tspan>(0, <tspan font-style="italic">t</tspan>)</text>
+
+    <!-- Rótulo de descuento en la franja -->
+    <line x1="395" y1="158" x2="395" y2="182" stroke="#B8860B" stroke-width="1.2" stroke-dasharray="2,2"/>
+    <text x="404" y="188" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#B8860B">× <tspan font-style="italic">v</tspan>(0, 3) = 0.8869</text>
+
+    <!-- Rótulo dt bajo la franja (sin tocar el "3") -->
+    <text x="402" y="322" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" font-style="italic" text-anchor="start" fill="#1F4E79">dt</text>
+
+    <!-- Rótulo del área dentro del relleno rojo -->
+    <text x="234" y="258" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#9B2335">área = valor presente</text>
+    <text x="234" y="278" font-family="Arial, Liberation Sans, sans-serif" font-size="16" font-weight="700" text-anchor="middle" fill="#9B2335">= 76.28</text>
+
+    <!-- Nota al pie -->
+    <text x="340" y="384" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="400" text-anchor="middle" fill="#4A5563"><tspan font-style="italic">c</tspan>(<tspan font-style="italic">t</tspan>) = 12 + 2<tspan font-style="italic">t</tspan> millones de COP por año, fuerza de interés del 4 %.</text>
+  </g>
+</svg>

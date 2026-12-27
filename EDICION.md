@@ -407,3 +407,31 @@ Quitado: nada. Las cuatro gráficas de `plot_cash_flow()` siguen igual.
 ### 27 de diciembre de 2026 · Aprobación
 
 El autor aprueba el capítulo 3 completo, con sus figuras («aprobado. esta super»).
+
+### 27 de diciembre de 2026 · Capítulo 4, última repasada, para revisión
+
+Encargo del autor: «sigue el 4 […] hagamosle», con los criterios del capítulo 3. Base: md5 bd101816b7066490ecaa8db54b7e21f3.
+
+- §4.3 (sección nueva): tabla de notación y aviso del cambio de letra: el pago de nivel es R en el capítulo 3; aquí P es el primer pago y R, la intensidad constante.
+- §4.5: caso i = 0 e hipótesis i distinto de 0; casos pequeños de (Ia) y (Da) con n = 3.
+- §4.6: g > -1; regla de las pensiones iguales al salario mínimo (Ley 100, art. 14); ejemplo nuevo de mesadas con reajuste anual; apartado nuevo de `financial_contract()` con tres rentas; gráficas de la razón descontada y del crecimiento inverso.
+- §4.9: caso δ = 0, gráfica de los rectángulos y tamaño real del error de convergencia.
+- §4.10: gráfica de la intensidad escalonada; contrato con fuerza por tramos.
+- §4.11: errores 12 a 15. §4.12: «Error frecuente» en los tres problemas. §4.13: valores de control en los ejercicios 3 a 8 y 10 a 13; ejercicio 19.
+- Continuidad: el fondo de pensiones y el fondo de becas vienen del capítulo 1; el fondo de la matrícula se valora el día en que empieza la carrera, seis años después del capítulo 2; el arriendo del ejercicio 14 es la alternativa a la compra. Cifras iguales.
+- Forma: seis títulos según las reglas del libro, cuatro fórmulas que se salían del margen y versión del paquete actualizada a 0.3.0.
+
+Quitado: nada. Requiere tidyactuarial >= 0.3.0. Pendiente: aprobación del autor y cinco figuras de Gemini.
+
+### 27 de diciembre de 2026 · Capítulo 4, figuras
+
+Encargo del autor: integrar las cinco figuras diseñadas por Gemini. Fechas, montos y valores comprobados contra el capítulo.
+
+- §4.5 c04-05a (escalera) y c04-05b (creciente más decreciente), §4.7 c04-07 (fecha focal en t = 2), §4.10 c04-10 (franja de la corriente continua), §4.12 c04-12 (interpretación del problema 3).
+- Ajustes de forma: ángulo de a5 en c04-05a, números sobre líneas en c04-05b, monto fuera de la banda en c04-07, espacio tras el subíndice en c04-07 y c04-12, rótulo junto a la retícula en c04-10 y márgenes vacíos en c04-05a y c04-10.
+
+Quitado: nada. Las dos gráficas de `plot_cash_flow()` siguen igual. Pendiente: aprobación del autor.
+
+### 27 de diciembre de 2026 · Aprobación del capítulo 4
+
+El autor aprueba el capítulo 4 completo, con sus figuras («esta perfecto... subelo»). No se publica en la web hasta su última lectura.

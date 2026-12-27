@@ -60,7 +60,7 @@ En el capítulo anterior estudiamos anualidades ciertas con pagos iguales. Allí
 
 Sin embargo, muchos contratos conservan la regularidad de las fechas y abandonan la igualdad de los pagos. Paola lo ve todos los días. El arriendo de su apartamento sube cada año con el IPC. Sus aportes voluntarios a pensión crecen una cantidad fija cada año, al ritmo de sus aumentos de salario. La aseguradora donde trabaja paga rentas que se reajustan con la inflación, y algunos siniestros se pagan de manera prácticamente continua a lo largo del año. En ninguno de estos casos sirve una anualidad de nivel.
 
-La extensión natural es reemplazar el pago constante $P$ por una sucesión
+La extensión natural es reemplazar el pago constante $R$ del capítulo 3 por una sucesión
 
 $$
 P_1,P_2,\ldots,P_n.
@@ -74,6 +74,7 @@ Cuando el problema lo amerite, seguiremos esta secuencia:
 
 $$
 \boxed{
+\begin{gathered}
 \text{estructura contractual}
 \longrightarrow
 \text{calendario}
@@ -81,12 +82,14 @@ $$
 \text{fecha focal}
 \longrightarrow
 \text{ecuación de valor}
+\\
 \longrightarrow
 \text{desarrollo matemático}
 \longrightarrow
 \text{implementación}
 \longrightarrow
 \text{auditoría}.
+\end{gathered}
 }
 $$
 
@@ -98,7 +101,7 @@ En todo el capítulo conviene separar dos cosas. La regla que determina los pago
 
 Las anualidades con pagos variables aparecen temprano en el desarrollo de la matemática financiera. En *The Doctrine of Interest and Annuities Analytically Investigated and Explained*, publicado en 1808, Francis Baily estudió, entre otros problemas, cantidades que aumentan o disminuyen cada año y anualidades crecientes.[^baily-variable]
 
-El tratamiento se volvió más sistemático con la matemática actuarial británica del siglo XIX. En *The Theory of Finance*, publicado en 1882, George King dedicó un capítulo completo a las anualidades variables. Allí usó procesos de diferencias y sumación, estudió perpetuidades y trató de manera explícita las anualidades cuyos pagos forman progresiones geométricas.[^king-variable]
+El tratamiento se volvió más sistemático con la matemática actuarial británica del siglo XIX. En *The Theory of Finance*, publicado en 1882, George King, a quien conocimos en el capítulo 3 por la segunda parte del *Text-Book*, dedicó un capítulo completo a las anualidades variables. Allí usó procesos de diferencias y sumación, estudió perpetuidades y trató de manera explícita las anualidades cuyos pagos forman progresiones geométricas.[^king-variable]
 
 La extensión en el tiempo siguió un camino paralelo. En 1869, W. S. B. Woolhouse señaló las limitaciones de una teoría escrita solo con pagos anuales y desarrolló métodos para tratar pagos fraccionados y estructuras temporales más finas.[^woolhouse-continuous]
 
@@ -116,7 +119,27 @@ $$
 
 Ninguna de ellas exige un principio de valoración nuevo. En los tres casos planteamos una ecuación de valor y aprovechamos la estructura de los pagos, cuando la hay, para llegar a una expresión cerrada.
 
-## De pagos de nivel a corrientes variables
+## Notación y convenciones
+
+Estos son los símbolos que se agregan a los del capítulo 3.
+
+| Símbolo | Significado | Símbolo | Significado |
+|---|---|---|---|
+| $P_k$ | Pago número $k$ de la corriente | $P=P_1$ | Primer pago |
+| $Q$ | Incremento monetario constante de una progresión aritmética | $g$ | Tasa de crecimiento de una progresión geométrica |
+| $q=\dfrac{1+g}{1+i}$ | Razón descontada | $j=\dfrac{i-g}{1+g}$ | Tasa equivalente de una anualidad geométrica |
+| $(Ia)_{\angl{n}}$, $(Is)_{\angl{n}}$ | Valor presente y acumulado de los pagos $1,2,\ldots,n$ | $(Da)_{\angl{n}}$, $(Ds)_{\angl{n}}$ | Valor presente y acumulado de los pagos $n,n-1,\ldots,1$ |
+| $a(s,t)$ | Factor de acumulación entre $s$ y $t$ | $v(s,t)$ | Factor de descuento entre $s$ y $t$ |
+| $V_s$ | Valor de la corriente en la fecha focal $s$ | $\delta$, $\delta(t)$ | Fuerza de interés, constante o variable |
+| $\bar a_{\angl{n}}$, $\bar s_{\angl{n}}$ | Valor presente y acumulado de una unidad por año pagada de manera continua | $R$ | Intensidad constante de pago, por año |
+| $c(t)$ | Intensidad de pago en el instante $t$ | $\gamma$ | Fuerza de crecimiento de la intensidad |
+| $(\overline{Ia})_{\angl{n}}$ | Valor presente de la intensidad $c(t)=t$ | $(\overline{Da})_{\angl{n}}$ | Valor presente de la intensidad $c(t)=n-t$ |
+
+**Un cambio de letra.** En el capítulo 3 llamamos $R$ al pago de nivel. Aquí los pagos ya no son iguales y hay que distinguirlos, así que $P_k$ es el pago número $k$ y $P$ es el primero, el que `tidyactuarial` llama `P1`. Si todos los pagos son iguales, $P$ es el mismo $R$ de antes. La letra $R$ vuelve en la segunda mitad del capítulo como intensidad constante: ya no es lo que se paga en una fecha, sino lo que se paga por año.
+
+La letra $j$ también aparece como índice en algunas sumas. No hay riesgo de confusión: la tasa equivalente $j$ siempre va acompañada de su definición.
+
+## Corrientes de pagos variables
 
 Empecemos por el caso que ya conocemos. Considere $n$ pagos realizados al final de los periodos
 
@@ -132,7 +155,7 @@ P_k=P,
 k=1,\ldots,n,
 $$
 
-y su valor presente con una tasa efectiva $i$ por periodo es
+donde $P$ es el pago que en el capítulo 3 llamamos $R$, y su valor presente con una tasa efectiva $i$ por periodo es
 
 $$
 VP
@@ -367,11 +390,11 @@ $$
 \begin{aligned}
 (1+i)VP
 &=
-P+(P+Q)v+(P+2Q)v^2+\cdots+[P+(n-1)Q]v^{n-1},
+P+(P{+}Q)v+(P{+}2Q)v^2+\cdots+[P{+}(n{-}1)Q]v^{n-1},
 \\
 VP
 &=
-\phantom{P+{}}Pv+(P+Q)v^2+\cdots+[P+(n-2)Q]v^{n-1}+[P+(n-1)Q]v^n.
+\phantom{P+{}}Pv+(P{+}Q)v^2+\cdots+[P{+}(n{-}2)Q]v^{n-1}+[P{+}(n{-}1)Q]v^n.
 \end{aligned}
 $$
 
@@ -397,7 +420,7 @@ i\,VP
 \end{aligned}
 $$
 
-Como $i>0$, podemos dividir entre $i$:
+Si $i\neq0$, podemos dividir entre $i$:
 
 $$
 \boxed{
@@ -436,6 +459,23 @@ $$
 
 y como $a_{\angl{n-1}}=a_{\angl{n}}-v^n$, el numerador es $a_{\angl{n}}-nv^n$. Llegamos a la misma fórmula, esta vez con un significado muy concreto: $Q$ multiplica el valor de una escalera de anualidades diferidas.
 
+En la figura, con $n=5$, la escalera se lee por renglones: cada renglón de bloques $Q$ es una anualidad que empieza un año más tarde y tiene un pago menos.
+
+```{r}
+#| label: figura-escalera-anualidades
+#| echo: false
+#| out-width: "92%"
+#| fig-cap: >-
+#|   Una anualidad creciente es una base de nivel más una escalera de
+#|   anualidades diferidas.
+#| fig-alt: >-
+#|   Cinco columnas de bloques en los años 1 a 5. Todas tienen una base P.
+#|   Encima, la columna 2 tiene un bloque Q y la columna 5 tiene cuatro. Cada
+#|   nivel de bloques Q es una anualidad de nivel que empieza un año después
+#|   que la anterior.
+knitr::include_graphics("imagenes/cap04/c04-05a.svg", auto_pdf = TRUE)
+```
+
 ::: {.callout-important title="Resultado. Valor presente de una anualidad aritmética vencida" icon=false}
 Para
 
@@ -460,6 +500,16 @@ a_{\angl{n}}-nv^n
 }
 $$
 :::
+
+¿Y si $i=0$? La fórmula cerrada no se puede usar, porque el denominador se anula, pero la suma original sí. Con $v=1$, cada pago vale hoy lo mismo que en su fecha y el valor presente es el monto nominal:
+
+$$
+VP
+=
+\sum_{k=1}^{n}\left[P+(k-1)Q\right]
+=
+nP+Q\,\frac{n(n-1)}{2}.
+$$
 
 ### Factor creciente $(Ia)_{\angl{n}}$
 
@@ -516,6 +566,18 @@ $$
 }{i}.
 }
 $$
+
+Comprobemos la fórmula con un caso pequeño, $n=3$ e $i=6\%$. Término a término,
+
+$$
+v+2v^2+3v^3
+=
+0.9434+1.7800+2.5189
+=
+5.2422,
+$$
+
+y con la fórmula cerrada, $\ddot a_{\angl{3}}=2.833393$ y $3v^3=2.518858$, de modo que $(2.833393-2.518858)/0.06=5.2422$. Los dos caminos coinciden.
 
 Este factor permite reescribir la fórmula general. Como $\ddot a_{\angl{n}}=(1+i)a_{\angl{n}}$,
 
@@ -587,6 +649,20 @@ $$
 (n+1)a_{\angl{n}}.
 $$
 
+```{r}
+#| label: figura-creciente-decreciente
+#| echo: false
+#| out-width: "92%"
+#| fig-cap: >-
+#|   La corriente creciente y la decreciente completan un rectángulo de
+#|   altura n + 1.
+#| fig-alt: >-
+#|   Cinco columnas de seis cuadros. Los azules suben de 1 a 5 y los dorados
+#|   bajan de 5 a 1, de modo que cada columna suma 6. Los valores presentes
+#|   al 6 % son 12.1469 y 13.1273, y suman 25.2742, seis veces 4.2124.
+knitr::include_graphics("imagenes/cap04/c04-05b.svg", auto_pdf = TRUE)
+```
+
 Despejando y usando la expresión de $(Ia)_{\angl{n}}$,
 
 $$
@@ -626,6 +702,8 @@ $$
 =
 \frac{n-a_{\angl{n}}}{i}.
 $$
+
+Con los números del caso anterior, $a_{\angl{3}}=2.673012$ y $(Da)_{\angl{3}}=(3-2.673012)/0.06=5.4498$. Observe que $5.2422+5.4498=10.6920$, que es $4\,a_{\angl{3}}$, como exige la identidad de la suma.
 
 Multiplicando por $(1+i)^n$, y recordando que $a_{\angl{n}}(1+i)^n=s_{\angl{n}}$, se obtiene el valor acumulado:
 
@@ -843,7 +921,7 @@ En la notación matemática del libro, el incremento aritmético se escribe $Q$.
 Veamos la anualidad aritmética en una decisión de ahorro de Paola.
 
 ::: {.callout-tip title="Ejemplo. Aportes crecientes a un fondo voluntario de pensiones" icon=false}
-Paola decide hacer aportes voluntarios a un fondo de pensiones. Hará ocho aportes anuales vencidos: el primero de COP 1.0 millón, y cada año aumentará el aporte en COP 0.2 millones, al ritmo de sus aumentos de salario. El último aporte será de $1.0+7(0.2)=2.4$ millones. Para planear, Paola supone que el fondo rinde $6\%$ E.A.
+¿Recuerda el fondo voluntario de pensiones que Paola abrió en el capítulo 1? Ahora quiere sumarle un plan de largo plazo, además de lo que ya aporta. Hará ocho aportes anuales vencidos: el primero de COP 1.0 millón, y cada año aumentará el aporte en COP 0.2 millones, al ritmo de sus aumentos de salario. El último aporte será de $1.0+7(0.2)=2.4$ millones. Para planear, Paola supone que el fondo rinde $6\%$ E.A.
 
 Los datos son
 
@@ -1074,14 +1152,16 @@ $$
 Una **anualidad geométrica** es una anualidad cuyos pagos satisfacen
 
 $$
-\frac{P_{k+1}}{P_k}=1+g.
+\frac{P_{k+1}}{P_k}=1+g
 $$
+
+para una tasa constante $g>-1$, de modo que todos los pagos tienen el mismo signo.
 
 La tasa $g$ describe la evolución de los pagos. La tasa $i$ describe la ley financiera utilizada para valorarlos.
 :::
 
 ::: {.callout-note title="En Colombia: reajustes con el IPC" icon=false}
-Dos contratos muy comunes en Colombia tienen esta estructura. En el arriendo de vivienda urbana, el arrendador puede reajustar el canon cada doce meses de ejecución del contrato, en una proporción que no supere el $100\%$ del incremento del IPC del año calendario anterior.[^ley-820] Y las pensiones de vejez, invalidez y sobrevivientes se reajustan cada 1 de enero según la variación del IPC certificada por el DANE para el año anterior.[^ley-100]
+Dos contratos muy comunes en Colombia tienen esta estructura. En el arriendo de vivienda urbana, el arrendador puede reajustar el canon cada doce meses de ejecución del contrato, en una proporción que no supere el $100\%$ del incremento del IPC del año calendario anterior.[^ley-820] Y las pensiones de vejez, invalidez y sobrevivientes se reajustan cada 1 de enero según la variación del IPC certificada por el DANE para el año anterior.[^ley-100] Las que son iguales al salario mínimo siguen otra regla: suben en el mismo porcentaje que ese salario.
 
 En los dos casos, si el IPC fuera el mismo todos los años, los pagos formarían una progresión geométrica con $g$ igual a la inflación. Como el IPC futuro no se conoce, al valorar se usa un supuesto de inflación: la anualidad es cierta *dado* ese supuesto.
 :::
@@ -1223,7 +1303,44 @@ compara el crecimiento de los pagos con el descuento financiero. El valor presen
 - si $g=i$, entonces $q=1$ y todos los pagos tienen el mismo valor presente;
 - si $g>i$, entonces $q>1$ y los valores presentes aumentan: los pagos crecen más rápido de lo que se descuentan.
 
-### Una tasa equivalente: la anualidad geométrica como anualidad de nivel
+La siguiente gráfica muestra los tres casos con diez pagos, $P=4$ e $i=7\%$. Las barras son los valores presentes de los pagos, no los pagos.
+
+```{r}
+#| label: grafica-razon-descontada
+#| echo: false
+#| fig-width: 7
+#| fig-height: 3.2
+#| out-width: "95%"
+#| fig-cap: >-
+#|   Valor presente de cada pago de una anualidad geométrica, según la
+#|   relación entre g e i.
+#| fig-alt: >-
+#|   Tres paneles con diez barras cada uno e i igual a 7 %. Las barras
+#|   empiezan en 3.74. Con g igual a 4 % bajan hasta 2.89; con g igual a
+#|   7 % son todas iguales; con g igual a 10 % suben hasta 4.80.
+
+tidyr::expand_grid(
+  g = c(0.04, 0.07, 0.10),
+  periodo = 1:10
+) |>
+  dplyr::mutate(
+    valor = 4 * (1 + g)^(periodo - 1) * 1.07^(-periodo),
+    caso = factor(
+      g,
+      levels = c(0.04, 0.07, 0.10),
+      labels = c("g = 4 % < i", "g = 7 % = i", "g = 10 % > i")
+    )
+  ) |>
+  ggplot2::ggplot(ggplot2::aes(x = periodo, y = valor, fill = caso)) +
+  ggplot2::geom_col(width = 0.7, show.legend = FALSE) +
+  ggplot2::facet_wrap(ggplot2::vars(caso)) +
+  escala_relleno_libro() +
+  ggplot2::scale_x_continuous(breaks = c(1, 4, 7, 10)) +
+  ggplot2::labs(x = "Número del pago", y = "Valor presente del pago") +
+  ggplot2::theme_minimal()
+```
+
+### Tasa equivalente: la anualidad geométrica como anualidad de nivel
 
 Hay otra forma de ver $q$ que en el examen FM ahorra mucho tiempo. Si $g<i$, podemos escribir $q$ como un factor de descuento con otra tasa:
 
@@ -1261,7 +1378,7 @@ $$
 
 Una anualidad geométrica se valora, entonces, como una anualidad de nivel de $P/(1+g)$ a la tasa $j$. La identidad algebraica vale aunque $j$ sea negativa ($g>i$), pero verla como una tasa de interés es más natural cuando $g<i$.
 
-### El caso especial $g=i$
+### Caso especial $g=i$
 
 Cuando $g=i$, la fórmula cerrada da $0/0$. No es que la corriente no tenga valor: es que la deducción dividió entre $1-q$, que ahora vale cero. Volvamos a la ecuación original. Cada término vale
 
@@ -1579,10 +1696,108 @@ tabla_comparacion(
 ```
 :::
 
+En la práctica, una renta como esta se paga por mesadas. ¿Cambia algo si el reajuste sigue siendo anual? Aquí hay que tener cuidado.
+
+::: {.callout-tip title="Ejemplo. Mesadas mensuales con reajuste anual" icon=false}
+Suponga que los COP 4 millones del primer año se pagan en doce mesadas vencidas de $4/12=0.333333$ millones. Las doce mesadas de un mismo año son iguales, y cada año suben el $4\%$. La tasa sigue siendo del $7\%$ E.A.
+
+La corriente completa, mes a mes, no es geométrica: el cociente entre dos mesadas seguidas es $1$ dentro del año y $1.04$ al cambiar de año. Los años, en cambio, sí forman una progresión geométrica. Resolvamos entonces en dos pasos.
+
+**Paso 1.** Las mesadas del primer año valen, al final de ese año, $4.126766$ millones. Con $j_{12}=1.07^{1/12}-1=0.565415\,\%$,
+
+$$
+0.333333\,s_{\angl{12}\,j_{12}}
+=
+0.333333\,\frac{1.07-1}{0.00565415}
+=
+4.126766.
+$$
+
+**Paso 2.** Los diez bloques anuales forman una anualidad geométrica vencida con primer pago $4.126766$ y $g=4\%$:
+
+$$
+VP
+=
+4.126766\,
+\frac{1-(1.04/1.07)^{10}}{0.07-0.04}
+=
+\boxed{34.05}
+$$
+
+millones de COP. Son COP 1.05 millones más que con el pago anual, porque el beneficiario recibe casi todo su dinero antes de terminar cada año.
+
+```{r}
+#| label: mesadas-reajuste-anual
+#| echo: true
+
+mesada <- 4 / 12                      # mesada del primer año
+
+valor_anual <- mesada * s_angle(      # paso 1: valor al final del año
+  n = 1,
+  k = 12,                             # doce mesadas vencidas
+  i = 0.07
+)
+
+valor_presente_mesadas <- annuity_geom(
+  n = 10,                             # paso 2: diez bloques anuales
+  i = 0.07,
+  g = 0.04,                           # reajuste de un año al siguiente
+  P1 = valor_anual,
+  valuation = "present"
+)
+
+# Otro contrato: con k = 12, la mesada crece todos los meses
+valor_crecimiento_mensual <- annuity_geom(
+  n = 10,
+  k = 12,
+  i = 0.07,
+  g = 0.04,
+  P1 = mesada,
+  valuation = "present"
+)
+```
+
+Para auditar, escribimos las 120 mesadas y las descontamos una por una.
+
+```{r}
+#| label: auditoria-mesadas-reajuste-anual
+#| echo: false
+#| results: asis
+
+mesadas <- tibble::tibble(
+  mes = 1:120,
+  anio = (mes - 1) %/% 12,
+  escalonada = mesada * 1.04^anio,
+  mensual = mesada * 1.04^((mes - 1) / 12),
+  descuento = 1.07^(-mes / 12)
+) |>
+  dplyr::summarise(
+    escalonada = sum(escalonada * descuento),
+    mensual = sum(mensual * descuento)
+  )
+
+tabla_comparacion(
+  magnitud = c(
+    "Reajuste una vez por año",
+    "Crecimiento todos los meses"
+  ),
+  analitico = c(
+    dplyr::pull(mesadas, escalonada),
+    dplyr::pull(mesadas, mensual)
+  ),
+  paquete = c(valor_presente_mesadas, valor_crecimiento_mensual),
+  digits = 6,
+  titulo = "Auditoría de las mesadas (millones de COP)"
+)
+```
+
+Ojo con la segunda fila. Con `k = 12`, `annuity_geom()` convierte la tasa anual `g` a una tasa mensual y hace crecer **cada** mesada. El resultado, $34.66$, es correcto para ese contrato, pero no es el de una renta que se reajusta una vez por año.
+:::
+
 Veamos qué pasa cuando el horizonte se extiende indefinidamente.
 
 ::: {.callout-tip title="Ejemplo. Perpetuidad geométrica" icon=false}
-La universidad donde estudió Paola quiere crear un fondo que financie indefinidamente un programa de becas. El primer desembolso, dentro de un año, será de COP 30 millones, y los desembolsos crecerán un $3\%$ anual para mantener su poder de compra. El fondo obtiene una rentabilidad efectiva anual del $7.5\%$. ¿Cuánto debe aportar hoy la universidad?
+La universidad donde Paola estudió contaduría, cuyo fondo de becas conocimos en el capítulo 1, quiere crear otro fondo que financie indefinidamente un programa nuevo. El primer desembolso, dentro de un año, será de COP 30 millones, y los desembolsos crecerán un $3\%$ anual para mantener su poder de compra. El fondo obtiene una rentabilidad efectiva anual del $7.5\%$. ¿Cuánto debe aportar hoy la universidad?
 
 Como $g=3\%<i=7.5\%$, la perpetuidad tiene valor finito:
 
@@ -1630,6 +1845,78 @@ tabla_comparacion(
 ```
 :::
 
+### Varias rentas con un mismo contrato: `financial_contract()`
+
+En el capítulo 3 guardamos las condiciones de un plan con `financial_contract()`. `annuity_arith()` y `annuity_geom()` también reciben ese contrato, y eso facilita comparar rentas distintas con las mismas hipótesis.
+
+::: {.callout-tip title="Ejemplo. ¿Cuánto cuesta prometer un reajuste?" icon=false}
+La aseguradora estudia tres maneras de pagar una renta de diez pagos anuales vencidos, todas con un primer pago de COP 4 millones: sin reajuste, con un aumento fijo de COP 0.16 millones cada año y con un reajuste del $4\%$ anual. Las dos últimas empiezan igual, porque el $4\%$ de 4 millones es justamente 0.16. ¿Cuánto debe reservar en cada caso, si valora al $7\%$ E.A.?
+
+Con $a_{\angl{10}}=7.023582$ y $v^{10}=0.508349$, la renta sin reajuste vale $4(7.023582)=28.09$ millones. La del aumento fijo agrega la parte creciente:
+
+$$
+VP
+=
+28.094326
++
+0.16\,
+\frac{7.023582-10(0.508349)}{0.07}
+=
+\boxed{32.53}
+$$
+
+millones de COP. La del reajuste porcentual es la que ya calculamos, $33.00$ millones.
+
+```{r}
+#| label: rentas-mismo-contrato
+#| echo: true
+
+condiciones <- financial_contract(
+  i = 0.07,                    # tasa de valoración, efectiva anual
+  n = 10                       # diez años
+)
+
+rentas <- tibble::tibble(
+  renta = c("Sin reajuste", "Aumento fijo", "Reajuste del 4 %"),
+  al_7 = c(
+    4 * (condiciones |> a_angle()),
+    condiciones |>
+      annuity_arith(pattern = "custom", P1 = 4, g = 0.16),  # g es Q
+    condiciones |>
+      annuity_geom(P1 = 4, g = 0.04)                        # g es tasa
+  ),
+  al_8 = c(                    # solo se escribe la tasa que cambia
+    4 * (condiciones |> a_angle(i = 0.08)),
+    condiciones |>
+      annuity_arith(i = 0.08, pattern = "custom", P1 = 4, g = 0.16),
+    condiciones |>
+      annuity_geom(i = 0.08, P1 = 4, g = 0.04)
+  )
+)
+```
+
+```{r}
+#| label: tabla-rentas-mismo-contrato
+#| echo: false
+#| results: asis
+
+tabla_resultado(
+  rentas |>
+    dplyr::rename(
+      Renta = renta,
+      `Valor al 7 %` = al_7,
+      `Valor al 8 %` = al_8
+    ),
+  titulo = "Valor presente de las tres rentas (millones de COP)",
+  digits = 2
+)
+```
+
+Prometer el reajuste del $4\%$ cuesta hoy COP 4.91 millones más que pagar una renta fija. Frente al aumento de 0.16 millones, la diferencia es apenas de 0.47: las dos rentas se separan poco a poco, y el último pago es de 5.69 millones en una y de 5.44 en la otra.
+:::
+
+Fíjese en que el contrato guarda la tasa y el plazo, que son iguales para las tres rentas. El primer pago y la regla de crecimiento se escriben en cada llamada, porque son lo que las distingue. Es la misma separación entre ley financiera y estructura contractual con que abrimos el capítulo.
+
 ### Problema inverso: determinación de la tasa de crecimiento
 
 Volvamos a la renta reajustable. La aseguradora quiere ofrecer una renta de diez pagos anuales vencidos con un primer pago de COP 4 millones, valorada al $7\%$, y tiene COP 35 millones para respaldarla. Paola debe responder: ¿qué tasa de reajuste $g$ puede prometer?
@@ -1657,7 +1944,54 @@ La incógnita aparece a la vez en una potencia y en el denominador, así que no 
 - con $g=0$, la renta es de nivel y $VP(0)=4a_{\angl{10}}=28.09$;
 - con $g=0.07=i$, estamos en el caso especial y $VP(0.07)=10(4)/1.07=37.38$.
 
-Como $28.09<35<37.38$ y $VP$ es continua, el teorema del valor intermedio garantiza una solución en $(0,\,0.07)$; como es estrictamente creciente, esa solución es única. La resolvemos con `solve_value()`, usando precisamente ese intervalo.
+Como $28.09<35<37.38$ y $VP$ es continua, el teorema del valor intermedio garantiza una solución en $(0,\,0.07)$; como es estrictamente creciente, esa solución es única.
+
+```{r}
+#| label: grafica-crecimiento-inverso
+#| echo: false
+#| fig-cap: >-
+#|   El valor presente crece con g y pasa una sola vez por el objetivo de
+#|   COP 35 millones.
+#| fig-alt: >-
+#|   Curva creciente del valor presente para g entre 0 % y 7 %. Empieza en
+#|   28.09, termina en 37.38 y cruza la recta horizontal de 35 en 5.42 %.
+
+tibble::tibble(
+  g = seq(0, 0.07, by = 0.001),
+  valor = purrr::map_dbl(
+    g,
+    \(tasa) sum(4 * (1 + tasa)^(0:9) * 1.07^(-(1:10)))
+  )
+) |>
+  ggplot2::ggplot(ggplot2::aes(x = g, y = valor)) +
+  ggplot2::geom_hline(
+    yintercept = 35, colour = colores_libro["gris"], linetype = "dashed"
+  ) +
+  ggplot2::geom_line(colour = colores_libro["azul"], linewidth = 0.9) +
+  ggplot2::annotate(
+    "point", x = 0.054238, y = 35,
+    colour = colores_libro["rojo"], size = 2.8
+  ) +
+  ggplot2::annotate(
+    "text", x = 0.0555, y = 34.4, label = "g = 5.4238 %", hjust = 0,
+    colour = colores_libro["rojo"], size = 3.4
+  ) +
+  ggplot2::annotate(
+    "text", x = 0, y = 35.5, label = "objetivo: 35", hjust = 0,
+    colour = colores_libro["gris"], size = 3.4
+  ) +
+  ggplot2::scale_x_continuous(
+    breaks = seq(0, 0.07, by = 0.01),
+    labels = \(x) paste(100 * x, "%")
+  ) +
+  ggplot2::labs(
+    x = "Tasa de reajuste, g",
+    y = "Valor presente (millones de COP)"
+  ) +
+  ggplot2::theme_minimal()
+```
+
+La resolvemos con `solve_value()`, usando precisamente ese intervalo.
 
 ```{r}
 #| label: crecimiento-inverso-anualidad-geometrica
@@ -1853,7 +2187,7 @@ Cuando desaparecen la periodicidad o la regla algebraica, el principio de valora
 Para una corriente discreta general usamos las funciones que ya conocemos del capítulo 2: `pv_flow()` y `fv_flow()` reciben los pagos con sus fechas y reproducen la ecuación de valor.
 
 ::: {.callout-tip title="Ejemplo. Un fondo para la matrícula" icon=false}
-En el capítulo 2, los padres de Paola planeaban el ahorro para la universidad de su hermano menor. Ahora quieren constituir hoy un fondo que cubra los pagos de COP 10, 12, 15 y 18 millones al final de los años 1, 2, 3 y 4 de la carrera. El fondo rinde $6\%$ E.A.
+En el capítulo 2, los padres de Paola planeaban reunir COP 11.5 millones en seis años para la matrícula universitaria de su hermano menor. Esa meta alcanza para poco más que el primer pago. Ahora quieren saber cuánto debe haber en el fondo el día en que empiece la carrera, que será nuestro $t=0$, para cubrir los pagos de COP 10, 12, 15 y 18 millones al final de los años 1, 2, 3 y 4. El fondo rinde $6\%$ E.A.
 
 Antes de buscar una fórmula, clasifiquemos la corriente. Las diferencias entre pagos consecutivos son $2,3,3$ y los cocientes son $1.2,\,1.25,\,1.2$: ni las unas ni los otros son constantes. La corriente no es aritmética ni geométrica, así que la valoramos directamente.
 
@@ -1879,7 +2213,7 @@ VP=46.97
 }
 $$
 
-millones de COP: eso es lo que los padres de Paola deben depositar hoy.
+millones de COP: eso es lo que debe haber en el fondo el día en que empiece la carrera.
 
 ```{r}
 #| label: corriente-general-pagos-educativos
@@ -1925,6 +2259,20 @@ V_2
 \boxed{52.77}.
 \end{aligned}
 $$
+
+```{r}
+#| label: figura-fecha-focal-intermedia
+#| echo: false
+#| out-width: "92%"
+#| fig-cap: >-
+#|   Los cuatro pagos de la matrícula, valorados en t = 2.
+#| fig-alt: >-
+#|   Cuatro pagos de 10, 12, 15 y 18 millones en los años 1 a 4, valorados en
+#|   el año 2 al 6 %. El primero se acumula y vale 10.60, el segundo queda en
+#|   12.00, y los dos últimos se descuentan y valen 14.15 y 16.02. La suma es
+#|   52.77.
+knitr::include_graphics("imagenes/cap04/c04-07.svg", auto_pdf = TRUE)
+```
 
 Es la misma corriente en otra fecha: $V_2=VP(1.06)^2$. Del mismo modo, el valor acumulado en $t=4$ se obtiene con
 
@@ -2050,7 +2398,7 @@ Una tasa spot asociada al vencimiento $t_k$ descuenta directamente desde la fech
 
 La construcción de curvas spot, las tasas forward, las relaciones de no arbitraje y el *bootstrapping* los estudiaremos en el capítulo dedicado a la estructura temporal de tasas.
 
-## De pagos fraccionados a pagos continuos
+## Pagos fraccionados y pagos continuos
 
 Las anualidades que hemos visto hacen un número finito de pagos en cada unidad de tiempo. Hay situaciones, sin embargo, en las que los pagos son tan frecuentes que conviene pensarlos como un flujo continuo. En una aseguradora, por ejemplo, los siniestros de una línea grande de negocio se pagan prácticamente todos los días del año. Para llegar a ese modelo, aumentemos poco a poco la frecuencia de pago y veamos a dónde converge el valor.
 
@@ -2144,7 +2492,7 @@ v^{(r-1)/k}
 v^{-1/k}\,a_{\angl{n}}^{(k)}.
 $$
 
-### De la suma discreta a una integral
+### Límite de la suma discreta
 
 Defina
 
@@ -2201,6 +2549,47 @@ a_{\angl{n}}^{(k)}
 \int_0^n v^t\,dt.
 }
 $$
+
+En la gráfica, cada rectángulo es un pago de $1/k$ ya descontado, y la curva es $v^t$. Tomamos $i=20\%$, más alta de lo usual, para que la diferencia se vea.
+
+```{r}
+#| label: grafica-suma-riemann
+#| echo: false
+#| fig-width: 7
+#| fig-height: 3.2
+#| out-width: "95%"
+#| fig-cap: >-
+#|   El valor de los pagos fraccionados se acerca al área bajo la curva
+#|   cuando aumenta k (n = 5 años, i = 20 %).
+#| fig-alt: >-
+#|   Tres paneles con la misma curva decreciente, que va de 1 a 0.40 en
+#|   cinco años. Debajo hay rectángulos de ancho 1, 1/2 y 1/6. Con más
+#|   pagos por año, los rectángulos dejan menos espacio bajo la curva.
+
+rectangulos <- tibble::tibble(k = c(1, 2, 6)) |>
+  dplyr::mutate(r = purrr::map(k, \(x) seq_len(5 * x))) |>
+  tidyr::unnest(r) |>
+  dplyr::mutate(
+    desde = (r - 1) / k,
+    hasta = r / k,
+    altura = 1.2^(-hasta),
+    panel = paste("k =", k)
+  )
+
+ggplot2::ggplot(rectangulos) +
+  ggplot2::geom_rect(
+    ggplot2::aes(xmin = desde, xmax = hasta, ymin = 0, ymax = altura),
+    fill = colores_libro["azul"], alpha = 0.25,
+    colour = colores_libro["azul"], linewidth = 0.3
+  ) +
+  ggplot2::geom_function(
+    fun = \(t) 1.2^(-t),
+    colour = colores_libro["rojo"], linewidth = 0.9
+  ) +
+  ggplot2::facet_wrap(ggplot2::vars(panel)) +
+  ggplot2::labs(x = "Tiempo, en años", y = "Factor de descuento") +
+  ggplot2::theme_minimal()
+```
 
 **Una cota explícita.** Para $v^t$ podemos ir más lejos y medir cuánto se aleja la suma de la integral. Lo hacemos en cuatro pasos.
 
@@ -2319,6 +2708,8 @@ $$
 }
 $$
 
+La fórmula supone $\delta\neq0$. Si $\delta=0$, el integrando es $1$ y $\bar a_{\angl{n}}=n$: sin interés, el valor presente es lo que se paga en total.
+
 La comparación con las anualidades discretas es inmediata. Todas comparten el numerador $1-v^n$: $a_{\angl{n}}=(1-v^n)/i$, $a_{\angl{n}}^{(k)}=(1-v^n)/i^{(k)}$, $\ddot a_{\angl{n}}=(1-v^n)/d$ y $\bar a_{\angl{n}}=(1-v^n)/\delta$. Fíjese además en que, cuando $k\to\infty$, la tasa nominal $i^{(k)}$ tiende a la fuerza de interés $\delta$, como vimos en el capítulo 1: es otra forma de ver el mismo límite. Por eso,
 
 $$
@@ -2433,7 +2824,7 @@ knitr::kable(
 )
 ```
 
-La anualidad continua vale $\bar a_{\angl{5}}=4.337508$. En cada fila, el valor vencido queda por debajo y el anticipado por encima, como predice la cota. Además, la distancia al valor continuo se reduce más o menos en la misma proporción en que aumenta $k$: al pasar de 52 a 365 pagos por año, la frecuencia se multiplica por 7 y el error cae en un factor parecido.
+La anualidad continua vale $\bar a_{\angl{5}}=4.337508$. En cada fila, el valor vencido queda por debajo y el anticipado por encima, como predice la cota. Además, la distancia al valor continuo se reduce más o menos en la misma proporción en que aumenta $k$: al pasar de 52 a 365 pagos por año, la frecuencia se multiplica por 7 y el error cae en un factor parecido. Note también que el error es cerca de la mitad de la cota: con $k=12$ vale $0.0105$, y la cota $(1-v^5)/k$ es $0.0211$. La razón es que cada pago vencido llega, en promedio, medio subperiodo más tarde que el flujo continuo que reemplaza.
 
 ### Factor continuo de acumulación
 
@@ -2512,7 +2903,7 @@ $$
 La cantidad $R$ no es un pago puntual. Es una **tasa de pago**, medida en unidades monetarias por unidad de tiempo. En un intervalo pequeño de longitud $dt$ se paga $R\,dt$, y en un año completo, $R$.
 :::
 
-### Los factores continuos en `tidyactuarial`
+### Factores continuos en `tidyactuarial`
 
 En `tidyactuarial`, una anualidad continua de nivel se calcula con `a_angle()` para el valor presente y con `s_angle()` para el valor acumulado:
 
@@ -3336,6 +3727,22 @@ $$
 
 millones de COP.
 
+En la figura, una franja de ancho $dt$ representa lo que se paga alrededor de $t=3$. Al descontarla se encoge, y el valor presente reúne todas las franjas descontadas.
+
+```{r}
+#| label: figura-corriente-franja
+#| echo: false
+#| out-width: "92%"
+#| fig-cap: >-
+#|   El valor presente es el área bajo la intensidad descontada.
+#| fig-alt: >-
+#|   Una recta azul sube de 12 a 22 millones por año entre los años 0 y 5.
+#|   Debajo, una curva roja discontinua sube de 12 a 18.01: es la misma
+#|   intensidad descontada. En t = 3, una franja delgada baja de 18 a 15.96.
+#|   El área bajo la curva roja es 76.28 millones, el valor presente.
+knitr::include_graphics("imagenes/cap04/c04-10.svg", auto_pdf = TRUE)
+```
+
 Como
 
 $$
@@ -3582,6 +3989,49 @@ tabla_comparacion(
 ```
 
 El valor de la corriente escalonada es $13.23$ y el de la lineal, $10.95$. La diferencia, $2.28$, tiene una explicación sencilla: en cada año, la escalonada paga de más $j-t$, una cantidad entre 0 y 1 que en promedio vale cerca de $1/2$. Por eso la diferencia es muy parecida a $\tfrac12\bar a_{\angl{5}}=2.27$.
+
+```{r}
+#| label: grafica-escalonada-lineal
+#| echo: false
+#| fig-cap: >-
+#|   Intensidad escalonada e intensidad lineal durante cinco años. La zona
+#|   sombreada es lo que la escalonada paga de más.
+#| fig-alt: >-
+#|   Una escalera que vale 1, 2, 3, 4 y 5 en cada año y una recta que va
+#|   de 0 a 5. La escalera queda por encima de la recta y la toca al final
+#|   de cada año; entre las dos se forman cinco triángulos iguales.
+
+escalones <- tibble::tibble(
+  t = c(0, rep(1:4, each = 2), 5),
+  escalonada = rep(1:5, each = 2),
+  lineal = t
+)
+
+ggplot2::ggplot(escalones, ggplot2::aes(x = t)) +
+  ggplot2::geom_ribbon(
+    ggplot2::aes(ymin = lineal, ymax = escalonada),
+    fill = colores_libro["oro"], alpha = 0.25
+  ) +
+  ggplot2::geom_line(
+    ggplot2::aes(y = escalonada, colour = "Escalonada",
+                 linetype = "Escalonada"),
+    linewidth = 0.9
+  ) +
+  ggplot2::geom_line(
+    ggplot2::aes(y = lineal, colour = "Lineal", linetype = "Lineal"),
+    linewidth = 0.9
+  ) +
+  escala_color_libro() +
+  ggplot2::scale_linetype_manual(values = c("solid", "dashed")) +
+  ggplot2::labs(
+    x = "Tiempo, en años",
+    y = "Intensidad de pago, por año",
+    colour = NULL,
+    linetype = NULL
+  ) +
+  ggplot2::theme_minimal() +
+  ggplot2::theme(legend.position = "top")
+```
 
 ::: {.callout-warning title="Intensidad lineal e intensidad escalonada" icon=false}
 Las dos corrientes pueden parecer similares en un diagrama anual, pero son matemáticamente diferentes. En una intensidad escalonada la tasa de pago permanece fija dentro de cada intervalo y cambia solamente en fechas determinadas. Antes de valorar, hay que leer en el contrato cuándo cambia el ritmo de pagos.
@@ -3863,7 +4313,7 @@ $$
 
 que empieza en $6\%$ y termina en $0.06/1.10=5.45\%$.
 
-**Paso 1: la ley financiera.** Con el cambio de variable $w=1+0.02u$, $dw=0.02\,du$,
+**Paso 1.** La ley financiera es $a(0,t)=(1+0.02t)^3$. Con el cambio de variable $w=1+0.02u$, $dw=0.02\,du$,
 
 $$
 \int_0^t
@@ -3896,7 +4346,7 @@ v(0,t)
 }
 $$
 
-**Paso 2: el integrando.** El factor $(1+0.02t)$ de la intensidad se simplifica con uno de los tres del descuento:
+**Paso 2.** El integrando se reduce a $12(1+0.02t)^{-2}$. El factor $(1+0.02t)$ de la intensidad se simplifica con uno de los tres del descuento:
 
 $$
 c(t)v(0,t)
@@ -3906,7 +4356,7 @@ c(t)v(0,t)
 12(1+0.02t)^{-2}.
 $$
 
-**Paso 3: la integral.** Una primitiva de $(1+0.02t)^{-2}$ es
+**Paso 3.** La integral vale $54.55$. Una primitiva de $(1+0.02t)^{-2}$ es
 
 $$
 \int
@@ -4088,7 +4538,7 @@ En el ejemplo anterior, el atajo incorrecto daría $e^{-\delta(5)\cdot5}=e^{-0.2
 
 ### Valoración computacional de corrientes continuas generales
 
-El ejemplo anterior sugiere un procedimiento que funciona para cualquier pareja $c(t)$, $\delta(t)$. La versión 0.2.0 de `tidyactuarial` no incluye una función dedicada a corrientes continuas con intensidad arbitraria, pero no la necesitamos: `discount_factor()` construye la ley financiera y `stats::integrate()` hace la suma continua. Conviene distinguir bien el papel de cada herramienta:
+El ejemplo anterior sugiere un procedimiento que funciona para cualquier pareja $c(t)$, $\delta(t)$. La versión 0.3.0 de `tidyactuarial` no incluye una función dedicada a corrientes continuas con intensidad arbitraria, pero no la necesitamos: `discount_factor()` construye la ley financiera y `stats::integrate()` hace la suma continua. Conviene distinguir bien el papel de cada herramienta:
 
 - `a_angle()` y `s_angle()` con `timing = "continuous"` valoran la anualidad continua de **nivel**;
 - `accumulation_factor()` y `discount_factor()` construyen la **ley financiera** $a(s,t)$ y $v(s,t)$;
@@ -4164,6 +4614,34 @@ tabla_comparacion(
 
 La función reproduce los tres valores: $87.01$, $76.28$ y $54.55$ millones de COP. A partir de aquí, valorar una corriente continua nueva es cuestión de escribir dos funciones de $t$.
 
+Si la fuerza es constante por tramos y la intensidad es de nivel, ni siquiera hace falta escribir la integral. Un `financial_contract()` con varias tasas y sus límites en `breaks` se le entrega directamente a `a_angle()`. Con $\delta=3\%$ durante los dos primeros años y $\delta=5\%$ durante los tres siguientes, el factor continuo es
+
+$$
+\frac{1-e^{-0.06}}{0.03}
++
+e^{-0.06}\,
+\frac{1-e^{-0.15}}{0.05}
+=
+4.564788.
+$$
+
+```{r}
+#| label: contrato-fuerza-por-tramos
+#| echo: true
+
+ley_por_tramos <- financial_contract(
+  i = c(0.03, 0.05),           # una fuerza para cada tramo
+  i_type = "force",
+  breaks = c(0, 2, 5),         # límites de los tramos, en años
+  n = 5,
+  timing = "continuous"
+)
+
+ley_por_tramos |> a_angle()    # factor continuo de nivel
+```
+
+El segundo sumando lleva el factor $e^{-0.06}$ porque el tramo empieza en $t=2$ y hay que descontarlo hasta hoy. Olvidarlo es el error más fácil de cometer con tasas por tramos.
+
 ### Unificación de las corrientes discretas y continuas
 
 En tiempo discreto,
@@ -4216,6 +4694,10 @@ Las anualidades discretas y las corrientes continuas no son teorías de valoraci
 9. Interpretar una intensidad $c(t)$ como un pago puntual.
 10. Cuando la fuerza de interés depende del tiempo, usar $e^{-\delta(t)t}$ como factor de descuento en lugar de integrar la fuerza.
 11. Pasar a `stats::integrate()` un integrando que no devuelve un vector de la misma longitud que `t`, como `function(t) 0.05`.
+12. Usar `annuity_geom()` con `k = 12` para una renta mensual que se reajusta una vez por año: con esa llamada, la mesada crece todos los meses.
+13. Usar las fórmulas con denominador $i$ o $\delta$ cuando la tasa es cero. En ese caso, el valor presente es la suma de los pagos.
+14. Contar el crecimiento desde hoy y no desde el primer pago. Si $P$ es el primer pago, el pago $k$ es $P(1+g)^{k-1}$, no $P(1+g)^k$.
+15. Olvidar que $P/(i-g)$ da el valor un periodo **antes** del primer pago, y no en la fecha de ese pago.
 :::
 
 ## Problemas tipo FM
@@ -4429,6 +4911,10 @@ tabla_comparacion(
 
 Tenga en cuenta el nombre del argumento: en `annuity_arith()`, `g` es un incremento monetario entre pagos consecutivos, no una tasa porcentual de crecimiento.
 
+#### Error frecuente
+
+Tomar $(Ia)_{\angl{8}}$ como coeficiente de $Q$ y plantear $8500=1000a_{\angl{8}}+Q(Ia)_{\angl{8}}$. De ahí sale $Q=2036.79/27.4332=74.25$, muy cerca de la alternativa A. El primer pago no tiene incremento, así que el coeficiente correcto es $(Ia)_{\angl{8}}-a_{\angl{8}}$.
+
 ::: {.callout-important title="Resultado" icon=false}
 El incremento es $Q\approx97.13$ (respuesta **B**). `solve_value()` lo reproduce porque la ecuación de valor es lineal en $Q$ y el intervalo $[0,500]$ contiene un cambio de signo.
 :::
@@ -4529,7 +5015,7 @@ Fíjese en que $\ln(0.6302772)/\ln(1.02/1.06)$ dio prácticamente un entero, por
 
 #### Verificación con `tidyactuarial`
 
-La documentación de `solve_value()` en `tidyactuarial` 0.2.0 advierte que las incógnitas discretas, como un número entero de pagos, no deben resolverse como si fueran continuas. La comprobación correcta consiste en evaluar directamente los valores admisibles.
+La documentación de `solve_value()` en `tidyactuarial` 0.3.0 advierte que las incógnitas discretas, como un número entero de pagos, no deben resolverse como si fueran continuas. La comprobación correcta consiste en evaluar directamente los valores admisibles.
 
 En este problema, las alternativas ya dan el conjunto de candidatos:
 
@@ -4572,6 +5058,10 @@ knitr::kable(
   caption = "Verificación discreta de los candidatos para n."
 )
 ```
+
+#### Error frecuente
+
+Ignorar el crecimiento y resolver $1000\,a_{\angl{n}}=9243.07$. Esa ecuación da $n=13.88$ y lleva a escoger 14 pagos, la alternativa E. Con pagos crecientes se llega antes al mismo valor presente.
 
 ::: {.callout-important title="Resultado" icon=false}
 La anualidad tiene $n=12$ pagos (respuesta **C**). La solución analítica y la comprobación discreta coinciden: entre los candidatos, solo $n=12$ reproduce el valor presente de $9243.07$.
@@ -4640,6 +5130,20 @@ $$
 
 Un error frecuente es igualar $500000$ directamente con $P/0.04$, lo que da $P=20000$: ese sería el primer pago si empezara en $t=1$. Diferir el primer pago tres años permite que el capital crezca y financie un pago mayor.
 
+```{r}
+#| label: figura-perpetuidad-diferida
+#| echo: false
+#| out-width: "92%"
+#| fig-cap: >-
+#|   La fórmula de la perpetuidad da el valor en t = 3; de ahí a hoy faltan
+#|   tres años.
+#| fig-alt: >-
+#|   Una perpetuidad con pagos que crecen 2 % anual empieza en el año 4 con
+#|   23 820. Su valor en el año 3 es 595 508. Al descontarlo tres años al 6 %
+#|   se obtienen los 500 000 disponibles hoy.
+knitr::include_graphics("imagenes/cap04/c04-12.svg", auto_pdf = TRUE)
+```
+
 #### Verificación con `tidyactuarial`
 
 ```{r}
@@ -4673,6 +5177,10 @@ tabla_comparacion(
   titulo = "Auditoría del problema 3"
 )
 ```
+
+#### Error frecuente
+
+Descontar cuatro años en lugar de tres, porque el primer pago está en $t=4$. Ese planteamiento da $P=20\,000(1.06)^4=25\,249.54$. La fórmula $P/(i-g)$ ya deja el valor en $t=3$, y solo faltan tres años hasta hoy.
 
 ::: {.callout-important title="Resultado" icon=false}
 El primer pago es $P=23\,820.32$. La fórmula $P/(i-g)$ produce el valor un periodo antes del primer pago, no necesariamente el valor en $t=0$: ubicar bien la fecha focal es el paso central del problema.
@@ -4712,12 +5220,16 @@ Los ejercicios recorren las estructuras del capítulo, desde la clasificación d
    c. Calcule el valor acumulado al final del noveno año.
    d. Verifique los resultados con `annuity_arith()`.
 
+   Valor de control: el noveno pago es de COP $3$ millones, $VP=27.64$ y $VF=47.50$ millones.
+
 4. Una empresa hará seis aportes al comienzo de seis años consecutivos. El primero es de USD $2000$ y cada aporte posterior aumenta en USD $250$. La tasa efectiva anual es del $5.5\%$.
 
    a. Calcule el valor presente de la corriente anticipada.
    b. Calcule el valor presente de la corriente vencida con la misma sucesión de pagos.
    c. Demuestre que el cociente entre los dos valores es $1.055$ y explique por qué.
    d. Audite los resultados con `annuity_arith()`.
+
+   Valor de control: USD $13\,629.11$ la anticipada y USD $12\,918.58$ la vencida.
 
 #### Anualidades geométricas y perpetuidades
 
@@ -4727,6 +5239,8 @@ Los ejercicios recorren las estructuras del capítulo, desde la clasificación d
    b. Calcule el duodécimo pago.
    c. Calcule el valor presente y el valor acumulado al final del año 12.
    d. Verifique los resultados con `annuity_geom()`.
+
+   Valor de control: el duodécimo pago es de COP $5.72$ millones, $VP=56.77$ y $VF=120.86$ millones.
 
 6. Una perpetuidad hace su primer pago de COP $12$ millones dentro de un año. Cada pago posterior aumenta un $2.8\%$ respecto del anterior. Analice por separado
 
@@ -4740,12 +5254,16 @@ Los ejercicios recorren las estructuras del capítulo, desde la clasificación d
 
    En cada caso, determine si existe un valor presente finito, justifique la respuesta a partir de la serie geométrica descontada y calcule el valor presente cuando exista.
 
+   Valor de control: con $i=7.2\%$, el valor presente es de COP $272.73$ millones.
+
 7. Una anualidad vencida hará diez pagos anuales. El primero es de COP $3$ millones y cada pago aumenta a una tasa anual desconocida $g$. La tasa efectiva anual de valoración es del $6\%$ y el valor presente es de COP $27$ millones.
 
    a. Escriba la ecuación de valor que determina $g$ y explique por qué es un problema inverso.
    b. Calcule el valor presente con $g=0$ y con $g=i$, y use el teorema del valor intermedio para justificar que existe una solución en $(0,\,0.06)$. ¿Por qué es única?
    c. Determine $g$ con `solve_value()` aplicado a `annuity_geom()`.
    d. Compruebe que la tasa obtenida reproduce el valor presente de COP $27$ millones.
+
+   Valor de control: $g\approx4.8858\%$.
 
 #### Corrientes discretas generales
 
@@ -4761,6 +5279,8 @@ Los ejercicios recorren las estructuras del capítulo, desde la clasificación d
    b. Calcule el valor equivalente en $t=2$ y el valor acumulado en $t=4.5$.
    c. Audite los resultados con `pv_flow()` y `fv_flow()`.
    d. Explique por qué los tres valores corresponden a una misma corriente y no a tres cantidades financieras independientes.
+
+   Valor de control: $VP=15.34$, $V_2=17.24$ y $V_{4.5}=19.95$ millones de COP.
 
 #### Pagos fraccionados y continuos
 
@@ -4785,6 +5305,8 @@ Los ejercicios recorren las estructuras del capítulo, desde la clasificación d
     b. Calcule $\bar a_{\angl{6}}$, el valor presente, $\bar s_{\angl{6}}$ y el valor acumulado.
     c. Audite con `a_angle()` y `s_angle()`, usando `timing = "continuous"`.
 
+    Valor de control: $VP=79.56$ y $VF=102.36$ millones de COP.
+
 11. Durante cuatro años, una institución tiene costos continuos con intensidad
 
     $$
@@ -4799,6 +5321,8 @@ Los ejercicios recorren las estructuras del capítulo, desde la clasificación d
     b. Calcule el valor presente por integración directa y, por otra vía, con $\bar a_{\angl{4}}$ y $(\overline{Ia})_{\angl{4}}$.
     c. Calcule el valor acumulado.
     d. Audite el valor presente con `stats::integrate()`.
+
+    Valor de control: $VP=39.52$ y $VF=48.27$ millones de COP.
 
 12. Una corriente tiene intensidad
 
@@ -4816,6 +5340,8 @@ Los ejercicios recorren las estructuras del capítulo, desde la clasificación d
     b. Explique la relación entre $\gamma=0.025$ y $\delta$, y escriba la tasa efectiva anual $j$ con la que la corriente equivale a una anualidad continua de nivel.
     c. ¿Cuál es la condición de convergencia de la perpetuidad correspondiente?
     d. ¿Qué ocurriría con el valor presente de la corriente finita si $\gamma=\delta$?
+
+    Valor de control: $VP=63.14$ y $VF=92.79$ millones de USD, y $j=3.0455\%$.
 
 13. Durante cinco años, una institución hace desembolsos continuos con intensidad
 
@@ -4841,11 +5367,13 @@ Los ejercicios recorren las estructuras del capítulo, desde la clasificación d
     c. Calcule el valor presente, $a(0,5)$ y el valor acumulado.
     d. Audite los factores con `accumulation_factor()` y `discount_factor()`.
 
+    Valor de control: $VF=69.89$ millones de COP.
+
 ### Ejercicios con R: `tidyactuarial` y el tidyverse
 
 Estos ejercicios se resuelven en R. Combinan `tidyactuarial` con el tidyverse (`dplyr`, `tidyr`, `purrr` y `ggplot2`) para organizar, comparar y graficar resultados. Como en el resto del capítulo, plantee primero la ecuación de valor: el código debe confirmarla, no reemplazarla. Al final de cada ejercicio hay un valor de control para que compruebe su trabajo.
 
-14. **El arriendo de Paola.** Paola toma en arriendo un apartamento por cinco años. El canon inicial es de COP $1.8$ millones mensuales, pagaderos al comienzo de cada mes, y, como vimos en el recuadro sobre la Ley 820, se reajusta cada año con el IPC. Suponga un IPC constante del $5\%$ y valore el contrato con una tasa del $9\%$ E.A.
+14. **El arriendo de Paola.** Antes de comprometerse con la compra de su apartamento, Paola quiere saber cuánto le costaría seguir en arriendo durante cinco años. El canon inicial es de COP $1.8$ millones mensuales, pagaderos al comienzo de cada mes, y, como vimos en el recuadro sobre la Ley 820, se reajusta cada año con el IPC. Suponga un IPC constante del $5\%$ y valore el contrato con una tasa del $9\%$ E.A.
 
     a. Construya una `tibble` con los 60 pagos: el número del mes, el tiempo en años, el año del contrato y el canon de cada mes.
     b. Calcule el valor presente del contrato con `pv_flow()` y compárelo con la suma nominal de los cánones.
@@ -4903,6 +5431,15 @@ Estos ejercicios se resuelven en R. Combinan `tidyactuarial` con el tidyverse (`
 
     Valor de control: para un objetivo de COP $35$ millones, $g\approx5.4238\%$; para COP $40$ millones, $g\approx8.60\%$.
 
+19. **Reajuste anual o crecimiento mensual.** Retome el ejemplo de las mesadas: doce pagos vencidos por año durante diez años, primera mesada de $4/12$ millones de COP y tasa del $7\%$ E.A.
+
+    a. Guarde la tasa y el plazo con `financial_contract()`.
+    b. Con `purrr::map_dbl()`, calcule el valor presente para reajustes anuales de $0\%$, $2\%$, $4\%$ y $6\%$. Use el valor de cada año al final de ese año, como en el ejemplo.
+    c. Repita el cálculo suponiendo que la mesada crece todos los meses, con `annuity_geom()` y `k = 12`.
+    d. Grafique la diferencia entre los dos valores contra $g$. ¿Por qué es cero cuando $g=0$ y crece después?
+
+    Valor de control: con $g=6\%$, los dos valores son COP $36.99$ y $37.98$ millones.
+
 ::: {.callout-note title="Práctica adicional" icon=false}
 Para ampliar la práctica sobre anualidades variables, progresiones de pagos, perpetuidades y problemas de matemática financiera relacionados con el Exam FM, pueden consultarse:
 
@@ -4913,15 +5450,18 @@ Para ampliar la práctica sobre anualidades variables, progresiones de pagos, pe
 Los ejercicios de estas fuentes pueden abordarse con la misma secuencia del capítulo:
 
 $$
+\begin{gathered}
 \text{calendario de pagos}
 \longrightarrow
 \text{patrón de la corriente}
 \longrightarrow
 \text{fecha focal}
+\\
 \longrightarrow
 \text{ecuación de valor}
 \longrightarrow
 \text{resolución}.
+\end{gathered}
 $$
 
 Cuando exista una función apropiada en `tidyactuarial`, úsela después del planteamiento matemático, para reproducir o auditar el resultado.
@@ -4959,7 +5499,7 @@ $$
 
 y su valor en cualquier fecha focal se obtuvo acumulando los pagos anteriores y descontando los posteriores.
 
-Por último, el paso de pagos fraccionados a pagos continuos reemplazó la sucesión de pagos por una intensidad $c(t)$. La suma de flujos descontados se convirtió en una integral, y lo justificamos con sumas de Riemann.
+Por último, el paso a pagos continuos reemplazó la sucesión de pagos por una intensidad $c(t)$. La suma de flujos descontados se convirtió en una integral, y lo justificamos con sumas de Riemann.
 
 | Estructura | Identificación | Valor presente | Herramienta principal |
 |:--|:--|:--|:--|
@@ -4970,7 +5510,7 @@ Por último, el paso de pagos fraccionados a pagos continuos reemplazó la suces
 | Continua exponencial | $c(t)=Re^{\gamma t}$ | $R\dfrac{1-e^{-(\delta-\gamma)n}}{\delta-\gamma}$, $\gamma\neq\delta$ | `a_angle()` con la fuerza $\delta-\gamma$ |
 | Continua general | $c(t)$ | $\int_0^n c(t)v(0,t)\,dt$ | `discount_factor()` y `stats::integrate()` |
 
-La tabla no reemplaza las ecuaciones de valor del capítulo. Lo que muestra es que las fórmulas cerradas aparecen solo cuando la estructura de los pagos permite simplificar la suma o la integral.
+La tabla no reemplaza las ecuaciones de valor del capítulo. Lo que muestra es que las fórmulas cerradas aparecen solo cuando la estructura de los pagos permite simplificar la suma o la integral. Las que tienen $i$, $i-g$ o $\delta-\gamma$ en el denominador suponen que ese número no es cero; cuando lo es, volvemos a la suma o a la integral original.
 
 Las dos ecuaciones que lo contienen todo son, para una corriente discreta,
 
@@ -5030,6 +5570,7 @@ El procedimiento que seguimos a lo largo del capítulo puede resumirse así:
 
 $$
 \boxed{
+\begin{gathered}
 \text{contrato}
 \longrightarrow
 \text{calendario}
@@ -5037,12 +5578,14 @@ $$
 \text{regla de pagos}
 \longrightarrow
 \text{fecha focal}
+\\
 \longrightarrow
 \text{ecuación de valor}
 \longrightarrow
 \text{resolución}
 \longrightarrow
 \text{auditoría}.
+\end{gathered}
 }
 $$
 

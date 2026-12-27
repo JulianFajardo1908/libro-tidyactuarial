@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 54 680 322" width="680" height="322" role="img" aria-labelledby="title-c04-05a desc-c04-05a">
+  <title id="title-c04-05a">c04-05a: Una anualidad creciente es una escalera</title>
+  <desc id="desc-c04-05a">Cinco columnas de bloques en los años 1 a 5. Todas tienen una base P. Encima, la columna 2 tiene un bloque Q y la columna 5 tiene cuatro. Cada nivel de bloques Q es una anualidad de nivel que empieza un año después que la anterior.</desc>
+
+  <!-- CAPA 1: FONDO Y BANDAS SUAVES (ESTILO B) -->
+  <g id="capa-fondo">
+    <rect width="680" height="380" fill="#FFFFFF"/>
+    <!-- Banda superior suave para la pila de escalones Q -->
+    <rect x="20" y="74" width="640" height="152" rx="6" fill="#B8860B" fill-opacity="0.05"/>
+    <!-- Banda inferior suave para la base P -->
+    <rect x="20" y="226" width="640" height="130" rx="6" fill="#1F4E79" fill-opacity="0.045"/>
+  </g>
+
+  <!-- CAPA 2: BLOQUES (BASE P Y ESCALONES Q) -->
+  <g id="capa-bloques">
+    <rect x="78" y="226" width="64" height="90" fill="#1F4E79" stroke="#FFFFFF" stroke-width="1.5"/>
+    <rect x="158" y="226" width="64" height="90" fill="#1F4E79" stroke="#FFFFFF" stroke-width="1.5"/>
+    <rect x="238" y="226" width="64" height="90" fill="#1F4E79" stroke="#FFFFFF" stroke-width="1.5"/>
+    <rect x="318" y="226" width="64" height="90" fill="#1F4E79" stroke="#FFFFFF" stroke-width="1.5"/>
+    <rect x="398" y="226" width="64" height="90" fill="#1F4E79" stroke="#FFFFFF" stroke-width="1.5"/>
+    <rect x="158" y="192" width="64" height="34" fill="#F8EFE0" stroke="#B8860B" stroke-width="1.6"/>
+    <rect x="238" y="192" width="64" height="34" fill="#F8EFE0" stroke="#B8860B" stroke-width="1.6"/>
+    <rect x="318" y="192" width="64" height="34" fill="#F8EFE0" stroke="#B8860B" stroke-width="1.6"/>
+    <rect x="398" y="192" width="64" height="34" fill="#F8EFE0" stroke="#B8860B" stroke-width="1.6"/>
+    <rect x="238" y="158" width="64" height="34" fill="#F8EFE0" stroke="#B8860B" stroke-width="1.6"/>
+    <rect x="318" y="158" width="64" height="34" fill="#F8EFE0" stroke="#B8860B" stroke-width="1.6"/>
+    <rect x="398" y="158" width="64" height="34" fill="#F8EFE0" stroke="#B8860B" stroke-width="1.6"/>
+    <rect x="318" y="124" width="64" height="34" fill="#F8EFE0" stroke="#B8860B" stroke-width="1.6"/>
+    <rect x="398" y="124" width="64" height="34" fill="#F8EFE0" stroke="#B8860B" stroke-width="1.6"/>
+    <rect x="398" y="90" width="64" height="34" fill="#F8EFE0" stroke="#B8860B" stroke-width="1.6"/>
+  </g>
+
+  <!-- CAPA 3: EJE TEMPORAL Y GUÍAS -->
+  <g id="capa-ejes">
+    <line x1="24" y1="316" x2="470" y2="316" stroke="#4A5563" stroke-width="1.8"/>
+    <line x1="30" y1="312" x2="30" y2="321" stroke="#4A5563" stroke-width="1.6"/>
+    <line x1="110" y1="312" x2="110" y2="321" stroke="#4A5563" stroke-width="1.6"/>
+    <line x1="190" y1="312" x2="190" y2="321" stroke="#4A5563" stroke-width="1.6"/>
+    <line x1="270" y1="312" x2="270" y2="321" stroke="#4A5563" stroke-width="1.6"/>
+    <line x1="350" y1="312" x2="350" y2="321" stroke="#4A5563" stroke-width="1.6"/>
+    <line x1="430" y1="312" x2="430" y2="321" stroke="#4A5563" stroke-width="1.6"/>
+    <line x1="466" y1="271" x2="482" y2="271" stroke="#1F4E79" stroke-width="1.4" stroke-dasharray="3,2"/>
+    <line x1="466" y1="209" x2="482" y2="209" stroke="#B8860B" stroke-width="1.4" stroke-dasharray="3,2"/>
+    <line x1="466" y1="175" x2="482" y2="175" stroke="#B8860B" stroke-width="1.4" stroke-dasharray="3,2"/>
+    <line x1="466" y1="141" x2="482" y2="141" stroke="#B8860B" stroke-width="1.4" stroke-dasharray="3,2"/>
+    <line x1="466" y1="107" x2="482" y2="107" stroke="#B8860B" stroke-width="1.4" stroke-dasharray="3,2"/>
+  </g>
+
+  <!-- CAPA 4: TEXTOS, FECHAS Y SÍMBOLOS ACTUARIALES -->
+  <g id="capa-textos">
+    <text x="110" y="277" font-family="Arial, Liberation Sans, sans-serif" font-size="18" font-weight="700" font-style="italic" text-anchor="middle" fill="#FFFFFF">P</text>
+    <text x="190" y="277" font-family="Arial, Liberation Sans, sans-serif" font-size="18" font-weight="700" font-style="italic" text-anchor="middle" fill="#FFFFFF">P</text>
+    <text x="270" y="277" font-family="Arial, Liberation Sans, sans-serif" font-size="18" font-weight="700" font-style="italic" text-anchor="middle" fill="#FFFFFF">P</text>
+    <text x="350" y="277" font-family="Arial, Liberation Sans, sans-serif" font-size="18" font-weight="700" font-style="italic" text-anchor="middle" fill="#FFFFFF">P</text>
+    <text x="430" y="277" font-family="Arial, Liberation Sans, sans-serif" font-size="18" font-weight="700" font-style="italic" text-anchor="middle" fill="#FFFFFF">P</text>
+    <text x="190" y="214" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" font-style="italic" text-anchor="middle" fill="#B8860B">Q</text>
+    <text x="270" y="214" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" font-style="italic" text-anchor="middle" fill="#B8860B">Q</text>
+    <text x="350" y="214" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" font-style="italic" text-anchor="middle" fill="#B8860B">Q</text>
+    <text x="430" y="214" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" font-style="italic" text-anchor="middle" fill="#B8860B">Q</text>
+    <text x="270" y="180" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" font-style="italic" text-anchor="middle" fill="#B8860B">Q</text>
+    <text x="350" y="180" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" font-style="italic" text-anchor="middle" fill="#B8860B">Q</text>
+    <text x="430" y="180" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" font-style="italic" text-anchor="middle" fill="#B8860B">Q</text>
+    <text x="350" y="146" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" font-style="italic" text-anchor="middle" fill="#B8860B">Q</text>
+    <text x="430" y="146" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" font-style="italic" text-anchor="middle" fill="#B8860B">Q</text>
+    <text x="430" y="112" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" font-style="italic" text-anchor="middle" fill="#B8860B">Q</text>
+    <text x="30" y="340" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#4A5563">0</text>
+    <text x="110" y="340" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#4A5563">1</text>
+    <text x="190" y="340" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#4A5563">2</text>
+    <text x="270" y="340" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#4A5563">3</text>
+    <text x="350" y="340" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#4A5563">4</text>
+    <text x="430" y="340" font-family="Arial, Liberation Sans, sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#4A5563">5</text>
+    <text x="486" y="340" font-family="Arial, Liberation Sans, sans-serif" font-size="14" font-weight="400" font-style="italic" text-anchor="start" fill="#4A5563">t</text>
+    <text x="490" y="277" font-family="Arial, Liberation Sans, sans-serif" font-size="17" font-weight="700" fill="#1F4E79"><tspan font-style="italic">P</tspan> · <tspan font-style="italic">a</tspan><tspan font-size="14" dx="4" dy="5">5</tspan></text>
+    <path d="M 528,270 h 13 v 13" fill="none" stroke="#1F4E79" stroke-width="1.4"/>
+    <text x="490" y="215" font-family="Arial, Liberation Sans, sans-serif" font-size="16" font-weight="700" fill="#4A5563"><tspan font-style="italic" fill="#B8860B">Q</tspan> · <tspan font-style="italic">v a</tspan><tspan font-size="14" dx="4" dy="5">4</tspan></text>
+    <path d="M 541,208 h 13 v 13" fill="none" stroke="#4A5563" stroke-width="1.4"/>
+    <text x="490" y="181" font-family="Arial, Liberation Sans, sans-serif" font-size="16" font-weight="700" fill="#4A5563"><tspan font-style="italic" fill="#B8860B">Q</tspan> · <tspan font-style="italic">v</tspan><tspan font-size="14" dy="-6">2</tspan><tspan dy="6" dx="3" font-style="italic">a</tspan><tspan font-size="14" dx="4" dy="5">3</tspan></text>
+    <path d="M 550,174 h 13 v 13" fill="none" stroke="#4A5563" stroke-width="1.4"/>
+    <text x="490" y="147" font-family="Arial, Liberation Sans, sans-serif" font-size="16" font-weight="700" fill="#4A5563"><tspan font-style="italic" fill="#B8860B">Q</tspan> · <tspan font-style="italic">v</tspan><tspan font-size="14" dy="-6">3</tspan><tspan dy="6" dx="3" font-style="italic">a</tspan><tspan font-size="14" dx="4" dy="5">2</tspan></text>
+    <path d="M 550,140 h 13 v 13" fill="none" stroke="#4A5563" stroke-width="1.4"/>
+    <text x="490" y="113" font-family="Arial, Liberation Sans, sans-serif" font-size="16" font-weight="700" fill="#4A5563"><tspan font-style="italic" fill="#B8860B">Q</tspan> · <tspan font-style="italic">v</tspan><tspan font-size="14" dy="-6">4</tspan><tspan dy="6" dx="3" font-style="italic">a</tspan><tspan font-size="14" dx="4" dy="5">1</tspan></text>
+    <path d="M 550,106 h 13 v 13" fill="none" stroke="#4A5563" stroke-width="1.4"/>
+  </g>
+</svg>
